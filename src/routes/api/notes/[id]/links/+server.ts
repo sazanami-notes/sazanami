@@ -54,31 +54,31 @@ export const GET: RequestHandler = async ({ params, request }) => {
 			}));
 		};
 
-		// 1. Get 1-hop links
+		// 1-hop と backlinks は互いに独立なので並列に取得する（DB往復を直列に重ねない）
 		const targetNote = alias(notes, 'targetNote');
-		const oneHopLinksData = await db
-			.select({ note: targetNote })
-			.from(noteLinks)
-			.innerJoin(targetNote, eq(noteLinks.targetNoteId, targetNote.id))
-			.where(eq(noteLinks.sourceNoteId, noteId));
-		const oneHopLinksResult = await attachTags(oneHopLinksData.map((d) => d.note));
-
-		// 2. Get backlinks
 		const sourceNote = alias(notes, 'sourceNote');
-		const backlinksData = await db
-			.select({ note: sourceNote })
-			.from(noteLinks)
-			.innerJoin(sourceNote, eq(noteLinks.sourceNoteId, sourceNote.id))
-			.where(eq(noteLinks.targetNoteId, noteId));
-		const backlinksResult = await attachTags(backlinksData.map((d) => d.note));
+		const [oneHopLinksData, backlinksData] = await Promise.all([
+			db
+				.select({ note: targetNote })
+				.from(noteLinks)
+				.innerJoin(targetNote, eq(noteLinks.targetNoteId, targetNote.id))
+				.where(eq(noteLinks.sourceNoteId, noteId)),
+			db
+				.select({ note: sourceNote })
+				.from(noteLinks)
+				.innerJoin(sourceNote, eq(noteLinks.sourceNoteId, sourceNote.id))
+				.where(eq(noteLinks.targetNoteId, noteId))
+		]);
+
+		// タグ付与も互いに独立なのでまとめて待つ
+		const [oneHopLinksResult, backlinksResult] = await Promise.all([
+			attachTags(oneHopLinksData.map((d) => d.note)),
+			attachTags(backlinksData.map((d) => d.note))
+		]);
 
 		// 3. Get 2-hop links
-		const oneHopLinkTargetIds = (
-			await db
-				.select({ id: noteLinks.targetNoteId })
-				.from(noteLinks)
-				.where(eq(noteLinks.sourceNoteId, noteId))
-		).map((r) => r.id);
+		// 起点IDは取得済みの1-hop結果から作る（同じ note_links を二度引かない）
+		const oneHopLinkTargetIds = oneHopLinksData.map((d) => d.note.id);
 
 		let twoHopLinksData: { note: typeof notes.$inferSelect }[] = [];
 		if (oneHopLinkTargetIds.length > 0) {
