@@ -7,6 +7,9 @@ export interface EmbedPlaceholder {
 	title: string;
 }
 
+/** 画像として扱う拡張子（ノートではなく添付ファイルの埋め込み） */
+const IMAGE_EMBED_EXT = /\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i;
+
 function escapeMarkdownText(value: string) {
 	return value
 		.replace(/\\/g, '\\\\')
@@ -42,6 +45,17 @@ export function protectNoteEmbeds(content: string): {
 export function restoreNoteEmbeds(content: string, embeds: EmbedPlaceholder[]): string {
 	let restored = content;
 	for (const embed of embeds) {
+		// Obsidianの画像埋め込み ![[foo.webp]] / ![[foo.webp|409x197]] は
+		// ノートではなく添付ファイル。ノート解決APIを叩くと毎回404になるため、
+		// 取得を発生させない控えめなチップ表示にする。
+		const [rawName, size] = embed.title.split('|');
+		const name = (rawName || '').trim();
+		if (IMAGE_EMBED_EXT.test(name)) {
+			const label = size ? `${name} (${size})` : name;
+			restored = restored.replace(embed.placeholder, `\`🖼 ${label.replace(/`/g, '＇')}\``);
+			continue;
+		}
+
 		const linkText = `埋め込み: ${escapeMarkdownText(embed.title)}`;
 		const encodedTitle = encodeURIComponent(embed.title);
 		restored = restored.replace(embed.placeholder, `[${linkText}](note-embed:${encodedTitle})`);

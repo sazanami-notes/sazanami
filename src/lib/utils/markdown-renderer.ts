@@ -13,6 +13,18 @@ export const customMarked = new Marked(
 );
 
 export const renderer = {
+	/**
+	 * 画像は遅延読み込みにする。
+	 * 一覧ページはカードが多いので、画面外の画像（外部URLの死んだリンクを含む）を
+	 * 最初から全部取りに行くと404と通信が大量に出る。
+	 */
+	image({ href, title, text }: Tokens.Image) {
+		const escapeAttr = (v: string) =>
+			v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+		const alt = escapeAttr(text || '');
+		const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
+		return `<img src="${escapeAttr(href)}" alt="${alt}"${titleAttr} loading="lazy" decoding="async" referrerpolicy="no-referrer" class="md-image" />`;
+	},
 	code(this: Renderer, { text, lang }: Tokens.Code) {
 		const language = (lang || '').match(/\S*/)?.[0] || '';
 		const codeStr = text;

@@ -239,3 +239,16 @@ ul[data-type='taskList'] li > div > p {
 	text-underline-offset: 2px;
 	cursor: not-allowed;
 }
+
+/* Markdown本文の画像（遅延読み込み・壊れた画像は非表示） */
+.md-image {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 0.75rem 0;
+	border-radius: 0.5rem;
+}
+
+.md-image-broken {
+	display: none !important;
+}

@@ -103,6 +103,9 @@ export function sanitizeHtml(html: string): string {
 			'type',
 			'checked',
 			'disabled',
+			'loading',
+			'decoding',
+			'referrerpolicy',
 			'data-wiki-link',
 			'data-type',
 			'data-checked'

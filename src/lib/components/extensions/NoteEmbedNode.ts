@@ -108,20 +108,25 @@ export const NoteEmbedNode = Node.create({
 			dom.appendChild(content);
 
 			if (node.attrs.title) {
-				fetch(`/api/notes/embed?title=${encodeURIComponent(node.attrs.title)}`)
-					.then((res) => {
-						if (!res.ok) throw new Error('Not found');
-						return res.json() as Promise<{ content?: string }>;
-					})
-					.then((data) => {
-						// WikiLinkを再帰的に解決するかは一旦スキップし、そのままマークダウンパース
-						const parsed = marked.parse(data.content || '') as string;
-						content.innerHTML = sanitizeHtml(parsed);
-					})
-					.catch(() => {
-						content.textContent = `ノート「${node.attrs.title}」が見つかりませんでした。`;
-						content.className = 'text-error text-sm mt-2 block';
-					});
+				// Obsidianの画像埋め込み（![[foo.webp]] 等）はノートではないので問い合わせない
+				if (/\.(png|jpe?g|gif|webp|avif|svg|bmp)$/i.test(node.attrs.title.split('|')[0].trim())) {
+					content.textContent = `🖼 ${node.attrs.title}`;
+				} else {
+					fetch(`/api/notes/embed?title=${encodeURIComponent(node.attrs.title)}`)
+						.then((res) => {
+							if (!res.ok) throw new Error('Not found');
+							return res.json() as Promise<{ content?: string }>;
+						})
+						.then((data) => {
+							// WikiLinkを再帰的に解決するかは一旦スキップし、そのままマークダウンパース
+							const parsed = marked.parse(data.content || '') as string;
+							content.innerHTML = sanitizeHtml(parsed);
+						})
+						.catch(() => {
+							content.textContent = `ノート「${node.attrs.title}」が見つかりませんでした。`;
+							content.className = 'text-error text-sm mt-2 block';
+						});
+				}
 			}
 
 			return {

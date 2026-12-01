@@ -113,6 +113,20 @@
 		}
 	}
 
+	// 画像が読めないときは壊れた画像アイコンを出さず、要素ごと隠す
+	// （外部URLの死んだリンクが多く、コンソールが404で埋まるのを緩和する）
+	$effect(() => {
+		if (!browser) return;
+		const onError = (event: Event) => {
+			const el = event.target;
+			if (!(el instanceof HTMLImageElement)) return;
+			el.classList.add('md-image-broken');
+			el.setAttribute('data-broken', '1');
+		};
+		window.addEventListener('error', onError, true);
+		return () => window.removeEventListener('error', onError, true);
+	});
+
 	// NoteModal は Tiptap/ProseMirror を含む巨大なチャンク（約1.6MB）を持つため、
 	// 静的importせず「モーダルを開く時」にだけ動的importしてマウントする
 	// （一覧ページ等の初期ロードから切り離す）。
