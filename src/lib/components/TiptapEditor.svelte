@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, tick } from 'svelte';
 	import { Editor, type Extensions } from '@tiptap/core';
 	import StarterKit from '@tiptap/starter-kit';
 	import Placeholder from '@tiptap/extension-placeholder';
@@ -17,6 +17,7 @@
 	import { NoteEmbedNode } from './extensions/NoteEmbedNode';
 	import { YoutubeNode, isYoutubeUrl } from './extensions/YoutubeNode';
 	import { Markdown } from '@tiptap/markdown';
+	import type { Node as PMNode } from '@tiptap/pm/model';
 	import DragHandle from '@tiptap/extension-drag-handle';
 	import { goto } from '$app/navigation';
 	import { toAvifOrOriginal } from '$lib/utils/image-convert';
@@ -30,6 +31,9 @@
 		showBlockHandle?: boolean;
 		onchange?: (event: { markdown: string; html: string }) => void;
 	};
+
+	/** 切り出し時点の選択範囲。作成が成功するまで本文は変更しない */
+	type ExtractSnapshot = { from: number; to: number; text: string; markdown: string };
 
 	let {
 		content = '',
@@ -52,12 +56,15 @@
 	let uploadProgress = $state(0);
 	let fileInputEl = $state<HTMLInputElement>();
 
-	// ノートコンパイザ（選択範囲を切り出して新規ノート化 → 元の場所に埋め込み）
+	// ノートコンパイザ（選択範囲を切り出して新規ノート化 → 元の位置に埋め込み）
 	let hasSelection = $state(false);
 	let showExtractDialog = $state(false);
 	let extractTitle = $state('');
+	let extractPreview = $state('');
 	let extractError = $state('');
 	let extracting = $state(false);
+	let extractInputEl = $state<HTMLInputElement>();
+	let extractSnapshot = $state<ExtractSnapshot | null>(null);
 	let toastMessage = $state('');
 	let toastTimer: ReturnType<typeof setTimeout>;
 
@@ -306,36 +313,6 @@
 		}
 	}
 
-	/**
-	 * Markdown由来の「![[タイトル]]だけの段落」を埋め込みノードに置き換える。
-	 * （ノードを直接insertContentすると段落内の選択位置で失敗することがあるため、
-	 *   一度テキストとして差し込んでから正規化する）
-	 */
-	function normalizeNoteEmbeds(ed: Editor) {
-		const { state } = ed;
-		const targets: { pos: number; size: number; title: string }[] = [];
-		state.doc.descendants((node, pos) => {
-			if (node.type.name !== 'paragraph' || node.childCount !== 1) return;
-			const child = node.firstChild;
-			if (!child?.isText) return;
-			const text = (child.text || '').trim();
-			const m = text.match(/^!\[\[([^\]\n]+)\]\]$/);
-			if (m) targets.push({ pos, size: node.nodeSize, title: m[1].trim() });
-		});
-		if (targets.length === 0) return;
-
-		const tr = state.tr;
-		for (const t of targets.reverse()) {
-			tr.replaceWith(
-				t.pos,
-				t.pos + t.size,
-				state.schema.nodes.noteEmbed.create({ title: t.title })
-			);
-		}
-		tr.setMeta('addToHistory', false);
-		ed.view.dispatch(tr);
-	}
-
 	/** 短い通知を4秒表示する */
 	function showToast(message: string) {
 		toastMessage = message;
@@ -343,77 +320,172 @@
 		toastTimer = setTimeout(() => (toastMessage = ''), 4000);
 	}
 
+	/** 選択範囲をMarkdownへ（切り出しノートの本文になる） */
+	function selectionToMarkdown(ed: Editor, from: number, to: number) {
+		try {
+			const json = ed.state.doc.cut(from, to).toJSON();
+			const markdown = ed.markdown?.serialize(json);
+			if (markdown && markdown.trim()) return markdown.trim();
+		} catch (err) {
+			console.error('Failed to serialize selection:', err);
+		}
+		return ed.state.doc.textBetween(from, to, '\n\n').trim();
+	}
+
+	/** 選択テキストの1行目からタイトル候補を作る */
+	function suggestTitle(text: string) {
+		for (const raw of text.split('\n')) {
+			const line = raw
+				.replace(/^\s*#{1,6}\s+/, '')
+				.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')
+				.replace(/[*_`>]/g, '')
+				.trim();
+			if (line) return line.slice(0, 60);
+		}
+		return '無題のノート';
+	}
+
+	/** ![[...]] を壊す文字を除き、空なら既定タイトルにする */
+	function sanitizeTitle(raw: string) {
+		const cleaned = raw.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+		return cleaned || '無題のノート';
+	}
+
+	/** 本文中で一意に特定できる場合だけ、そのテキストの範囲を返す */
+	function findUniqueTextRange(doc: PMNode, text: string) {
+		type Segment = { start: number; end: number; from: number };
+		const segments: Segment[] = [];
+		let plain = '';
+		let previousEnd = -1;
+		doc.descendants((node, pos) => {
+			if (!node.isText) return true;
+			if (previousEnd !== -1 && pos !== previousEnd) plain += '\n';
+			const start = plain.length;
+			plain += node.text ?? '';
+			segments.push({ start, end: plain.length, from: pos });
+			previousEnd = pos + (node.text?.length ?? 0);
+			return true;
+		});
+		if (!text || plain.indexOf(text) !== plain.lastIndexOf(text)) return null;
+		const start = plain.indexOf(text);
+		if (start < 0) return null;
+		const end = start + text.length;
+		const startSegment = segments.find((s) => start >= s.start && start < s.end);
+		const endSegment = [...segments].reverse().find((s) => end > s.start && end <= s.end);
+		if (!startSegment || !endSegment) return null;
+		return {
+			from: startSegment.from + (start - startSegment.start),
+			to: endSegment.from + (end - endSegment.start)
+		};
+	}
+
+	/** 作成済みノートの埋め込みを元の位置へ差し込む（成功時のみ本文を変更する） */
+	function applyExtractEmbed(snapshot: ExtractSnapshot, title: string) {
+		const ed = editor;
+		if (!ed) return false;
+		const { doc } = ed.state;
+		const embedText = `![[${title}]]`;
+		let from = snapshot.from;
+		let to = snapshot.to;
+		const intact = to <= doc.content.size && doc.textBetween(from, to, '\n') === snapshot.text;
+
+		if (!intact) {
+			// ダイアログ表示中に本文が変わっていたら、同じテキストが1箇所だけ残っている時のみ置換する
+			const found = findUniqueTextRange(doc, snapshot.text);
+			if (!found) {
+				// 置換できなくても本文は壊さない（埋め込み文字列だけクリップボードへ）
+				void navigator.clipboard?.writeText(embedText).catch(() => {});
+				return false;
+			}
+			from = found.from;
+			to = found.to;
+		}
+
+		const embedNode = ed.schema.nodes.noteEmbed?.create({ title });
+		if (!embedNode) return false;
+
+		// 段落全体が選択されている場合は段落ごと置換し、空の段落が残らないようにする
+		const startResolved = doc.resolve(from);
+		const endResolved = doc.resolve(to);
+		if (startResolved.parent.isTextblock && from === startResolved.start())
+			from = startResolved.before(startResolved.depth);
+		if (endResolved.parent.isTextblock && to === endResolved.end())
+			to = endResolved.after(endResolved.depth);
+
+		// 段落の途中でもブロック埋め込みとして安全に置換できる（ProseMirrorが段落を分割する）
+		ed.view.dispatch(ed.state.tr.replaceWith(from, to, embedNode));
+		ed.view.focus();
+		return true;
+	}
+
 	/** 選択範囲を切り出すダイアログを開く（選択が無ければ何もしない） */
 	function openExtractDialog() {
 		if (!editor) return;
 		const { from, to } = editor.state.selection;
 		if (from === to) return;
-		const text = editor.state.doc.textBetween(from, to, '\n').trim();
-		if (!text) return;
-		const firstLine = text
-			.split('\n')[0]
-			.replace(/^#+\s*/, '')
-			.trim();
-		extractTitle = firstLine.slice(0, 60);
+		const text = editor.state.doc.textBetween(from, to, '\n');
+		if (!text.trim()) return;
+		// フォーカスが移る前に範囲と本文を確定しておく
+		extractSnapshot = { from, to, text, markdown: selectionToMarkdown(editor, from, to) };
+		extractTitle = suggestTitle(text);
+		extractPreview = text.trim().replace(/\s+/g, ' ').slice(0, 160);
 		extractError = '';
 		showExtractDialog = true;
 	}
 
-	/** 選択範囲を新規ノートとして保存し、元の位置に ![[タイトル]] を差し込む */
+	function closeExtractDialog() {
+		if (extracting) return;
+		showExtractDialog = false;
+		extractSnapshot = null;
+		editor?.view.focus();
+	}
+
+	/** 選択範囲を新規ノートとして保存し、成功後に元の位置へ ![[タイトル]] を差し込む */
 	async function confirmExtract() {
-		if (!editor || extracting) return;
-		const title = extractTitle.trim();
-		if (!title) {
-			extractError = 'タイトルを入力してください';
-			return;
-		}
-		const { from, to } = editor.state.selection;
-		if (from === to) {
-			showExtractDialog = false;
-			return;
-		}
-
-		// 選択範囲のMarkdownを組み立てる（Tiptap Markdownのシリアライザを使う）
-		const sliceJson = editor.state.doc.cut(from, to).toJSON();
-		const markdown = editor.markdown
-			? editor.markdown.serialize(sliceJson)
-			: editor.state.doc.textBetween(from, to, '\n\n');
-
-		// 先にエディタへ埋め込みを差し込む。
-		// （fetchをawaitしてから編集すると、その間に選択位置がずれて挿入に失敗する）
-		const tr = editor.state.tr;
-		tr.deleteRange(from, to);
-		tr.insertText(`![[${title}]]`, from);
-		editor.view.dispatch(tr);
-		normalizeNoteEmbeds(editor);
-		editor.view.focus();
-
+		const snapshot = extractSnapshot;
+		if (!editor || extracting || !snapshot) return;
+		const title = sanitizeTitle(extractTitle);
+		extractTitle = title;
 		extracting = true;
 		extractError = '';
-		showExtractDialog = false;
+
 		try {
 			const res = await fetch('/api/notes', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ title, content: markdown, status: 'box' })
+				// status:'box' で作成（API側でタイトル必須・重複チェックを行う）
+				body: JSON.stringify({ title, content: snapshot.markdown, status: 'box' })
 			});
-			const data = (await res.json()) as { id?: string; title?: string; message?: string };
+			const data = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
 			if (!res.ok) {
-				// 作成できなかったらエディタを元に戻す
-				editor.commands.undo();
-				extractError = data?.message ?? 'ノートの作成に失敗しました';
-				showExtractDialog = true;
+				extractError = data?.message ?? `ノートの作成に失敗しました（${res.status}）`;
 				return;
 			}
-			showToast(`「${title}」を切り出しました`);
-		} catch {
-			editor.commands.undo();
-			extractError = '通信エラーが発生しました';
-			showExtractDialog = true;
+
+			const inserted = applyExtractEmbed(snapshot, title);
+			showExtractDialog = false;
+			extractSnapshot = null;
+			showToast(
+				inserted
+					? `「${title}」を切り出しました`
+					: `「${title}」を作成しました。本文が変わったため埋め込みは挿入していません`
+			);
+		} catch (err) {
+			console.error('Extract note error:', err);
+			extractError = '通信エラーが発生しました。本文は変更していません。';
 		} finally {
 			extracting = false;
 		}
 	}
+
+	// ダイアログを開いたらタイトル入力を選択状態にする
+	$effect(() => {
+		if (!showExtractDialog) return;
+		void tick().then(() => {
+			extractInputEl?.focus();
+			extractInputEl?.select();
+		});
+	});
 
 	function updateSuggestionPosition() {
 		if (!editor) return;
@@ -735,6 +807,7 @@
 			editor.destroy();
 		}
 		clearTimeout(debounceTimer);
+		clearTimeout(toastTimer);
 	});
 
 	$effect(() => {
@@ -764,6 +837,15 @@
 	});
 </script>
 
+<svelte:window
+	onkeydown={(e) => {
+		if (showExtractDialog && e.key === 'Escape') {
+			e.preventDefault();
+			closeExtractDialog();
+		}
+	}}
+/>
+
 <div
 	class="focus-within:border-primary focus-within:ring-primary bg-base-100 border-base-300 relative rounded-md border shadow-sm focus-within:ring-1"
 >
@@ -774,9 +856,10 @@
 				type="button"
 				onclick={handleImageButtonClick}
 				disabled={isUploading}
-				class="btn btn-ghost btn-xs tooltip tooltip-bottom gap-1"
+				class="btn btn-ghost btn-sm tooltip tooltip-bottom gap-1"
 				data-tip="画像を挿入"
 				title="画像をアップロード"
+				aria-label="画像をアップロード"
 			>
 				{#if isUploading}
 					<span class="loading loading-spinner loading-xs"></span>
@@ -804,10 +887,12 @@
 			<button
 				type="button"
 				onclick={openExtractDialog}
+				onmousedown={(e) => e.preventDefault()}
 				disabled={!hasSelection}
-				class="btn btn-ghost btn-xs tooltip tooltip-bottom gap-1"
+				class="btn btn-ghost btn-sm tooltip tooltip-bottom gap-1"
 				data-tip="選択範囲を新しいノートに切り出す（Ctrl+Shift+X）"
-				title="ノートに切り出す"
+				title="選択範囲をノートに切り出す"
+				aria-label="選択範囲を新しいノートに切り出す"
 			>
 				<svg
 					xmlns="http://www.w3.org/2000/svg"
@@ -815,6 +900,7 @@
 					fill="none"
 					viewBox="0 0 24 24"
 					stroke="currentColor"
+					aria-hidden="true"
 				>
 					<path
 						stroke-linecap="round"
@@ -897,46 +983,64 @@
 
 	<!-- ノートコンパイザ: 切り出しダイアログ -->
 	{#if showExtractDialog}
-		<div class="fixed inset-0 z-[200] flex items-center justify-center bg-black/40 p-4">
-			<div class="card bg-base-100 border-base-200/70 rounded-box w-full max-w-md border shadow-lg">
-				<div class="card-body gap-3">
-					<h3 class="text-base font-bold">選択範囲をノートに切り出す</h3>
-					<p class="text-base-content/60 text-xs">
-						新しいノートを作り、元の場所に埋め込み（![[タイトル]]）を差し込みます。
+		<div
+			class="modal modal-open z-[200]"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="extract-dialog-title"
+		>
+			<form
+				class="modal-box border-base-200/70 max-w-md border"
+				onsubmit={(e) => {
+					e.preventDefault();
+					void confirmExtract();
+				}}
+			>
+				<h3 id="extract-dialog-title" class="text-base font-bold">選択範囲をノートに切り出す</h3>
+				<p class="text-base-content/60 mt-1 text-xs">
+					新しいノートを作り、元の場所に埋め込み（![[タイトル]]）を差し込みます。
+				</p>
+				{#if extractPreview}
+					<p
+						class="bg-base-200/60 text-base-content/70 mt-3 max-h-24 overflow-y-auto rounded-md px-2 py-1.5 text-xs whitespace-pre-wrap"
+					>
+						{extractPreview}
 					</p>
-					<label class="form-control w-full">
-						<span class="label-text text-xs">ノートのタイトル</span>
-						<input
-							bind:value={extractTitle}
-							class="input input-bordered input-sm mt-1 w-full"
-							maxlength="60"
-							placeholder="例: ツェッテルカステンの原則"
-						/>
-					</label>
-					{#if extractError}
-						<p class="text-error text-xs">{extractError}</p>
-					{/if}
-					<div class="flex justify-end gap-2">
-						<button
-							type="button"
-							class="btn btn-ghost btn-sm"
-							onclick={() => (showExtractDialog = false)}
-							disabled={extracting}
-						>
-							キャンセル
-						</button>
-						<button
-							type="button"
-							class="btn btn-primary btn-sm"
-							onclick={confirmExtract}
-							disabled={extracting}
-						>
-							{#if extracting}<span class="loading loading-spinner loading-xs"></span>{/if}
-							切り出す
-						</button>
-					</div>
+				{/if}
+				<label class="mt-3 block">
+					<span class="label-text text-xs">ノートのタイトル</span>
+					<input
+						bind:this={extractInputEl}
+						bind:value={extractTitle}
+						class="input input-bordered input-sm mt-1 w-full"
+						maxlength="60"
+						placeholder="例: ツェッテルカステンの原則"
+						aria-label="新しいノートのタイトル"
+						disabled={extracting}
+						oninput={() => (extractError = '')}
+					/>
+				</label>
+				{#if extractError}
+					<p class="text-error mt-2 text-xs" role="alert">{extractError}</p>
+				{/if}
+				<div class="modal-action">
+					<button
+						type="button"
+						class="btn btn-ghost btn-sm"
+						onclick={closeExtractDialog}
+						disabled={extracting}
+					>
+						キャンセル
+					</button>
+					<button type="submit" class="btn btn-primary btn-sm" disabled={extracting}>
+						{#if extracting}<span class="loading loading-spinner loading-xs"></span>{/if}
+						切り出す
+					</button>
 				</div>
-			</div>
+			</form>
+			<button type="button" class="modal-backdrop" onclick={closeExtractDialog} aria-label="閉じる">
+				close
+			</button>
 		</div>
 	{/if}
 

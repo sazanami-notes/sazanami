@@ -421,6 +421,35 @@
 	</div>
 </div>
 
+{#if isPublic && data.note.status === 'box'}
+	<div class="mb-2 flex justify-end">
+		<a
+			href={`/p/${data.note.id}`}
+			target="_blank"
+			rel="noopener noreferrer"
+			class="btn btn-ghost btn-xs text-primary gap-1"
+			title="公開ページを別タブで開く"
+		>
+			<svg
+				xmlns="http://www.w3.org/2000/svg"
+				fill="none"
+				viewBox="0 0 24 24"
+				stroke-width="1.5"
+				stroke="currentColor"
+				class="h-3.5 w-3.5"
+				aria-hidden="true"
+			>
+				<path
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"
+				/>
+			</svg>
+			公開ページを見る
+		</a>
+	</div>
+{/if}
+
 <div class="prose max-w-none">
 	<div class="mb-4">
 		<input

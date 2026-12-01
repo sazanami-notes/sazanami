@@ -4,6 +4,28 @@ import { db } from '$lib/server/db/connection';
 import { user, userSettings, notes } from '$lib/server/db/schema';
 import { eq, or, and, desc } from 'drizzle-orm';
 
+/**
+ * カードに出す本文の抜粋。Markdown記法を落としてプレーンテキスト化し、120字程度に丸める。
+ */
+function toExcerpt(markdown: string | null, maxLength = 120): string {
+	if (!markdown) return '';
+
+	const text = markdown
+		.replace(/```[\s\S]*?```/g, ' ')
+		.replace(/!\[\[([^\]]*)\]\]/g, '$1')
+		.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/\[\[([^\]|]+)(\|[^\]]+)?\]\]/g, '$1')
+		.replace(/<[^>]+>/g, ' ')
+		.replace(/^[ \t]*(#{1,6}|>|[-*+]|\d+\.)[ \t]+/gm, '')
+		.replace(/[*_~`]/g, '')
+		.replace(/&nbsp;/g, ' ')
+		.replace(/\s+/g, ' ')
+		.trim();
+
+	return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
+}
+
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const identifier = params.username;
 
@@ -29,8 +51,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	// 現在のユーザーが自分自身のページを見ているか判定
 	const isOwner = locals.user?.id === foundUser.id;
 
-	// ユーザーの公開ノート（本人の場合はピン留めなども表示対象にするなど調整可能）
-	// ここではシンプルに「公開されているノート」または「自分が所有するノート（本人の場合）」を取得
+	// ユーザーの公開ノート（本人の場合は自分のノートも表示対象にする）
 	// 公開プロフィールに出すのは Box（整理済み）のノートのみ。inboxの走り書きは出さない。
 	const userNotes = await db.query.notes.findMany({
 		where: and(
@@ -45,6 +66,13 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 	return {
 		profile: foundUser,
 		isOwner,
-		notes: userNotes
+		// カード描画に必要な項目だけを返す（本文は抜粋に落として転送量を抑える）
+		notes: userNotes.map((note) => ({
+			id: note.id,
+			title: note.title,
+			isPublic: note.isPublic,
+			updatedAt: note.updatedAt,
+			excerpt: toExcerpt(note.content)
+		}))
 	};
 };

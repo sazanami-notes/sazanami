@@ -14,6 +14,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 };
 
 export const actions: Actions = {
+	// JS無効時に直接POSTされた場合のフォールバック。
+	// 画面の作成経路は +page.svelte の createNote()（POST /api/notes）に一本化しており、
+	// 通常の操作ではこのアクションは呼ばれない（フォームは method="post" を持たない）。
 	default: async ({ request, locals }) => {
 		if (!locals.user) {
 			throw error(401, 'Unauthorized');
