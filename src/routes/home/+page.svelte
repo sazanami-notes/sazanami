@@ -1,8 +1,8 @@
 <script lang="ts">
+	import type { Component } from 'svelte';
 	import TimelinePost from '$lib/components/TimelinePost.svelte';
 	import type { Note } from '$lib/types';
-	import NoteModal from '$lib/components/NoteModal.svelte';
-	import SortSelector from '$lib/components/SortSelector.svelte';
+		import SortSelector from '$lib/components/SortSelector.svelte';
 	import QuickCapture from '$lib/components/QuickCapture.svelte';
 	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
 
@@ -43,6 +43,16 @@
 	function handleSort(event: CustomEvent<SortKey>) {
 		sortKey = event.detail;
 	}
+
+	// NoteModal（Tiptap入り・約1.6MB）は開く時だけ読み込む
+	let NoteModalComponent = $state<Component<{ noteId: string | null; onclose: () => void }> | null>(
+		null
+	);
+	$effect(() => {
+		if (editingNoteId && !NoteModalComponent) {
+			import('$lib/components/NoteModal.svelte').then((m) => (NoteModalComponent = m.default));
+		}
+	});
 </script>
 
 {#snippet replyTree(parentId: string)}
@@ -84,4 +94,6 @@
 	</div>
 </div>
 
-<NoteModal noteId={editingNoteId} onclose={handleCloseEdit} />
+{#if NoteModalComponent}
+	<NoteModalComponent noteId={editingNoteId} onclose={handleCloseEdit} />
+{/if}

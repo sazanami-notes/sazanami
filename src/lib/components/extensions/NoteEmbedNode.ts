@@ -2,7 +2,7 @@ import { Node, mergeAttributes, nodeInputRule } from '@tiptap/core';
 import { marked } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import { sanitizeHtml } from '../../utils/sanitize';
-import hljs from 'highlight.js';
+import hljs from 'highlight.js/lib/common';
 
 marked.use(
 	markedHighlight({

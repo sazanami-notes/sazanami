@@ -4,7 +4,7 @@
 	import { formatDistanceToNow } from 'date-fns';
 	import { ja } from 'date-fns/locale';
 	import { createEventDispatcher } from 'svelte';
-	import hljs from 'highlight.js';
+	import hljs from 'highlight.js/lib/common';
 	import { renderWikiLinks } from '$lib/utils/note-utils';
 	import { protectNoteEmbeds, restoreNoteEmbeds } from '$lib/utils/note-embeds';
 	import { sanitizeHtml, escapeHtml } from '$lib/utils/sanitize';

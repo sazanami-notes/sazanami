@@ -2,7 +2,7 @@
 	import { createEventDispatcher } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { Note } from '$lib/types';
-	import hljs from 'highlight.js';
+	import hljs from 'highlight.js/lib/common';
 	import { renderWikiLinks } from '$lib/utils/note-utils';
 	import { protectNoteEmbeds, restoreNoteEmbeds } from '$lib/utils/note-embeds';
 	import { sanitizeHtml, escapeHtml } from '$lib/utils/sanitize';

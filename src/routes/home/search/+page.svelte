@@ -1,8 +1,8 @@
 <script lang="ts">
+	import type { Component } from 'svelte';
 	import TimelinePost from '$lib/components/TimelinePost.svelte';
 	import type { Note } from '$lib/types';
-	import NoteModal from '$lib/components/NoteModal.svelte';
-	import SortSelector from '$lib/components/SortSelector.svelte';
+		import SortSelector from '$lib/components/SortSelector.svelte';
 	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 
@@ -58,6 +58,16 @@
 		params.set('page', String(nextPage));
 		return `/home/search?${params.toString()}`;
 	}
+
+	// NoteModal（Tiptap入り・約1.6MB）は開く時だけ読み込む
+	let NoteModalComponent = $state<Component<{ noteId: string | null; onclose: () => void }> | null>(
+		null
+	);
+	$effect(() => {
+		if (editingNoteId && !NoteModalComponent) {
+			import('$lib/components/NoteModal.svelte').then((m) => (NoteModalComponent = m.default));
+		}
+	});
 </script>
 
 <div class="container mx-auto px-4 py-8">
@@ -126,4 +136,6 @@
 	</div>
 </div>
 
-<NoteModal noteId={editingNoteId} onclose={handleCloseEdit} />
+{#if NoteModalComponent}
+	<NoteModalComponent noteId={editingNoteId} onclose={handleCloseEdit} />
+{/if}

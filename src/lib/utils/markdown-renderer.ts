@@ -1,6 +1,6 @@
 import { Marked, type Renderer, type Tokens } from 'marked';
 import { markedHighlight } from 'marked-highlight';
-import hljs from 'highlight.js';
+import hljs from 'highlight.js/lib/common';
 
 export const customMarked = new Marked(
 	markedHighlight({
