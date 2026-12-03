@@ -3,7 +3,7 @@ import { redirect } from '@sveltejs/kit';
 import { db } from '$lib/server/db/connection';
 import { notes, noteTags, tags } from '$lib/server/db/schema';
 import { noteListSelect } from '$lib/server/db/note-list';
-import { eq, and, desc } from 'drizzle-orm';
+import { eq, and, desc, sql } from 'drizzle-orm';
 
 import { getSessionCached } from '$lib/server/auth-session';
 export const load: PageServerLoad = async ({ request }) => {
@@ -13,9 +13,10 @@ export const load: PageServerLoad = async ({ request }) => {
 		throw redirect(302, '/login');
 	}
 
-	// Fetch notes for this user that are in the 'box' (active only).
-	// 一覧描画に必要な列だけを返す（noteListSelect = 一覧共通の列定義）。
-	// ai_suggestions / context などの重い列は取得しない。
+	// 一覧は最初の60件だけ返す（全件読み込みは1,800件規模で1.2MB超になり、
+	// SSR・転送・カード描画のすべてが重くなるため）。残りは「さらに読み込む」で取得する。
+	const PAGE_SIZE = 60;
+
 	const userNotesResult = await db
 		.select({ ...noteListSelect })
 		.from(notes)
@@ -23,7 +24,9 @@ export const load: PageServerLoad = async ({ request }) => {
 		.leftJoin(tags, eq(noteTags.tagId, tags.id))
 		.where(and(eq(notes.userId, sessionData.user.id), eq(notes.status, 'box')))
 		.groupBy(notes.id)
-		.orderBy(desc(notes.updatedAt));
+		// 同じupdated_atのノートがあってもページングがずれないようIDもキーにする
+		.orderBy(desc(notes.updatedAt), desc(notes.id))
+		.limit(PAGE_SIZE);
 
 	const userNotes = userNotesResult.map((note) => ({
 		...note,
@@ -31,6 +34,13 @@ export const load: PageServerLoad = async ({ request }) => {
 		content: note.content ?? '',
 		tags: note.tags ? note.tags.split(',') : []
 	}));
+
+	// 総件数（「60件 / 全1,856件」の表示と、もっと読み込むかの判定に使う）
+	const totalResult = await db
+		.select({ count: sql<number>`COUNT(*)` })
+		.from(notes)
+		.where(and(eq(notes.userId, sessionData.user.id), eq(notes.status, 'box')));
+	const total = Number(totalResult[0]?.count ?? 0);
 
 	// Fetch all tags for the user
 	const userTagsResult = await db
@@ -45,6 +55,9 @@ export const load: PageServerLoad = async ({ request }) => {
 	return {
 		notes: userNotes,
 		allTags,
+		total,
+		hasMore: userNotes.length < total,
+		pageSize: PAGE_SIZE,
 		user: sessionData.user
 	};
 };

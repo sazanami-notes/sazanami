@@ -13,17 +13,53 @@
 	let filteredNotes: Note[] = [];
 	let sortKey: SortKey = 'updatedAt_desc';
 	let isCreating = false;
+	// 追加読み込み分（1ページ60件）
+	let extraNotes: Note[] = [];
+	let isLoadingMore = false;
+	let loadMoreError = '';
 
 	$: allTags = ($page.data.allTags || []) as string[];
+	$: total = (($page.data.total ?? 0) as number) || 0;
+	$: loadedCount = ((($page.data.notes || []) as Note[]).length || 0) + extraNotes.length;
+	$: hasMore = loadedCount < total;
 
 	$: {
-		const notesStore = (get(page).data.notes || []) as Note[];
+		const notesStore = [...((get(page).data.notes || []) as Note[]), ...extraNotes];
 		const filtered = notesStore.filter((note: Note) => {
 			const matchesTags =
 				selectedTags.length === 0 || selectedTags.every((tag) => note.tags?.includes(tag));
 			return matchesTags;
 		});
 		filteredNotes = sortNotes(filtered, sortKey);
+	}
+
+	async function loadMore() {
+		if (isLoadingMore || !hasMore) return;
+		isLoadingMore = true;
+		loadMoreError = '';
+		try {
+			const pageSize = (($page.data.pageSize ?? 60) as number) || 60;
+			const nextPage = Math.floor(loadedCount / pageSize) + 1;
+			const res = await fetch(`/api/notes?status=box&page=${nextPage}&limit=${pageSize}`, {
+				credentials: 'same-origin'
+			});
+			if (!res.ok) throw new Error(`status ${res.status}`);
+			const data = (await res.json()) as { notes?: Note[] };
+			const seen = new Set([
+				...(((($page.data.notes || []) as Note[]) || []).map((n) => n.id)),
+				...extraNotes.map((n) => n.id)
+			]);
+			const fetched = (data.notes ?? []).filter((note) => !seen.has(note.id));
+			if (fetched.length === 0) {
+				loadMoreError = '新しいノートが見つかりませんでした';
+			}
+			extraNotes = [...extraNotes, ...fetched];
+		} catch (error) {
+			console.error('Failed to load more notes', error);
+			loadMoreError = '追加の読み込みに失敗しました';
+		} finally {
+			isLoadingMore = false;
+		}
 	}
 
 	async function createNewNote() {
@@ -109,6 +145,32 @@
 	{#if filteredNotes.length === 0}
 		<div class="py-12 text-center">
 			<p class="opacity-50">メモが見つかりません</p>
+		</div>
+	{/if}
+
+	{#if total > 0}
+		<div class="mt-6 flex flex-col items-center gap-2">
+			<p class="text-base-content/50 text-xs">
+				{filteredNotes.length === total ? `全${total}件` : `${loadedCount} / ${total}件を表示`}
+			</p>
+			{#if hasMore}
+				<button
+					class="btn btn-outline btn-sm"
+					onclick={loadMore}
+					disabled={isLoadingMore}
+					type="button"
+				>
+					{#if isLoadingMore}
+						<span class="loading loading-spinner loading-xs"></span>
+						読み込み中…
+					{:else}
+						さらに読み込む
+					{/if}
+				</button>
+			{/if}
+			{#if loadMoreError}
+				<p class="text-error text-xs">{loadMoreError}</p>
+			{/if}
 		</div>
 	{/if}
 </div>

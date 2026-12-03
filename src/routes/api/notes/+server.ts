@@ -2,7 +2,7 @@ import { json, type RequestHandler } from '@sveltejs/kit';
 
 import { db, updateNoteLinks } from '$lib/server/db';
 import { notes, tags, noteTags } from '$lib/server/db/schema';
-import { eq, or, like, desc, sql, and, inArray } from 'drizzle-orm';
+import { eq, or, like, desc, sql, and, inArray, type SQL } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { getSessionCached } from '$lib/server/auth-session';
 import { syncNoteAttachments } from '$lib/server/note-attachments';
@@ -23,32 +23,25 @@ export const GET: RequestHandler = async ({ url, request }) => {
 		100
 	);
 	const offset = (page - 1) * limit;
+	// statusフィルタ（一覧ページの追加読み込み用）。許可した値以外は無視する
+	const allowedStatuses = ['inbox', 'box', 'box-archived', 'box-deleted'];
+	const statusParam = url.searchParams.get('status') || '';
+	const status = allowedStatuses.includes(statusParam) ? statusParam : '';
 
 	try {
-		let notesList;
-
+		const baseWhere: SQL[] = [eq(notes.userId, session.session.userId)];
+		if (status) baseWhere.push(eq(notes.status, status));
 		if (search) {
-			notesList = await db
-				.select()
-				.from(notes)
-				.where(
-					and(
-						eq(notes.userId, session.session.userId),
-						or(like(notes.title, `%${search}%`), like(notes.content, `%${search}%`))
-					)
-				)
-				.orderBy(desc(notes.updatedAt))
-				.limit(limit)
-				.offset(offset);
-		} else {
-			notesList = await db
-				.select()
-				.from(notes)
-				.where(eq(notes.userId, session.session.userId))
-				.orderBy(desc(notes.updatedAt))
-				.limit(limit)
-				.offset(offset);
+			baseWhere.push(or(like(notes.title, `%${search}%`), like(notes.content, `%${search}%`))!);
 		}
+
+		const notesList = await db
+			.select()
+			.from(notes)
+			.where(and(...baseWhere))
+			.orderBy(desc(notes.updatedAt), desc(notes.id))
+			.limit(limit)
+			.offset(offset);
 
 		// タグはノートごとに問い合わせず、1クエリでまとめて取得する（N+1対策）
 		const noteIds = notesList.map((note) => note.id);
