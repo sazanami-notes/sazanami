@@ -6,23 +6,27 @@
 // - http/https 以外を拒否
 // - ホスト名がローカル/内部を指すもの（localhost・*.localhost・*.local・*.internal・
 //   プライベートIPv4・ループバック・リンクローカル・マルチキャスト・予約域・
-//   IPv6の ::1/fc00::/7/fe80::/10）を拒否
+//   IPv6の ::1/fc00::/7/fe80::/10 等）を拒否（url-guard.ts）
 // - ポートは 80/443/8080/8443 のみ許可
+// - **名前解決も検証する（dns-check.ts）**: Workers では node:dns が使えないため
+//   DNS-over-HTTPS で A/AAAA を引き、内部アドレスに解決されるホストは取得しない
 // - リダイレクトは手動で追従し、最大 MAX_REDIRECTS 回で打ち切る。
 //   各ホップのURLに上記の検証を適用するので、内部ホストへのリダイレクトは
 //   そのリクエストを送る前に拒否できる（redirect:'follow' だと最終URLしか検査できず、
 //   内部ホストへは既にリクエストが飛んでしまう）
 // - タイムアウトはリダイレクトを含めた全体で TIMEOUT_MS（ホップごとではない）
 // - 本文は先頭 MAX_BYTES までしか読まない（巨大レスポンス対策）
-// DNS解決はWorkersでは node:dns が使えないため行わない。名前解決後にプライベートIPへ
-// 化けるDNSリバインディングは原理的に塞げないため、許可ポート制限とレスポンス上限で
-// 影響を限定する（既知の残課題）。
+//
+// 残る穴: DoHでの解決と fetch() 内部の解決は別クエリなので、TTL 0 の DNSリバインディングで
+// 「プリフライトは公開IP・接続時は内部IP」を返させる攻撃は原理的に塞げない。
+// Workers の外向き通信は RFC1918 等へ到達できず、固定アドレスのメタデータAPIも無いため
+// 影響は限定的と判断し、上記の多層防御で抑える（詳細は dns-check.ts のコメント）。
 import { json, type RequestHandler } from '@sveltejs/kit';
 
 import { getSessionCached } from '$lib/server/auth-session';
+import { resolveHostAddresses } from '$lib/server/dns-check';
+import { validateTarget } from '$lib/server/url-guard';
 
-/** 取得を許可するポート（URL.port は既定ポートのとき空文字になるため空文字も許可） */
-const ALLOWED_PORTS = new Set(['', '80', '443', '8080', '8443']);
 /** 本文の読み込み上限（これを超えた分は打ち切る）。タイトルは通常 <head> 先頭にある */
 const MAX_BYTES = 64 * 1024;
 /** リダイレクトを含めた1リクエスト全体の取得タイムアウト */
@@ -31,121 +35,6 @@ const TIMEOUT_MS = 5_000;
 const MAX_REDIRECTS = 5;
 /** タイトルの最大文字数 */
 const MAX_TITLE_LENGTH = 200;
-/** 内部ネットワーク扱いにするホスト名のサフィックス */
-const BLOCKED_SUFFIXES = ['.localhost', '.local', '.internal'];
-
-type ValidationError = 'invalid_url' | 'blocked_host' | 'blocked_port';
-type ValidationResult = { ok: true; url: URL } | { ok: false; error: ValidationError };
-
-/** IPv4リテラルを octet 配列に変換する（リテラルでなければ null） */
-function parseIpv4(host: string): number[] | null {
-	const parts = host.split('.');
-	if (parts.length !== 4) return null;
-	const octets: number[] = [];
-	for (const part of parts) {
-		if (!/^\d{1,3}$/.test(part)) return null;
-		const value = Number(part);
-		if (value > 255) return null;
-		octets.push(value);
-	}
-	return octets;
-}
-
-/** プライベート・ループバック・リンクローカル等のIPv4か */
-function isBlockedIpv4(octets: number[]): boolean {
-	const [a, b] = octets;
-	// 0.0.0.0/8（このネットワーク）・10.0.0.0/8・127.0.0.0/8（ループバック）
-	if (a === 0 || a === 10 || a === 127) return true;
-	// 169.254.0.0/16（リンクローカル。クラウドのメタデータAPIを含む）
-	if (a === 169 && b === 254) return true;
-	// 172.16.0.0/12
-	if (a === 172 && b >= 16 && b <= 31) return true;
-	// 192.168.0.0/16
-	if (a === 192 && b === 168) return true;
-	// 100.64.0.0/10（CGNAT）・198.18.0.0/15（ベンチマーク用）も内部扱いにする
-	if (a === 100 && b >= 64 && b <= 127) return true;
-	if (a === 198 && (b === 18 || b === 19)) return true;
-	// 224.0.0.0/4（マルチキャスト）・240.0.0.0/4（予約域。255.255.255.255 を含む）
-	if (a >= 224) return true;
-	return false;
-}
-
-/** IPv4射影IPv6（::ffff:127.0.0.1 / ::ffff:7f00:1）をIPv4のoctet配列に変換する */
-function mappedIpv4(rest: string): number[] | null {
-	if (/^\d{1,3}(\.\d{1,3}){3}$/.test(rest)) return parseIpv4(rest);
-	const groups = rest.split(':');
-	if (groups.length !== 2) return null;
-	const values = groups.map((group) =>
-		/^[0-9a-f]{1,4}$/i.test(group) ? parseInt(group, 16) : NaN
-	);
-	if (values.some((value) => Number.isNaN(value))) return null;
-	return [values[0] >> 8, values[0] & 0xff, values[1] >> 8, values[1] & 0xff];
-}
-
-/** ループバック・ULA(fc00::/7)・リンクローカル(fe80::/10)等のIPv6か。host は [ ] 付きを想定 */
-function isBlockedIpv6(host: string): boolean {
-	const bare = host.replace(/^\[/, '').replace(/\]$/, '').toLowerCase();
-	// 未指定アドレス・ループバック（::1 / 0:0:0:0:0:0:0:1）
-	if (bare === '::' || bare === '::1' || bare === '0:0:0:0:0:0:0:0' || bare === '0:0:0:0:0:0:0:1') {
-		return true;
-	}
-	// IPv4射影アドレスはIPv4の判定に委譲する
-	const mapped = /^::ffff:(.+)$/.exec(bare);
-	if (mapped) {
-		const octets = mappedIpv4(mapped[1]);
-		if (octets && isBlockedIpv4(octets)) return true;
-	}
-	const firstHextet = bare.split(':')[0];
-	const first = firstHextet ? parseInt(firstHextet, 16) : 0;
-	if (Number.isNaN(first)) return true;
-	// fc00::/7（ユニークローカルアドレス）
-	if (first >= 0xfc00 && first <= 0xfdff) return true;
-	// fe80::/10（リンクローカル）
-	if (first >= 0xfe80 && first <= 0xfebf) return true;
-	return false;
-}
-
-/** 取得対象URLの検証。成功時は正規化済みの URL を返す */
-function validateTarget(raw: string): ValidationResult {
-	let url: URL;
-	try {
-		url = new URL(raw);
-	} catch {
-		return { ok: false, error: 'invalid_url' };
-	}
-
-	// http/https 以外（file: / javascript: / data: 等）は拒否
-	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-		return { ok: false, error: 'invalid_url' };
-	}
-	if (!url.hostname) {
-		return { ok: false, error: 'invalid_url' };
-	}
-
-	// ポート制限（既定ポートは url.port が空文字になるのでプロトコル既定値を補う）
-	const port = url.port || (url.protocol === 'https:' ? '443' : '80');
-	if (!ALLOWED_PORTS.has(port)) {
-		return { ok: false, error: 'blocked_port' };
-	}
-
-	// 末尾ドット（localhost. 等）を落としてからホスト名を判定する
-	const host = url.hostname.toLowerCase().replace(/\.$/, '');
-	if (!host) {
-		return { ok: false, error: 'invalid_url' };
-	}
-	if (host === 'localhost' || BLOCKED_SUFFIXES.some((suffix) => host.endsWith(suffix))) {
-		return { ok: false, error: 'blocked_host' };
-	}
-
-	if (host.startsWith('[')) {
-		if (isBlockedIpv6(host)) return { ok: false, error: 'blocked_host' };
-	} else {
-		const octets = parseIpv4(host);
-		if (octets && isBlockedIpv4(octets)) return { ok: false, error: 'blocked_host' };
-	}
-
-	return { ok: true, url };
-}
 
 /** 数値参照を安全に文字へ変換する（不正値は空文字） */
 function fromCodePointSafe(code: number): string {
@@ -270,8 +159,17 @@ export const GET: RequestHandler = async ({ request, url }) => {
 
 		// リダイレクトを手動で追従する。'follow' だと内部ホスト宛の Location でも
 		// リクエストが送出されてから最終URLしか検査できないため、必ず各ホップを
-		// 送信前に validateTarget へ通す。
+		// validateTarget と名前解決の検証に通す。
 		for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+			// 名前解決のプリフライト（内部アドレスに解決されるホストは取得しない）
+			const resolved = await resolveHostAddresses(current.hostname, {
+				signal: controller.signal
+			});
+			if (!resolved.ok) {
+				const status = resolved.reason === 'blocked_host' ? 400 : 502;
+				return json({ ok: false, error: resolved.reason }, { status });
+			}
+
 			res = await fetch(current.toString(), {
 				redirect: 'manual',
 				signal: controller.signal,
