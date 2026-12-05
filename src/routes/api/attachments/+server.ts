@@ -6,6 +6,7 @@ import { getSessionCached } from '$lib/server/auth-session';
 import { getStorageDriver, type R2Bucket } from '$lib/server/storage';
 import { ulid } from 'ulid';
 import { eq, and, desc } from 'drizzle-orm';
+import { getMediaUsage, isOverQuota, resolveMediaQuotaBytes } from '$lib/server/media-quota';
 
 // 許可する MIME タイプ
 // SVGは同一オリジンでスクリプトを実行できるため受け付けない（保存型XSS対策）
@@ -82,6 +83,23 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 
 		if (file.size > MAX_FILE_SIZE) {
 			return json({ message: 'File too large (max 10MB)' }, { status: 413 });
+		}
+
+		// 容量上限（MEDIA_QUOTA_BYTES）。未設定なら無制限＝集計クエリも走らせない
+		const limitBytes = resolveMediaQuotaBytes(platform?.env as Record<string, unknown> | undefined);
+		if (limitBytes !== null) {
+			const { usedBytes } = await getMediaUsage(session.user.id);
+			if (isOverQuota(usedBytes, file.size, limitBytes)) {
+				const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+				return json(
+					{
+						message: `メディアの容量上限を超えています（使用 ${mb(usedBytes)} / 上限 ${mb(limitBytes)}）`,
+						usedBytes,
+						limitBytes
+					},
+					{ status: 413 }
+				);
+			}
 		}
 
 		const fileId = ulid();
