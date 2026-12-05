@@ -7,6 +7,7 @@ import { db } from '$lib/server/db';
 import { notes } from '$lib/server/db/schema';
 import { getSessionCached } from '$lib/server/auth-session';
 import { embedAndStoreNote, relatedNotes } from '$lib/server/embeddings';
+import { getBroadcastMode, publicNoteCondition } from '$lib/server/broadcast-mode';
 
 function parseLimit(raw: string | null): number {
 	const parsed = Number.parseInt(raw ?? '', 10);
@@ -44,13 +45,19 @@ export const GET: RequestHandler = async ({ params, request, platform, url }) =>
 		const hits = await relatedNotes(ai, session.user.id, note, limit);
 		if (hits.length === 0) return json({ related: [] });
 
+		// 配信モード中は「意味が近いノート」を公開ノート（公開かつBox）だけにする
+		const broadcastMode = await getBroadcastMode(session.user.id);
+
 		const rows = await db
 			.select()
 			.from(notes)
 			.where(
-				inArray(
-					notes.id,
-					hits.map((hit) => hit.id)
+				and(
+					inArray(
+						notes.id,
+						hits.map((hit) => hit.id)
+					),
+					...(broadcastMode ? [publicNoteCondition()] : [])
 				)
 			);
 		const byId = new Map(rows.map((row) => [row.id, row]));

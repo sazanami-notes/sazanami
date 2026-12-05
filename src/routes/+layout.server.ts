@@ -51,7 +51,8 @@ export const load: LayoutServerLoad = async ({ request, url }) => {
 			lightThemeId: 'sazanami-days',
 			darkThemeId: 'sazanami-night',
 			font: 'sans-serif',
-			blockHandleEnabled: true
+			blockHandleEnabled: true,
+			broadcastMode: false
 		}
 	};
 };

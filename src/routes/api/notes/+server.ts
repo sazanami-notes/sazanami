@@ -6,6 +6,7 @@ import { noteListOrderBy, parseNoteListSort } from '$lib/server/db/note-order';
 import { eq, or, like, sql, and, inArray, type SQL } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { getSessionCached } from '$lib/server/auth-session';
+import { getBroadcastMode, publicNoteCondition } from '$lib/server/broadcast-mode';
 import { syncNoteAttachments } from '$lib/server/note-attachments';
 import { generateSlug } from '$lib/utils/slug'; // スラッグ生成ユーティリティをインポート
 import { scheduleNoteEmbedding } from '$lib/server/embeddings';
@@ -32,11 +33,15 @@ export const GET: RequestHandler = async ({ url, request }) => {
 	const sort = parseNoteListSort(url.searchParams.get('sort'));
 
 	try {
+		// 検索時のみ配信モードを見る（設定OFFなら従来どおり）
+		const broadcastMode = search ? await getBroadcastMode(session.session.userId) : false;
+
 		const baseWhere: SQL[] = [eq(notes.userId, session.session.userId)];
 		if (status) baseWhere.push(eq(notes.status, status));
 		if (search) {
 			baseWhere.push(or(like(notes.title, `%${search}%`), like(notes.content, `%${search}%`))!);
 		}
+		if (broadcastMode) baseWhere.push(publicNoteCondition());
 
 		const notesList = await db
 			.select()
@@ -80,7 +85,8 @@ export const GET: RequestHandler = async ({ url, request }) => {
 				.where(
 					and(
 						eq(notes.userId, session.session.userId),
-						or(like(notes.title, `%${search}%`), like(notes.content, `%${search}%`))
+						or(like(notes.title, `%${search}%`), like(notes.content, `%${search}%`)),
+						...(broadcastMode ? [publicNoteCondition()] : [])
 					)
 				);
 		} else {

@@ -2,9 +2,10 @@ import { json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { db } from '$lib/server/db';
 import { notes, noteLinks, tags, noteTags } from '$lib/server/db/schema';
-import { eq, and, not, inArray } from 'drizzle-orm';
+import { eq, and, not, inArray, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { getSessionCached } from '$lib/server/auth-session';
+import { getBroadcastMode, publicNoteCondition } from '$lib/server/broadcast-mode';
 import type { Note } from '$lib/types';
 
 export const GET: RequestHandler = async ({ params, request }) => {
@@ -57,17 +58,21 @@ export const GET: RequestHandler = async ({ params, request }) => {
 		// 1-hop と backlinks は互いに独立なので並列に取得する（DB往復を直列に重ねない）
 		const targetNote = alias(notes, 'targetNote');
 		const sourceNote = alias(notes, 'sourceNote');
+		// 配信モード中は「出てくる相手側」だけを公開ノートに絞る（起点ノートは絞らない）
+		const broadcastMode = await getBroadcastMode(session.user.id);
+		const broadcastFilter: SQL[] = broadcastMode ? [publicNoteCondition(targetNote)] : [];
+		const backlinkFilter: SQL[] = broadcastMode ? [publicNoteCondition(sourceNote)] : [];
 		const [oneHopLinksData, backlinksData] = await Promise.all([
 			db
 				.select({ note: targetNote })
 				.from(noteLinks)
 				.innerJoin(targetNote, eq(noteLinks.targetNoteId, targetNote.id))
-				.where(eq(noteLinks.sourceNoteId, noteId)),
+				.where(and(eq(noteLinks.sourceNoteId, noteId), ...broadcastFilter)),
 			db
 				.select({ note: sourceNote })
 				.from(noteLinks)
 				.innerJoin(sourceNote, eq(noteLinks.sourceNoteId, sourceNote.id))
-				.where(eq(noteLinks.targetNoteId, noteId))
+				.where(and(eq(noteLinks.targetNoteId, noteId), ...backlinkFilter))
 		]);
 
 		// タグ付与も互いに独立なのでまとめて待つ
@@ -91,7 +96,8 @@ export const GET: RequestHandler = async ({ params, request }) => {
 					and(
 						inArray(noteLinks.sourceNoteId, oneHopLinkTargetIds),
 						not(eq(noteLinks.targetNoteId, noteId)), // Exclude links back to the original note
-						not(inArray(noteLinks.targetNoteId, oneHopLinkTargetIds)) // Exclude direct 1-hop links
+						not(inArray(noteLinks.targetNoteId, oneHopLinkTargetIds)), // Exclude direct 1-hop links
+						...(broadcastMode ? [publicNoteCondition(twoHopTargetNote)] : [])
 					)
 				);
 		}

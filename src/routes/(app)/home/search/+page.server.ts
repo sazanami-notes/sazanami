@@ -6,12 +6,16 @@ import { noteListSelect, listTotalCount } from '$lib/server/db/note-list';
 import { and, eq, desc, sql, like, or, inArray, type SQL } from 'drizzle-orm';
 import { getSessionCached } from '$lib/server/auth-session';
 import { semanticSearch } from '$lib/server/embeddings';
+import { getBroadcastMode, publicNoteCondition } from '$lib/server/broadcast-mode';
 export const load: PageServerLoad = async ({ request, url, platform }) => {
 	const sessionData = await getSessionCached(request.headers);
 
 	if (!sessionData?.session) {
 		throw redirect(302, '/login');
 	}
+
+	// 配信モード中は公開ノート（公開かつBox）だけを出す
+	const broadcastMode = await getBroadcastMode(sessionData.user.id);
 
 	const q = (url.searchParams.get('q') || '').trim();
 	const mode = url.searchParams.get('mode') === 'semantic' ? 'semantic' : 'keyword';
@@ -44,7 +48,8 @@ export const load: PageServerLoad = async ({ request, url, platform }) => {
 					inArray(
 						notes.id,
 						hits.map((hit) => hit.id)
-					)
+					),
+					...(broadcastMode ? [publicNoteCondition()] : [])
 				)
 			)
 			.groupBy(notes.id);
@@ -76,6 +81,9 @@ export const load: PageServerLoad = async ({ request, url, platform }) => {
 	const conditions: (SQL | undefined)[] = [eq(notes.userId, sessionData.user.id)];
 	if (q) {
 		conditions.push(or(like(notes.title, `%${q}%`), like(notes.content, `%${q}%`)));
+	}
+	if (broadcastMode) {
+		conditions.push(publicNoteCondition());
 	}
 
 	// 総件数は COUNT(*) OVER () で一覧クエリに同梱する（別クエリの1往復を削減）。
