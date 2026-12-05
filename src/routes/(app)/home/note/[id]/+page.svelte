@@ -3,7 +3,7 @@
 	import LinkExplorer from '$lib/components/LinkExplorer.svelte';
 	import RelatedNotes from '$lib/components/RelatedNotes.svelte';
 	import ContextSection from '$lib/components/ContextSection.svelte';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, tick } from 'svelte';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
 	import TagInput from '$lib/components/TagInput.svelte';
 	import { offlineFetch } from '$lib/offline-queue';
@@ -55,8 +55,24 @@
 
 			lastSavedTitle = data.note.title ?? '';
 			lastSavedContent = data.note.content ?? '';
+
+			// 長いノートを開いたときに前のページのスクロール位置を引き継がない
+			scrollPageToTop();
 		}
 	});
+
+	/**
+	 * アプリのスクロールはレイアウトの <main>（overflow-y-auto）が担っていて、
+	 * SvelteKit がリセットするのはウィンドウのスクロールだけ。長いノートを開くと
+	 * 前のページのスクロール位置が残り、本文の途中から表示されてしまうため先頭へ戻す。
+	 */
+	function scrollPageToTop() {
+		if (typeof document === 'undefined') return;
+		const scroller = document.querySelector('main');
+		scroller?.scrollTo({ top: 0 });
+		// エディタの再マウントで高さが変わってからも先頭に合わせる
+		void tick().then(() => scroller?.scrollTo({ top: 0 }));
+	}
 
 	function normalizeMarkdownForClipboard(markdown: string) {
 		return (
