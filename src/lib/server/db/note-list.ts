@@ -26,5 +26,6 @@ export const noteListSelect = {
 	status: notes.status,
 	resolvedLinks: notes.resolvedLinks,
 	parentId: notes.parentId,
+	lastViewedAt: notes.lastViewedAt,
 	tags: sql<string>`GROUP_CONCAT(${tags.name})`.as('tags')
 } as const;

@@ -5,8 +5,9 @@ import { notes, noteTags, tags } from '$lib/server/db/schema';
 import { desc, eq, sql } from 'drizzle-orm';
 import { error, redirect, isRedirect } from '@sveltejs/kit';
 import type { Note } from '$lib/types';
+import { scheduleNoteViewed } from '$lib/server/viewed';
 
-export const load: PageServerLoad = async ({ params, locals, fetch }) => {
+export const load: PageServerLoad = async ({ params, locals, fetch, platform }) => {
 	if (!locals.user) {
 		throw error(401, 'Unauthorized');
 	}
@@ -16,6 +17,10 @@ export const load: PageServerLoad = async ({ params, locals, fetch }) => {
 		if (!note) {
 			throw error(404, 'Note not found');
 		}
+
+		// 閲覧履歴を記録（一覧の「閲覧日（新しい順）」ソート用）。
+		// await しない: 1回の書き込みのために画面表示を遅らせない。
+		scheduleNoteViewed(platform, locals.user.id, note.id);
 
 		// このノートのタグと、サジェスト用のタグ一覧（件数つき）を取得。
 		// タグの取得に失敗してもノート本文は読めるべきなので、失敗時は空で続行する。

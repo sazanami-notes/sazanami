@@ -139,6 +139,7 @@ export async function createTables() {
       context TEXT,
       ai_suggestions TEXT,
       parent_id TEXT,
+      last_viewed_at INTEGER,
       FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
     );
   `);

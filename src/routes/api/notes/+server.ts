@@ -2,7 +2,8 @@ import { json, type RequestHandler } from '@sveltejs/kit';
 
 import { db, updateNoteLinks } from '$lib/server/db';
 import { notes, tags, noteTags } from '$lib/server/db/schema';
-import { eq, or, like, desc, sql, and, inArray, type SQL } from 'drizzle-orm';
+import { noteListOrderBy, parseNoteListSort } from '$lib/server/db/note-order';
+import { eq, or, like, sql, and, inArray, type SQL } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { getSessionCached } from '$lib/server/auth-session';
 import { syncNoteAttachments } from '$lib/server/note-attachments';
@@ -27,6 +28,8 @@ export const GET: RequestHandler = async ({ url, request }) => {
 	const allowedStatuses = ['inbox', 'box', 'box-archived', 'box-deleted'];
 	const statusParam = url.searchParams.get('status') || '';
 	const status = allowedStatuses.includes(statusParam) ? statusParam : '';
+	// 並び順（Box一覧の「閲覧日」ソート）。未指定は従来どおり更新日順。
+	const sort = parseNoteListSort(url.searchParams.get('sort'));
 
 	try {
 		const baseWhere: SQL[] = [eq(notes.userId, session.session.userId)];
@@ -39,7 +42,8 @@ export const GET: RequestHandler = async ({ url, request }) => {
 			.select()
 			.from(notes)
 			.where(and(...baseWhere))
-			.orderBy(desc(notes.updatedAt), desc(notes.id))
+			// ページングで重複しないよう、日時 + id の2段キーで必ず一意にする
+			.orderBy(...noteListOrderBy(sort))
 			.limit(limit)
 			.offset(offset);
 

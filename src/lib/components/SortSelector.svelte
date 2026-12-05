@@ -11,6 +11,7 @@
 		{ value: 'updatedAt_asc', label: '更新日（古い順）' },
 		{ value: 'createdAt_desc', label: '作成日（新しい順）' },
 		{ value: 'createdAt_asc', label: '作成日（古い順）' },
+		{ value: 'lastViewedAt_desc', label: '閲覧日（新しい順）' },
 		{ value: 'title_asc', label: 'タイトル（A → Z）' },
 		{ value: 'title_desc', label: 'タイトル（Z → A）' }
 	];
