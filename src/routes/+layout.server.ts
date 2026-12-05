@@ -10,12 +10,14 @@ export const load: LayoutServerLoad = async ({ request, url }) => {
 	const sessionData = await getSessionCached(request.headers);
 
 	const allowedPaths = ['/login', '/login/two-factor', '/'];
+	// セグメントとしての `edit` だけを守る（`/editor` のようなユーザー名を巻き込まない）。
+	const isEditPath = /(^|\/)edit(\/|$)/.test(url.pathname);
 	const isAllowedPath =
 		allowedPaths.includes(url.pathname) ||
 		(url.pathname !== '/' && // `/` は上で処理済み
 			!url.pathname.startsWith('/home') &&
 			!url.pathname.startsWith('/settings') &&
-			!url.pathname.includes('/edit')); // /[username]/edit 等は除外
+			!isEditPath); // /[username]/edit 等は除外
 
 	if (!sessionData?.session && !isAllowedPath) {
 		let redirectUrl = '/login';
