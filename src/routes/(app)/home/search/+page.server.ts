@@ -2,7 +2,7 @@ import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { db } from '$lib/server/db';
 import { notes, noteTags, tags } from '$lib/server/db/schema';
-import { noteListSelect } from '$lib/server/db/note-list';
+import { noteListSelect, listTotalCount } from '$lib/server/db/note-list';
 import { and, eq, desc, sql, like, or, inArray, type SQL } from 'drizzle-orm';
 import { getSessionCached } from '$lib/server/auth-session';
 import { semanticSearch } from '$lib/server/embeddings';
@@ -78,8 +78,9 @@ export const load: PageServerLoad = async ({ request, url, platform }) => {
 		conditions.push(or(like(notes.title, `%${q}%`), like(notes.content, `%${q}%`)));
 	}
 
+	// 総件数は COUNT(*) OVER () で一覧クエリに同梱する（別クエリの1往復を削減）。
 	const notesResult = await db
-		.select({ ...noteListSelect })
+		.select({ ...noteListSelect, totalCount: listTotalCount })
 		.from(notes)
 		.leftJoin(noteTags, eq(notes.id, noteTags.noteId))
 		.leftJoin(tags, eq(noteTags.tagId, tags.id))
@@ -89,15 +90,20 @@ export const load: PageServerLoad = async ({ request, url, platform }) => {
 		.limit(limit)
 		.offset(offset);
 
-	const countResult = await db
-		.select({ count: sql<number>`COUNT(*)` })
-		.from(notes)
-		.where(and(...conditions));
+	// 範囲外のページでは行が返らずウィンドウ関数の値も取れないため、その時だけ件数を引く
+	// （通常のページ表示は1往復のまま）。
+	let total = Number(notesResult[0]?.totalCount ?? 0);
+	if (notesResult.length === 0 && offset > 0) {
+		const countResult = await db
+			.select({ count: sql<number>`COUNT(*)` })
+			.from(notes)
+			.where(and(...conditions));
+		total = Number(countResult[0]?.count ?? 0);
+	}
 
-	const total = countResult[0]?.count || 0;
 	const totalPages = Math.max(1, Math.ceil(total / limit));
 
-	const notesWithTags = notesResult.map((note) => ({
+	const notesWithTags = notesResult.map(({ totalCount: _totalCount, ...note }) => ({
 		...note,
 		title: note.title ?? '',
 		content: note.content ?? '',
