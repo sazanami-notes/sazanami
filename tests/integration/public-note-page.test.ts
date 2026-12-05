@@ -1,0 +1,120 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { ulid } from 'ulid';
+import { eq } from 'drizzle-orm';
+import { db } from '$lib/server/db';
+import { notes, user } from '$lib/server/db/schema';
+import { load } from '../../src/routes/p/[id]/+page.server';
+
+/**
+ * 公開ノート単体ページ /p/[id] の公開条件。
+ *
+ * 読者向けレイアウトに切り替えても既存仕様（is_public=true かつ status='box' のみ200、
+ * それ以外は存在を漏らさず404）が変わっていないことを担保する。
+ */
+
+type PublicNoteData = {
+	note: { id: string; title: string | null; content: string };
+	author: {
+		id: string;
+		name: string | null;
+		username: string | null;
+		image: string | null;
+		bio: string | null;
+	};
+	excerpt: string;
+};
+
+const loadPage = (id: string) =>
+	load({ params: { id } } as unknown as Parameters<typeof load>[0]) as Promise<PublicNoteData>;
+
+describe('/p/[id] 公開ノートページ', () => {
+	let userId: string;
+	let publicBoxNoteId: string;
+	let publicInboxNoteId: string;
+	let privateBoxNoteId: string;
+
+	beforeAll(async () => {
+		userId = ulid();
+
+		await db.insert(user).values({
+			id: userId,
+			email: `public-page-${userId}@example.com`,
+			name: 'Public Author',
+			username: `pub-${userId.slice(-8).toLowerCase()}`,
+			image: 'https://example.com/avatar.png',
+			emailVerified: false,
+			twoFactorEnabled: false,
+			createdAt: new Date(),
+			updatedAt: new Date()
+		});
+
+		publicBoxNoteId = ulid();
+		publicInboxNoteId = ulid();
+		privateBoxNoteId = ulid();
+
+		await db.insert(notes).values([
+			{
+				id: publicBoxNoteId,
+				userId,
+				title: '公開ノート',
+				content: '# 見出し\n\n公開本文です。',
+				isPublic: true,
+				status: 'box',
+				slug: 'public-box-note',
+				createdAt: new Date(),
+				updatedAt: new Date()
+			},
+			{
+				id: publicInboxNoteId,
+				userId,
+				title: '公開設定のinbox',
+				content: '走り書き',
+				isPublic: true,
+				status: 'inbox',
+				slug: 'public-inbox-note',
+				createdAt: new Date(),
+				updatedAt: new Date()
+			},
+			{
+				id: privateBoxNoteId,
+				userId,
+				title: '非公開ノート',
+				content: '秘密',
+				isPublic: false,
+				status: 'box',
+				slug: 'private-box-note',
+				createdAt: new Date(),
+				updatedAt: new Date()
+			}
+		]);
+	});
+
+	afterAll(async () => {
+		await db.delete(notes).where(eq(notes.userId, userId));
+		await db.delete(user).where(eq(user.id, userId));
+	});
+
+	it('is_public=true かつ status=box のノートは本文と著者を返す', async () => {
+		const data = await loadPage(publicBoxNoteId);
+
+		expect(data.note.id).toBe(publicBoxNoteId);
+		expect(data.note.title).toBe('公開ノート');
+		expect(data.note.content).toContain('公開本文です。');
+		expect(data.author.id).toBe(userId);
+		expect(data.author.name).toBe('Public Author');
+		expect(data.author.image).toBe('https://example.com/avatar.png');
+		expect(data.excerpt).toBe('見出し 公開本文です。');
+	});
+
+	it('公開設定でも status=inbox は404', async () => {
+		await expect(loadPage(publicInboxNoteId)).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('非公開ノートは404', async () => {
+		await expect(loadPage(privateBoxNoteId)).rejects.toMatchObject({ status: 404 });
+	});
+
+	it('存在しないIDは404', async () => {
+		await expect(loadPage(ulid())).rejects.toMatchObject({ status: 404 });
+	});
+});
