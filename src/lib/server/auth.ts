@@ -31,6 +31,13 @@ export function createAuth(platformEnv?: Record<string, string>) {
 		basePath: '/api/auth',
 		baseURL: authUrl,
 		secret: authSecret,
+		// セッションは4週間（既定は7日）。ブラウザを閉じてもログインが残るよう、
+		// cookie の Max-Age もこの expiresIn に追従する（better-auth の既定挙動）。
+		// updateAge=1日: 1日以上あけて訪問すると有効期限が28日先へ延長される（スライディング）。
+		session: {
+			expiresIn: 60 * 60 * 24 * 28,
+			updateAge: 60 * 60 * 24
+		},
 		emailAndPassword: {
 			enabled: true,
 			requireEmailVerification: false,
