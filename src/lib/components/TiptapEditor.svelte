@@ -22,6 +22,7 @@
 	import { goto } from '$app/navigation';
 	import { toAvifOrOriginal } from '$lib/utils/image-convert';
 	import { fetchLinkTitle } from '$lib/utils/link-title';
+	import { insertTableAtBlock } from '$lib/utils/table-block';
 
 	const lowlight = createLowlight(all);
 
@@ -165,6 +166,12 @@
 		fileInputEl?.click();
 	}
 
+	/** ツールバーの「表」ボタン: カーソル位置のブロックに3x3の表を挿入する */
+	function insertTableFromToolbar() {
+		if (!editor || !editable) return;
+		insertTableAtBlock(editor, editor.state.selection.from);
+	}
+
 	async function handleFileInputChange(e: Event) {
 		const input = e.target as HTMLInputElement;
 		const file = input.files?.[0];
@@ -188,7 +195,8 @@
 		{ id: 'orderedList', label: '番号付きリスト' },
 		{ id: 'taskList', label: 'チェックリスト' },
 		{ id: 'blockquote', label: '引用' },
-		{ id: 'codeBlock', label: 'コード' }
+		{ id: 'codeBlock', label: 'コード' },
+		{ id: 'table', label: '表' }
 	];
 
 	function openBlockMenu(handleEl: HTMLElement) {
@@ -228,6 +236,11 @@
 			case 'codeBlock':
 				chain.toggleCodeBlock().run();
 				break;
+			case 'table': {
+				// 3x3（1行目はヘッダー行）の表を挿入し、カーソルは最初のセルに入る
+				insertTableAtBlock(editor, activeBlockPos);
+				break;
+			}
 		}
 		showBlockMenu = false;
 	}
@@ -907,6 +920,34 @@
 					/>
 				</svg>
 				<span class="hidden text-xs sm:inline">切り出し</span>
+			</button>
+
+			<button
+				type="button"
+				onclick={insertTableFromToolbar}
+				onmousedown={(e) => e.preventDefault()}
+				disabled={!editable}
+				class="btn btn-ghost btn-sm tooltip tooltip-bottom gap-1"
+				data-tip="表を挿入（3x3）"
+				title="表を挿入"
+				aria-label="表を挿入"
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="h-4 w-4"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke="currentColor"
+					aria-hidden="true"
+				>
+					<path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M4 5h16v14H4zM4 10h16M4 15h16M9 5v14M15 5v14"
+					/>
+				</svg>
+				<span class="hidden text-xs sm:inline">表</span>
 			</button>
 
 			<span class="text-base-content/40 text-xs"> 画像のペースト・ドロップも対応 </span>
