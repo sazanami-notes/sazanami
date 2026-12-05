@@ -108,7 +108,12 @@ export function sanitizeHtml(html: string): string {
 			'referrerpolicy',
 			'data-wiki-link',
 			'data-type',
-			'data-checked'
+			'data-checked',
+			// 表（GFMパイプテーブル）の属性。ここに無いと colspan/rowspan/align が静かに消える
+			'colspan',
+			'rowspan',
+			'align',
+			'scope'
 		];
 
 		while ((attrMatch = attrRegex.exec(attrs)) !== null) {
