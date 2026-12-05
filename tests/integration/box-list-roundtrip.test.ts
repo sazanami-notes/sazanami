@@ -69,7 +69,7 @@ afterAll(async () => {
 
 describe('box load: COUNT(*) OVER () と props 形状', () => {
 	it('60件だけ返しつつ total は全box件数、totalCount は外に漏れない', async () => {
-		const { load } = await import('../../src/routes/home/box/+page.server');
+		const { load } = await import('../../src/routes/(app)/home/box/+page.server');
 		const url = new URL('http://localhost/home/box');
 		const event = {
 			request: new Request(url),
