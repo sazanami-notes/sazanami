@@ -466,7 +466,7 @@
 		{/if}
 	</div>
 
-	<hr class="border-base-300 my-4" />
+	<hr class="note-divider border-base-300" />
 
 	<div class="mb-4">
 		<div class="card bg-base-100 border-base-200/70 rounded-box border shadow">
@@ -482,7 +482,7 @@
 		</div>
 	</div>
 
-	<hr class="border-base-300 my-4 border-t-2 border-dashed" />
+	<hr class="note-divider border-base-300 border-t-2 border-dashed" />
 
 	<!-- Layer 1: コンテキスト追記（生メモと分離） -->
 	<ContextSection noteId={data.note.id} initialContext={data.note.context ?? null} />
@@ -509,3 +509,14 @@
 {/if}
 
 <RelatedNotes noteId={data.note.id} />
+
+<style>
+	/*
+	 * typography プラグインの `hr` は margin: 3em 0 を持ち、utilities レイヤーの
+	 * margin ユーティリティ（my-4）より優先される。このページの区切り線だけ
+	 * 意図した 1rem に固定して、タイトルと本文の間の余白を詰める。
+	 */
+	.note-divider {
+		margin-block: 1rem;
+	}
+</style>
