@@ -28,26 +28,7 @@
 	{/if}
 </svelte:head>
 
-<article class="mx-auto max-w-3xl p-4 pb-24 md:p-8">
-	<nav class="mb-4">
-		<a
-			href={profileHref}
-			class="btn btn-ghost btn-sm -ml-2 gap-2 font-normal"
-			aria-label="{data.author.name} のプロフィールへ"
-		>
-			{#if data.author.image}
-				<img src={data.author.image} alt="" class="bg-base-200 h-6 w-6 rounded-full object-cover" />
-			{:else}
-				<span
-					class="bg-primary/15 text-primary flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold"
-				>
-					{data.author.name?.charAt(0) || '?'}
-				</span>
-			{/if}
-			<span class="truncate text-sm">{data.author.name}</span>
-		</a>
-	</nav>
-
+<article>
 	<header class="mb-5">
 		<h1 class="text-2xl leading-tight font-bold break-words md:text-3xl">
 			{data.note.title || '無題のノート'}
