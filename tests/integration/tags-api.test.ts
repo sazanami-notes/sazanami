@@ -214,6 +214,12 @@ describe('/api/tags', () => {
 
 		const names = await tagNamesForNote(noteId);
 		expect(names).toEqual([to]);
+		// 統合で note_tags の行が二重に増えていないこと（旧スキーマでも重複しない）
+		const linkRows = await db
+			.select()
+			.from(noteTags)
+			.where(and(eq(noteTags.noteId, noteId), eq(noteTags.tagId, toId)));
+		expect(linkRows.length).toBe(1);
 		const remainingFrom = await db.select().from(tags).where(eq(tags.name, from));
 		expect(remainingFrom.length).toBe(0);
 	});

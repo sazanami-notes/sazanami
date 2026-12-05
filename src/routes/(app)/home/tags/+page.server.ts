@@ -15,13 +15,13 @@ export const load: PageServerLoad = async ({ request }) => {
 
 	// 自分のノートに付いているタグだけを、件数つきで返す
 	const tagRows = await db
-		.select({ name: tags.name, count: sql<number>`COUNT(${noteTags.noteId})` })
+		.select({ name: tags.name, count: sql<number>`COUNT(DISTINCT ${noteTags.noteId})` })
 		.from(tags)
 		.innerJoin(noteTags, eq(noteTags.tagId, tags.id))
 		.innerJoin(notes, eq(noteTags.noteId, notes.id))
 		.where(eq(notes.userId, sessionData.user.id))
 		.groupBy(tags.id, tags.name)
-		.orderBy(desc(sql`COUNT(${noteTags.noteId})`), tags.name);
+		.orderBy(desc(sql`COUNT(DISTINCT ${noteTags.noteId})`), tags.name);
 
 	return {
 		tags: tagRows.map((row) => ({ name: row.name, count: Number(row.count) }))
