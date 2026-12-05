@@ -3,6 +3,13 @@ import type { RequestEvent } from '@sveltejs/kit';
 import { ulid } from 'ulid';
 import { GET as getLinkTitle } from '../../src/routes/api/link-title/+server';
 
+// 名前解決のプリフライトはDoHを叩くため、テストではモックする（既定は公開アドレス）
+const { resolveHostAddresses } = vi.hoisted(() => ({
+	resolveHostAddresses: vi.fn()
+}));
+
+vi.mock('$lib/server/dns-check', () => ({ resolveHostAddresses }));
+
 // authモック（既存のintegrationテストと同じ方式。ルートはcreateAuth()ファクトリを呼ぶ）
 const { mockAuth } = vi.hoisted(() => ({
 	mockAuth: {
@@ -105,6 +112,9 @@ const stubFetch = (response: Response): ReturnType<typeof vi.fn> => {
 
 beforeEach(() => {
 	mockAuth.api.getSession.mockReset();
+	resolveHostAddresses.mockReset();
+	// 既定は公開アドレスに解決されるホスト（名前解決の検証を通す）
+	resolveHostAddresses.mockResolvedValue({ ok: true, addresses: ['93.184.216.34'] });
 });
 
 afterEach(() => {
@@ -404,5 +414,65 @@ describe('GET /api/link-title リダイレクト', () => {
 		expect(status).toBe(502);
 		expect(body.ok).toBe(false);
 		expect(body.error).toBe('fetch_failed');
+	});
+});
+
+describe('GET /api/link-title 名前解決の検証（DNSリバインディング対策）', () => {
+	it('内部アドレスに解決されるホストは400 blocked_hostで取得しない', async () => {
+		resolveHostAddresses.mockResolvedValueOnce({ ok: false, reason: 'blocked_host' });
+		const fetchMock = vi.fn();
+		vi.stubGlobal('fetch', fetchMock);
+
+		const { status, body } = await callApi(apiPath('https://rebind.example.com/'));
+
+		expect(status).toBe(400);
+		expect(body.ok).toBe(false);
+		expect(body.error).toBe('blocked_host');
+		// 名前解決の検証で止まるので、対象ホストへはリクエストを送らない
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('名前解決できないホストは502 resolve_failedで取得しない', async () => {
+		resolveHostAddresses.mockResolvedValueOnce({ ok: false, reason: 'resolve_failed' });
+		const fetchMock = vi.fn();
+		vi.stubGlobal('fetch', fetchMock);
+
+		const { status, body } = await callApi(apiPath('https://nxdomain.example.com/'));
+
+		expect(status).toBe(502);
+		expect(body.ok).toBe(false);
+		expect(body.error).toBe('resolve_failed');
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	it('URLのホスト名で名前解決を問い合わせる（IPリテラルでも同じ）', async () => {
+		stubFetch(htmlResponse('<html><head><title>リテラル</title></head></html>', 'https://93.184.216.34/'));
+
+		await callApi(apiPath('https://93.184.216.34/'));
+
+		expect(resolveHostAddresses).toHaveBeenCalledWith(
+			'93.184.216.34',
+			expect.objectContaining({ signal: expect.anything() })
+		);
+	});
+
+	it('リダイレクト先のホストも検証し、内部に解決されたら取得しない', async () => {
+		resolveHostAddresses
+			.mockResolvedValueOnce({ ok: true, addresses: ['93.184.216.34'] })
+			.mockResolvedValueOnce({ ok: false, reason: 'blocked_host' });
+		const fetchMock = vi.fn().mockResolvedValueOnce(redirectResponse('https://internal.example.com/'));
+		vi.stubGlobal('fetch', fetchMock);
+
+		const { status, body } = await callApi(apiPath('https://example.com/redirect'));
+
+		expect(status).toBe(400);
+		expect(body.error).toBe('blocked_host');
+		// 初回リクエストだけ。リダイレクト先へは送らない
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(resolveHostAddresses).toHaveBeenNthCalledWith(
+			2,
+			'internal.example.com',
+			expect.objectContaining({ signal: expect.anything() })
+		);
 	});
 });
