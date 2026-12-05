@@ -1,0 +1,1 @@
+ALTER TABLE `notes` ADD `last_viewed_at` integer;

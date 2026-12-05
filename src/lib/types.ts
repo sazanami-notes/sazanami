@@ -12,6 +12,7 @@ export interface Note {
 	slug: string;
 	resolvedLinks?: string | null;
 	parentId?: string | null; // リプライ: 親ノートのID
+	lastViewedAt?: Date | null; // 最後に詳細を開いた日時（「閲覧日」ソート用）
 }
 
 export interface User {

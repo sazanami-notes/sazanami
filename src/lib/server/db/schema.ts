@@ -44,7 +44,10 @@ export const notes = sqliteTable(
 		// リプライ（タイムラインのスレッド表示用）: 親ノートへの参照。親が消えてもメモは残す
 		parentId: text('parent_id').references((): AnySQLiteColumn => notes.id, {
 			onDelete: 'set null'
-		})
+		}),
+		// 閲覧履歴: ノート詳細を最後に開いた日時（一覧の「閲覧日」ソート用）。
+		// 未閲覧は NULL。一覧では COALESCE(last_viewed_at, 0) DESC で末尾に回す。
+		lastViewedAt: integer('last_viewed_at', { mode: 'timestamp_ms' })
 	},
 	(table) => [
 		// Boxノートのタイトルはユーザー内で一意にする（WikiLink解決のため）

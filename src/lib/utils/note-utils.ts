@@ -6,6 +6,7 @@ export type SortKey =
 	| 'updatedAt_asc'
 	| 'createdAt_desc'
 	| 'createdAt_asc'
+	| 'lastViewedAt_desc'
 	| 'title_asc'
 	| 'title_desc';
 
@@ -28,6 +29,15 @@ export function sortNotes(notes: Note[], sortKey: SortKey): Note[] {
 			return sorted.sort(
 				(a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
 			);
+		case 'lastViewedAt_desc':
+			// 閲覧日（新しい順）。未閲覧（lastViewedAt なし）は末尾に回す。
+			// サーバーの ORDER BY COALESCE(last_viewed_at, 0) DESC, id DESC と揃える。
+			return sorted.sort((a, b) => {
+				const aTime = a.lastViewedAt ? new Date(a.lastViewedAt).getTime() : 0;
+				const bTime = b.lastViewedAt ? new Date(b.lastViewedAt).getTime() : 0;
+				if (aTime !== bTime) return bTime - aTime;
+				return (b.id || '').localeCompare(a.id || '');
+			});
 		case 'title_asc':
 			return sorted.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ja'));
 		case 'title_desc':

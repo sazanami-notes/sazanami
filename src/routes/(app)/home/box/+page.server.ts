@@ -3,10 +3,11 @@ import { redirect } from '@sveltejs/kit';
 import { db } from '$lib/server/db/connection';
 import { notes, noteTags, tags } from '$lib/server/db/schema';
 import { noteListSelect, listTotalCount } from '$lib/server/db/note-list';
-import { eq, and, desc } from 'drizzle-orm';
+import { noteListOrderBy, parseNoteListSort } from '$lib/server/db/note-order';
+import { eq, and } from 'drizzle-orm';
 
 import { getSessionCached } from '$lib/server/auth-session';
-export const load: PageServerLoad = async ({ request }) => {
+export const load: PageServerLoad = async ({ request, url }) => {
 	const sessionData = await getSessionCached(request.headers);
 
 	if (!sessionData?.session) {
@@ -17,6 +18,9 @@ export const load: PageServerLoad = async ({ request }) => {
 	// SSR・転送・カード描画のすべてが重くなるため）。残りは「さらに読み込む」で取得する。
 	const PAGE_SIZE = 60;
 	const userId = sessionData.user.id;
+	// 並び順はサーバー側で決める（閲覧日ソートは未閲覧を末尾に回す必要があり、
+	// 読み込み済みの60件だけをクライアントで並べ替えると順序が崩れるため）。
+	const sort = parseNoteListSort(url.searchParams.get('sort'));
 
 	// ノート一覧とタグ一覧は互いに独立なので並列に投げる（Turso は1往復が数十ms）。
 	// 総件数は COUNT(*) OVER () で一覧クエリに同梱し、COUNT の別クエリを廃止。
@@ -29,7 +33,7 @@ export const load: PageServerLoad = async ({ request }) => {
 			.where(and(eq(notes.userId, userId), eq(notes.status, 'box')))
 			.groupBy(notes.id)
 			// 同じupdated_atのノートがあってもページングがずれないようIDもキーにする
-			.orderBy(desc(notes.updatedAt), desc(notes.id))
+			.orderBy(...noteListOrderBy(sort))
 			.limit(PAGE_SIZE),
 		db
 			.selectDistinct({ name: tags.name })
@@ -58,6 +62,7 @@ export const load: PageServerLoad = async ({ request }) => {
 		total,
 		hasMore: userNotes.length < total,
 		pageSize: PAGE_SIZE,
+		sort,
 		user: sessionData.user
 	};
 };

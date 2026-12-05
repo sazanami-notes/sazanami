@@ -11,7 +11,8 @@
 
 	let selectedTags: string[] = [];
 	let filteredNotes: Note[] = [];
-	let sortKey: SortKey = 'updatedAt_desc';
+	// 初期値はサーバーが返した並び順（閲覧日ソートはページングの都合でサーバー側で並べる）
+	let sortKey: SortKey = (($page.data.sort as SortKey | undefined) ?? 'updatedAt_desc') as SortKey;
 	let isCreating = false;
 	// 追加読み込み分（1ページ60件）
 	let extraNotes: Note[] = [];
@@ -45,9 +46,14 @@
 		try {
 			const pageSize = (($page.data.pageSize ?? 60) as number) || 60;
 			const nextPage = Math.floor(loadedCount / pageSize) + 1;
-			const res = await fetch(`/api/notes?status=box&page=${nextPage}&limit=${pageSize}`, {
-				credentials: 'same-origin'
-			});
+			// サーバー側の並び順とページを揃える（閲覧日ソートを引き継ぐ）
+			const sortParam = sortKey === 'lastViewedAt_desc' ? '&sort=lastViewedAt_desc' : '';
+			const res = await fetch(
+				`/api/notes?status=box&page=${nextPage}&limit=${pageSize}${sortParam}`,
+				{
+					credentials: 'same-origin'
+				}
+			);
 			if (!res.ok) throw new Error(`status ${res.status}`);
 			const data = (await res.json()) as { notes?: Note[] };
 			const seen = new Set([
@@ -108,6 +114,19 @@
 
 	function handleSort(event: CustomEvent<SortKey>) {
 		sortKey = event.detail;
+		// 閲覧日ソートは「未閲覧を末尾」にした全件順序が要るので、読み込み済みの
+		// 60件だけを並べ替えず、サーバーから1ページ目を取り直す。
+		const target = new URL($page.url);
+		if (sortKey === 'lastViewedAt_desc') {
+			target.searchParams.set('sort', 'lastViewedAt_desc');
+		} else {
+			target.searchParams.delete('sort');
+		}
+		if (target.search !== $page.url.search) {
+			extraNotes = [];
+			loadMoreError = '';
+			goto(target, { keepFocus: true, noScroll: true, replaceState: true });
+		}
 	}
 </script>
 
