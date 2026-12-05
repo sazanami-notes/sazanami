@@ -29,13 +29,13 @@ export const load: PageServerLoad = async ({ params, locals, fetch }) => {
 					.innerJoin(tags, eq(noteTags.tagId, tags.id))
 					.where(eq(noteTags.noteId, note.id)),
 				db
-					.select({ name: tags.name, count: sql<number>`COUNT(${noteTags.noteId})` })
+					.select({ name: tags.name, count: sql<number>`COUNT(DISTINCT ${noteTags.noteId})` })
 					.from(tags)
 					.innerJoin(noteTags, eq(noteTags.tagId, tags.id))
 					.innerJoin(notes, eq(noteTags.noteId, notes.id))
 					.where(eq(notes.userId, locals.user.id))
 					.groupBy(tags.id, tags.name)
-					.orderBy(desc(sql`COUNT(${noteTags.noteId})`), tags.name)
+					.orderBy(desc(sql`COUNT(DISTINCT ${noteTags.noteId})`), tags.name)
 			]);
 		} catch (tagError) {
 			console.error('Failed to load tags for note:', tagError);
@@ -43,7 +43,8 @@ export const load: PageServerLoad = async ({ params, locals, fetch }) => {
 
 		const noteWithTags = {
 			...note,
-			tags: noteTagRows.map((row) => row.name).filter(Boolean)
+			// 旧スキーマで重複行があっても表示は1つに畳む
+			tags: [...new Set(noteTagRows.map((row) => row.name).filter(Boolean))]
 		};
 		const allTags = allTagRows.map((row) => ({ name: row.name, count: Number(row.count) }));
 

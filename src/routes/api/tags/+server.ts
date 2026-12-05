@@ -20,13 +20,13 @@ export const GET: RequestHandler = async ({ request }) => {
 	}
 
 	const rows = await db
-		.select({ name: tags.name, count: sql<number>`COUNT(${noteTags.noteId})` })
+		.select({ name: tags.name, count: sql<number>`COUNT(DISTINCT ${noteTags.noteId})` })
 		.from(tags)
 		.innerJoin(noteTags, eq(noteTags.tagId, tags.id))
 		.innerJoin(notes, eq(noteTags.noteId, notes.id))
 		.where(eq(notes.userId, session.session.userId))
 		.groupBy(tags.id, tags.name)
-		.orderBy(desc(sql`COUNT(${noteTags.noteId})`), tags.name);
+		.orderBy(desc(sql`COUNT(DISTINCT ${noteTags.noteId})`), tags.name);
 
 	return json({ tags: rows.map((row) => ({ name: row.name, count: Number(row.count) })) });
 };
@@ -65,11 +65,15 @@ export const PATCH: RequestHandler = async ({ request }) => {
 
 	if (toRow) {
 		// 統合: 自分のノートに付いている from を to に付け替える（重複は無視）
-		await db.run(sql`INSERT OR IGNORE INTO note_tags (note_id, tag_id)
+		// note_tags に複合主キーが無い環境（旧スキーマ）でも重複しないよう NOT EXISTS で絞る
+		await db.run(sql`INSERT INTO note_tags (note_id, tag_id)
 			SELECT nt.note_id, ${toRow.id}
 			FROM note_tags nt
 			JOIN notes n ON n.id = nt.note_id
-			WHERE nt.tag_id = ${fromRow.id} AND n.user_id = ${userId}`);
+			WHERE nt.tag_id = ${fromRow.id} AND n.user_id = ${userId}
+			AND NOT EXISTS (
+				SELECT 1 FROM note_tags x WHERE x.note_id = nt.note_id AND x.tag_id = ${toRow.id}
+			)`);
 		await db.run(sql`DELETE FROM note_tags
 			WHERE tag_id = ${fromRow.id}
 			AND note_id IN (SELECT id FROM notes WHERE user_id = ${userId})`);
