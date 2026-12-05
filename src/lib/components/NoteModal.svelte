@@ -177,7 +177,7 @@
 </script>
 
 <dialog bind:this={dialog} class="modal" onclose={handleClose}>
-	<div class="modal-box w-11/12 max-w-4xl">
+	<div class="modal-box max-h-[calc(100dvh-2rem)] w-11/12 max-w-4xl">
 		{#if showTitleInput || title}
 			<input
 				type="text"

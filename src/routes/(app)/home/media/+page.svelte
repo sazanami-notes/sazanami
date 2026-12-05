@@ -197,7 +197,7 @@
 
 	<!-- ドロップゾーン + コンテンツ -->
 	<div
-		class="flex-1 overflow-y-auto p-4"
+		class="flex-1 overflow-y-auto p-4 pb-24 lg:pb-8"
 		ondragover={handleDragOver}
 		ondragleave={handleDragLeave}
 		ondrop={handleDrop}

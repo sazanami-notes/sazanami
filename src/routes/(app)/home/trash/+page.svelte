@@ -2,7 +2,7 @@
 	import type { Component } from 'svelte';
 	import TimelinePost from '$lib/components/TimelinePost.svelte';
 	import type { Note } from '$lib/types';
-		import { invalidateAll } from '$app/navigation';
+	import { invalidateAll } from '$app/navigation';
 	import SortSelector from '$lib/components/SortSelector.svelte';
 	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
 
@@ -37,7 +37,7 @@
 	});
 </script>
 
-<div class="container mx-auto px-4 py-8">
+<div class="container mx-auto px-4 pt-8 pb-24 lg:pb-8">
 	<div class="mx-auto max-w-2xl">
 		<div class="mb-4 flex items-center justify-between">
 			<h1 class="text-2xl font-bold">ゴミ箱</h1>

@@ -2,7 +2,7 @@
 	import type { Component } from 'svelte';
 	import TimelinePost from '$lib/components/TimelinePost.svelte';
 	import type { Note } from '$lib/types';
-		import SortSelector from '$lib/components/SortSelector.svelte';
+	import SortSelector from '$lib/components/SortSelector.svelte';
 	import QuickCapture from '$lib/components/QuickCapture.svelte';
 	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
 
@@ -66,7 +66,7 @@
 	{/if}
 {/snippet}
 
-<div class="container mx-auto px-4 py-8">
+<div class="container mx-auto px-4 pt-8 pb-24 lg:pb-8">
 	<!-- Timeline Feed -->
 	<div class="mx-auto max-w-2xl">
 		<div class="mb-4 flex items-center justify-between">

@@ -573,7 +573,10 @@
 	</div>
 {/if}
 
-<RelatedNotes noteId={data.note.id} />
+<!-- フローティングの新規作成ボタンに最後の行が隠れないよう下部に余白を取る -->
+<div class="pb-24 lg:pb-8">
+	<RelatedNotes noteId={data.note.id} />
+</div>
 
 <style>
 	/*

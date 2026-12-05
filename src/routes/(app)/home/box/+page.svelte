@@ -51,7 +51,7 @@
 			if (!res.ok) throw new Error(`status ${res.status}`);
 			const data = (await res.json()) as { notes?: Note[] };
 			const seen = new Set([
-				...(((($page.data.notes || []) as Note[]) || []).map((n) => n.id)),
+				...((($page.data.notes || []) as Note[]) || []).map((n) => n.id),
 				...extraNotes.map((n) => n.id)
 			]);
 			const fetched = (data.notes ?? []).filter((note) => !seen.has(note.id));
@@ -111,7 +111,7 @@
 	}
 </script>
 
-<div class="container mx-auto px-4 py-8">
+<div class="container mx-auto px-4 pt-8 pb-24 lg:pb-8">
 	<div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 		<h1 class="text-2xl font-bold">ノート一覧</h1>
 		<div class="flex flex-wrap gap-2">
