@@ -1,13 +1,41 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { invalidateAll } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import {
+		readImageQuality,
+		saveImageQuality,
+		toAvifOrOriginal,
+		type ImageQuality
+	} from '$lib/utils/image-convert';
 
 	let { data }: { data: PageData } = $props();
 
 	let attachments = $derived(data.attachments);
+	let usage = $derived(data.usage);
 	let copiedId = $state<string | null>(null);
 	let deletingId = $state<string | null>(null);
 	let confirmDeleteId = $state<string | null>(null);
+
+	// 画像の圧縮設定（localStorage。SSRでは読まない）
+	let imageQuality = $state<ImageQuality>('standard');
+	onMount(() => {
+		imageQuality = readImageQuality();
+	});
+
+	function handleQualityChange() {
+		saveImageQuality(imageQuality);
+	}
+
+	// 使用量バー（上限未設定なら0%）
+	let usagePercent = $derived(
+		usage.limitBytes && usage.limitBytes > 0
+			? Math.min(100, Math.round((usage.usedBytes / usage.limitBytes) * 100))
+			: 0
+	);
+	let usageBarClass = $derived(
+		usagePercent >= 90 ? 'progress-error' : usagePercent >= 70 ? 'progress-warning' : 'progress-primary'
+	);
 
 	// ファイルサイズを人間が読みやすい形式に変換
 	function formatFileSize(bytes: number): string {
@@ -92,8 +120,14 @@
 				alert(`${file.name} は10MB を超えているためスキップしました。`);
 				continue;
 			}
+			// 設定に応じてAVIF変換（失敗・増加時は元ファイルのまま）
+			const uploadFile = await toAvifOrOriginal(file);
+			if (uploadFile.size > 10 * 1024 * 1024) {
+				alert(`${file.name} は10MB を超えているためスキップしました。`);
+				continue;
+			}
 			const fd = new FormData();
-			fd.append('file', file);
+			fd.append('file', uploadFile);
 
 			await new Promise<void>((resolve) => {
 				const xhr = new XMLHttpRequest();
@@ -104,7 +138,19 @@
 					}
 				};
 				xhr.onload = () => {
-					uploaded++;
+					if (xhr.status === 201) {
+						uploaded++;
+					} else {
+						// 容量上限超過(413)などはサーバーの message をそのまま見せる
+						let message = `${file.name} のアップロードに失敗しました。`;
+						try {
+							const body = JSON.parse(xhr.responseText) as { message?: string };
+							if (body?.message) message = body.message;
+						} catch {
+							// JSONでないレスポンスは既定メッセージのまま
+						}
+						alert(message);
+					}
 					uploadProgress = Math.round((uploaded / imageFiles.length) * 100);
 					resolve();
 				};
@@ -157,7 +203,7 @@
 	<div class="border-base-300 flex items-center justify-between border-b px-4 py-3">
 		<div>
 			<h1 class="text-lg font-bold">メディア一覧</h1>
-			<p class="text-base-content/60 text-xs">{attachments.length} 件のファイル</p>
+			<p class="text-base-content/60 text-xs">{usage.count} 件のファイル</p>
 		</div>
 		<button
 			class="btn btn-primary btn-sm gap-2"
@@ -228,6 +274,54 @@
 				</div>
 			</div>
 		{/if}
+
+		<!-- 使用量サマリ + 画質設定 -->
+		<div class="card bg-base-100 border-base-200/70 rounded-box mb-4 border p-4 shadow">
+			<div class="flex flex-wrap items-start justify-between gap-4">
+				<div class="min-w-0">
+					<p class="text-base-content/50 text-xs">合計サイズ</p>
+					<p class="mt-0.5 text-lg font-bold">
+						{formatFileSize(usage.usedBytes)}
+						{#if usage.limitBytes}
+							<span class="text-base-content/50 text-sm font-normal">
+								/ {formatFileSize(usage.limitBytes)}
+							</span>
+						{:else}
+							<span class="text-base-content/50 text-sm font-normal">（無制限）</span>
+						{/if}
+					</p>
+					<p class="text-base-content/50 text-xs">{usage.count} 件</p>
+					{#if usage.limitBytes}
+						<progress
+							class="progress {usageBarClass} mt-2 h-1.5 w-40"
+							value={usagePercent}
+							max="100"
+						></progress>
+					{/if}
+				</div>
+
+				<div class="flex flex-col items-start gap-1">
+					<label class="text-base-content/50 text-xs" for="image-quality">画像の圧縮</label>
+					<select
+						id="image-quality"
+						class="select select-bordered select-sm w-52"
+						bind:value={imageQuality}
+						onchange={handleQualityChange}
+					>
+						<option value="high">高画質</option>
+						<option value="standard">標準（おすすめ）</option>
+						<option value="light">軽量</option>
+					</select>
+					<p class="text-base-content/40 text-xs">
+						{imageQuality === 'high'
+							? 'quality 72・長辺2560'
+							: imageQuality === 'light'
+								? 'quality 50・長辺1920'
+								: 'quality 62・長辺2560'}
+					</p>
+				</div>
+			</div>
+		</div>
 
 		{#if attachments.length === 0}
 			<!-- 空の状態 -->

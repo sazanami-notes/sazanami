@@ -68,6 +68,7 @@
 	let extractInputEl = $state<HTMLInputElement>();
 	let extractSnapshot = $state<ExtractSnapshot | null>(null);
 	let toastMessage = $state('');
+	let toastKind = $state<'success' | 'error'>('success');
 	let toastTimer: ReturnType<typeof setTimeout>;
 
 	function normalizeMarkdown(markdown: string) {
@@ -137,17 +138,25 @@
 						const data = JSON.parse(xhr.responseText);
 						resolve(data.url);
 					} else {
-						reject(new Error('Upload failed: ' + xhr.status));
+						// 413（容量上限）等はサーバーの message をそのまま見せる
+						let message = '画像のアップロードに失敗しました。';
+						try {
+							const data = JSON.parse(xhr.responseText) as { message?: string };
+							if (data?.message) message = data.message;
+						} catch {
+							// JSONでないレスポンスは既定メッセージのまま
+						}
+						reject(new Error(message));
 					}
 				};
-				xhr.onerror = () => reject(new Error('Network error'));
+				xhr.onerror = () => reject(new Error('ネットワークエラーが発生しました。'));
 				xhr.send(formData);
 			});
 
 			return url;
 		} catch (err) {
 			console.error('Image upload error:', err);
-			alert('画像のアップロードに失敗しました。');
+			showToast(err instanceof Error ? err.message : '画像のアップロードに失敗しました。', 'error');
 			return null;
 		} finally {
 			isUploading = false;
@@ -320,8 +329,9 @@
 	}
 
 	/** 短い通知を4秒表示する */
-	function showToast(message: string) {
+	function showToast(message: string, kind: 'success' | 'error' = 'success') {
 		toastMessage = message;
+		toastKind = kind;
 		clearTimeout(toastTimer);
 		toastTimer = setTimeout(() => (toastMessage = ''), 4000);
 	}
@@ -1084,7 +1094,13 @@
 
 	{#if toastMessage}
 		<div class="toast toast-top toast-center z-[210]">
-			<div class="alert alert-success py-2 text-sm">{toastMessage}</div>
+			<div
+				class="alert py-2 text-sm {toastKind === 'error'
+					? 'alert-error'
+					: 'alert-success'}"
+			>
+				{toastMessage}
+			</div>
 		</div>
 	{/if}
 </div>
