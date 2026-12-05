@@ -5,6 +5,7 @@
 	import ContextSection from '$lib/components/ContextSection.svelte';
 	import { onDestroy } from 'svelte';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
+	import TagInput from '$lib/components/TagInput.svelte';
 	import { offlineFetch } from '$lib/offline-queue';
 	import { format } from 'date-fns';
 	import { ja } from 'date-fns/locale';
@@ -27,6 +28,10 @@
 	let isPublic = $state(false);
 	let isUpdatingPublic = $state(false);
 
+	let tagList = $state<string[]>([]);
+	let isSavingTags = $state(false);
+	let tagError = $state('');
+
 	$effect(() => {
 		const nextNoteId = data.note.id;
 
@@ -44,6 +49,9 @@
 			isCopying = false;
 			isPublic = Boolean(data.note.isPublic);
 			isUpdatingPublic = false;
+			tagList = [...((data.note.tags as string[] | undefined) ?? [])];
+			tagError = '';
+			isSavingTags = false;
 
 			lastSavedTitle = data.note.title ?? '';
 			lastSavedContent = data.note.content ?? '';
@@ -243,6 +251,34 @@
 			alert('公開設定の更新に失敗しました');
 		} finally {
 			isUpdatingPublic = false;
+		}
+	}
+
+	// タグの追加・削除（楽観更新。失敗したら元に戻す）
+	async function saveTags(next: string[]) {
+		const previous = tagList;
+		tagList = next;
+		isSavingTags = true;
+		tagError = '';
+		try {
+			const response = await fetch(`/api/notes/${data.note.id}`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ tags: next })
+			});
+			if (!response.ok) {
+				const err = (await response.json().catch(() => ({}))) as { message?: string };
+				throw new Error(err.message || 'タグを保存できませんでした');
+			}
+			const updated = (await response.json()) as { tags?: string[] };
+			tagList = updated.tags ?? next;
+			(data.note as { tags?: string[] }).tags = tagList;
+		} catch (error) {
+			console.error('Error saving tags:', error);
+			tagList = previous;
+			tagError = error instanceof Error ? error.message : 'タグを保存できませんでした';
+		} finally {
+			isSavingTags = false;
 		}
 	}
 </script>
@@ -464,6 +500,19 @@
 		{#if titleError}
 			<p class="text-error px-3 text-sm">{titleError}</p>
 		{/if}
+		<div class="mt-2 flex flex-wrap items-center gap-2 px-1">
+			<TagInput
+				tags={tagList}
+				suggestions={((data.allTags ?? []) as { name: string; count: number }[]).map(
+					(t) => t.name
+				)}
+				onchange={saveTags}
+				disabled={isSavingTags}
+			/>
+			{#if tagError}
+				<span class="text-error text-xs">{tagError}</span>
+			{/if}
+		</div>
 	</div>
 
 	<hr class="note-divider border-base-300" />

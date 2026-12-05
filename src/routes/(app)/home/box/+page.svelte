@@ -19,6 +19,11 @@
 	let loadMoreError = '';
 
 	$: allTags = ($page.data.allTags || []) as string[];
+	// /home/box?tag=xxx で来たらそのタグを選択状態にする（タグ一覧ページからのリンク用）
+	$: tagParam = ($page.url.searchParams.get('tag') ?? '').trim();
+	$: if (tagParam && !selectedTags.includes(tagParam)) {
+		selectedTags = [tagParam];
+	}
 	$: total = (($page.data.total ?? 0) as number) || 0;
 	$: loadedCount = ((($page.data.notes || []) as Note[]).length || 0) + extraNotes.length;
 	$: hasMore = loadedCount < total;

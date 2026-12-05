@@ -1,5 +1,8 @@
 import type { PageServerLoad, Actions } from './$types';
 import { getNoteById, updateNote, updateNoteLinks } from '$lib/server/db';
+import { db } from '$lib/server/db/connection';
+import { notes, noteTags, tags } from '$lib/server/db/schema';
+import { desc, eq, sql } from 'drizzle-orm';
 import { error, redirect, isRedirect } from '@sveltejs/kit';
 import type { Note } from '$lib/types';
 
@@ -14,13 +17,44 @@ export const load: PageServerLoad = async ({ params, locals, fetch }) => {
 			throw error(404, 'Note not found');
 		}
 
+		// このノートのタグと、サジェスト用のタグ一覧（件数つき）を取得。
+		// タグの取得に失敗してもノート本文は読めるべきなので、失敗時は空で続行する。
+		let noteTagRows: { name: string }[] = [];
+		let allTagRows: { name: string; count: number }[] = [];
+		try {
+			[noteTagRows, allTagRows] = await Promise.all([
+				db
+					.select({ name: tags.name })
+					.from(noteTags)
+					.innerJoin(tags, eq(noteTags.tagId, tags.id))
+					.where(eq(noteTags.noteId, note.id)),
+				db
+					.select({ name: tags.name, count: sql<number>`COUNT(${noteTags.noteId})` })
+					.from(tags)
+					.innerJoin(noteTags, eq(noteTags.tagId, tags.id))
+					.innerJoin(notes, eq(noteTags.noteId, notes.id))
+					.where(eq(notes.userId, locals.user.id))
+					.groupBy(tags.id, tags.name)
+					.orderBy(desc(sql`COUNT(${noteTags.noteId})`), tags.name)
+			]);
+		} catch (tagError) {
+			console.error('Failed to load tags for note:', tagError);
+		}
+
+		const noteWithTags = {
+			...note,
+			tags: noteTagRows.map((row) => row.name).filter(Boolean)
+		};
+		const allTags = allTagRows.map((row) => ({ name: row.name, count: Number(row.count) }));
+
 		// Fetch link data
 		const linksResponse = await fetch(`/api/notes/${note.id}/links`);
 		if (!linksResponse.ok) {
 			// Don't fail the whole page, just log the error and return empty links
 			console.error('Failed to fetch links:', await linksResponse.text());
 			return {
-				note,
+				note: noteWithTags,
+				allTags,
 				links: { oneHopLinks: [], backlinks: [], twoHopLinks: [] }
 			};
 		}
@@ -30,7 +64,7 @@ export const load: PageServerLoad = async ({ params, locals, fetch }) => {
 			twoHopLinks: Note[];
 		};
 
-		return { note, links };
+		return { note: noteWithTags, allTags, links };
 	} catch (err) {
 		// If the note itself fails to load, we should still throw an error
 		console.error('Failed to load note or links:', err);
