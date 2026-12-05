@@ -26,7 +26,8 @@ export const load: PageServerLoad = async ({ request }) => {
 			lightThemeId: 'sazanami-days',
 			darkThemeId: 'sazanami-night',
 			font: 'sans-serif',
-			blockHandleEnabled: true
+			blockHandleEnabled: true,
+			broadcastMode: false
 		},
 		userThemes
 	};
@@ -49,6 +50,10 @@ export const actions: Actions = {
 		const blockHandleValues = formData.getAll('blockHandleEnabled');
 		const blockHandleEnabled =
 			blockHandleValues.length === 0 ? undefined : blockHandleValues.includes('true');
+		// 配信モード（同じく hidden=false + checkbox=true の2値方式）
+		const broadcastModeValues = formData.getAll('broadcastMode');
+		const broadcastMode =
+			broadcastModeValues.length === 0 ? undefined : broadcastModeValues.includes('true');
 
 		try {
 			await db
@@ -59,7 +64,8 @@ export const actions: Actions = {
 					lightThemeId,
 					darkThemeId,
 					font,
-					...(blockHandleEnabled !== undefined ? { blockHandleEnabled } : {})
+					...(blockHandleEnabled !== undefined ? { blockHandleEnabled } : {}),
+					...(broadcastMode !== undefined ? { broadcastMode } : {})
 				})
 				.onConflictDoUpdate({
 					target: userSettings.userId,
@@ -68,7 +74,8 @@ export const actions: Actions = {
 						lightThemeId,
 						darkThemeId,
 						font,
-						...(blockHandleEnabled !== undefined ? { blockHandleEnabled } : {})
+						...(blockHandleEnabled !== undefined ? { blockHandleEnabled } : {}),
+						...(broadcastMode !== undefined ? { broadcastMode } : {})
 					}
 				});
 

@@ -213,6 +213,8 @@ export const userSettings = sqliteTable('user_settings', {
 	font: text('font').notNull().default('sans-serif'),
 	// エディタのブロックハンドル（Notion風ドラッグハンドル）を表示するか
 	blockHandleEnabled: integer('block_handle_enabled', { mode: 'boolean' }).notNull().default(true),
+	// 配信モード: 検索・リンクパネル・関連ノートに公開ノート（公開かつBox）だけを出す
+	broadcastMode: integer('broadcast_mode', { mode: 'boolean' }).notNull().default(false),
 	bio: text('bio')
 });
 

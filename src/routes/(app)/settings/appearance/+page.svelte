@@ -11,6 +11,7 @@
 	let darkThemeId = data.settings.darkThemeId;
 	let font = data.settings.font;
 	let blockHandleEnabled = data.settings.blockHandleEnabled;
+	let broadcastMode = data.settings.broadcastMode;
 
 	$: {
 		themeMode = data.settings.themeMode;
@@ -18,6 +19,7 @@
 		darkThemeId = data.settings.darkThemeId;
 		font = data.settings.font;
 		blockHandleEnabled = data.settings.blockHandleEnabled;
+		broadcastMode = data.settings.broadcastMode;
 	}
 
 	// === テーマ作成用のステート ===
@@ -138,6 +140,25 @@
 				</label>
 				<p class="text-base-content/60 mt-1 text-xs">
 					各ブロックの左端にドラッグハンドルを表示します（ドラッグで移動・クリックで種類変更）
+				</p>
+			</div>
+
+			<!-- 配信モード -->
+			<div class="form-control">
+				<label class="label cursor-pointer justify-start gap-3" for="broadcastMode">
+					<input type="hidden" name="broadcastMode" value="false" />
+					<input
+						id="broadcastMode"
+						name="broadcastMode"
+						type="checkbox"
+						value="true"
+						class="toggle toggle-primary"
+						bind:checked={broadcastMode}
+					/>
+					<span class="label-text font-medium">配信モード</span>
+				</label>
+				<p class="text-base-content/60 mt-1 text-xs">
+					オンにすると、検索・リンクパネル・関連ノートに公開ノート（公開設定かつBox）だけが出ます。配信中に画面へ非公開ノートが出ないようにするためのモードです。
 				</p>
 			</div>
 
