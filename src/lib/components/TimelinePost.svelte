@@ -440,7 +440,7 @@
 				{/if}
 				{formattedDate}
 			</span>
-			<div class="card-actions items-center gap-0.5">
+			<div class="card-actions items-center gap-2">
 				{#if !compact}
 					<button
 						class="btn btn-ghost btn-sm btn-square"
