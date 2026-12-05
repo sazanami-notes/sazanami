@@ -21,6 +21,7 @@
 	import DragHandle from '@tiptap/extension-drag-handle';
 	import { goto } from '$app/navigation';
 	import { toAvifOrOriginal } from '$lib/utils/image-convert';
+	import { fetchLinkTitle } from '$lib/utils/link-title';
 
 	const lowlight = createLowlight(all);
 
@@ -276,41 +277,33 @@
 
 	/**
 	 * URLを貼った時にページタイトルを取得して [タイトル](URL) に差し替える。
-	 * 取得できなければURLのまま（ユーザーの入力を壊さない）。
+	 * 先に素のURLテキストを挿入しておくので、取得できなければそのまま（既存挙動を壊さない）。
+	 * 取得結果は fetchLinkTitle 側でキャッシュされる。
 	 */
 	async function insertUrlWithTitle(url: string) {
-		if (!editor) return;
-		const insertAt = editor.state.selection.from;
-		editor
-			.chain()
+		const ed = editor;
+		if (!ed) return;
+		const insertAt = ed.state.selection.from;
+
+		// 取得を待たずにURLを挿入する（失敗時＝URLテキストのまま、が既定の挙動）
+		ed.chain().focus().insertContent(`${url} `).run();
+
+		const title = await fetchLinkTitle(url);
+		if (!title || editor !== ed) return;
+
+		// 取得待ちの間にユーザーが編集していたら触らない（同じ位置にURLが残っている時だけ差し替え）
+		const { doc } = ed.state;
+		const end = insertAt + url.length;
+		if (end > doc.content.size) return;
+		if (doc.textBetween(insertAt, end, '') !== url) return;
+
+		ed.chain()
 			.focus()
-			.insertContent(`<a href="${escapeHtml(url)}">${escapeHtml(url)}</a> `)
+			.insertContentAt(
+				{ from: insertAt, to: end },
+				`<a href="${escapeHtml(url)}">${escapeHtml(title)}</a>`
+			)
 			.run();
-
-		try {
-			const res = await fetch(`/api/link-title?url=${encodeURIComponent(url)}`);
-			if (!res.ok) return;
-			const data = (await res.json()) as { ok?: boolean; title?: string | null };
-			const title = data?.title?.trim();
-			if (!data?.ok || !title) return;
-
-			// ユーザーが編集していたら触らない（同じ位置にURLが残っている時だけ差し替え）
-			const doc = editor.state.doc;
-			const end = insertAt + url.length;
-			if (end > doc.content.size) return;
-			if (doc.textBetween(insertAt, end, '') !== url) return;
-
-			editor
-				.chain()
-				.focus()
-				.insertContentAt(
-					{ from: insertAt, to: end },
-					`<a href="${escapeHtml(url)}">${escapeHtml(title)}</a>`
-				)
-				.run();
-		} catch {
-			// 取得失敗時はURLのまま
-		}
 	}
 
 	/** 短い通知を4秒表示する */
@@ -707,7 +700,11 @@
 							}
 						}
 
-						// YouTubeのURLを貼ったら埋め込み（クリックで再生）に変換
+						// コードブロック内はURLをリンク化しない（ソースを貼る操作を邪魔しない）
+						if (editor?.isActive('codeBlock')) return false;
+
+						// YouTubeのURLを貼ったら埋め込み（クリックで再生）に変換。
+						// 専用処理を先に判定し、下のタイトル取得と二重に処理しない。
 						const text = event.clipboardData?.getData('text/plain')?.trim();
 						if (text && isYoutubeUrl(text)) {
 							event.preventDefault();

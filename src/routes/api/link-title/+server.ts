@@ -4,25 +4,35 @@
 //
 // SSRF対策の方針:
 // - http/https 以外を拒否
-// - ホスト名がローカル/内部を指すもの（localhost・*.local・*.internal・プライベートIPv4・
-//   ループバック・リンクローカル・IPv6の ::1/fc00::/7/fe80::/10）を拒否
+// - ホスト名がローカル/内部を指すもの（localhost・*.localhost・*.local・*.internal・
+//   プライベートIPv4・ループバック・リンクローカル・マルチキャスト・予約域・
+//   IPv6の ::1/fc00::/7/fe80::/10）を拒否
 // - ポートは 80/443/8080/8443 のみ許可
-// - リダイレクト追従後に res.url（最終URL）へ同じ検証を再適用
-// DNS解決はWorkersでは node:dns が使えないため行わない（DNSリバインディングは対象外）。
+// - リダイレクトは手動で追従し、最大 MAX_REDIRECTS 回で打ち切る。
+//   各ホップのURLに上記の検証を適用するので、内部ホストへのリダイレクトは
+//   そのリクエストを送る前に拒否できる（redirect:'follow' だと最終URLしか検査できず、
+//   内部ホストへは既にリクエストが飛んでしまう）
+// - タイムアウトはリダイレクトを含めた全体で TIMEOUT_MS（ホップごとではない）
+// - 本文は先頭 MAX_BYTES までしか読まない（巨大レスポンス対策）
+// DNS解決はWorkersでは node:dns が使えないため行わない。名前解決後にプライベートIPへ
+// 化けるDNSリバインディングは原理的に塞げないため、許可ポート制限とレスポンス上限で
+// 影響を限定する（既知の残課題）。
 import { json, type RequestHandler } from '@sveltejs/kit';
 
 import { getSessionCached } from '$lib/server/auth-session';
 
 /** 取得を許可するポート（URL.port は既定ポートのとき空文字になるため空文字も許可） */
 const ALLOWED_PORTS = new Set(['', '80', '443', '8080', '8443']);
-/** 本文の読み込み上限（これを超えた分は打ち切る） */
-const MAX_BYTES = 200 * 1024;
-/** 1リクエストの取得タイムアウト */
+/** 本文の読み込み上限（これを超えた分は打ち切る）。タイトルは通常 <head> 先頭にある */
+const MAX_BYTES = 64 * 1024;
+/** リダイレクトを含めた1リクエスト全体の取得タイムアウト */
 const TIMEOUT_MS = 5_000;
+/** 追従するリダイレクトの最大回数（無限ループ対策） */
+const MAX_REDIRECTS = 5;
 /** タイトルの最大文字数 */
 const MAX_TITLE_LENGTH = 200;
 /** 内部ネットワーク扱いにするホスト名のサフィックス */
-const BLOCKED_SUFFIXES = ['.local', '.internal'];
+const BLOCKED_SUFFIXES = ['.localhost', '.local', '.internal'];
 
 type ValidationError = 'invalid_url' | 'blocked_host' | 'blocked_port';
 type ValidationResult = { ok: true; url: URL } | { ok: false; error: ValidationError };
@@ -55,6 +65,8 @@ function isBlockedIpv4(octets: number[]): boolean {
 	// 100.64.0.0/10（CGNAT）・198.18.0.0/15（ベンチマーク用）も内部扱いにする
 	if (a === 100 && b >= 64 && b <= 127) return true;
 	if (a === 198 && (b === 18 || b === 19)) return true;
+	// 224.0.0.0/4（マルチキャスト）・240.0.0.0/4（予約域。255.255.255.255 を含む）
+	if (a >= 224) return true;
 	return false;
 }
 
@@ -248,24 +260,59 @@ export const GET: RequestHandler = async ({ request, url }) => {
 	}
 
 	const controller = new AbortController();
+	// タイムアウトはリダイレクト全体で1本。ホップごとに張り直すと
+	// 遅いリダイレクトを並べるだけで取得時間を伸ばせてしまう。
 	const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
 	try {
-		const res = await fetch(target.url.toString(), {
-			redirect: 'follow',
-			signal: controller.signal,
-			headers: {
-				accept: 'text/html,application/xhtml+xml',
-				'user-agent': 'SazanamiBot/0.1 (+https://sazanami.kaedesato.work)'
-			}
-		});
+		let current = target.url;
+		let res: Response | null = null;
 
-		// リダイレクト後の最終URLにも同じ検証を適用する（内部ネットワークへ飛ばすリダイレクト対策）
-		const finalUrl = res.url || target.url.toString();
-		const finalTarget = validateTarget(finalUrl);
-		if (!finalTarget.ok) {
-			return json({ ok: false, error: finalTarget.error }, { status: 400 });
+		// リダイレクトを手動で追従する。'follow' だと内部ホスト宛の Location でも
+		// リクエストが送出されてから最終URLしか検査できないため、必ず各ホップを
+		// 送信前に validateTarget へ通す。
+		for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+			res = await fetch(current.toString(), {
+				redirect: 'manual',
+				signal: controller.signal,
+				headers: {
+					accept: 'text/html,application/xhtml+xml',
+					'user-agent': 'SazanamiBot/0.1 (+https://sazanami.kaedesato.work)'
+				}
+			});
+
+			const isRedirect = [301, 302, 303, 307, 308].includes(res.status);
+			const location = isRedirect ? res.headers.get('location') : null;
+			if (!location) break;
+
+			// 本文は不要なので破棄して接続を解放する
+			await res.body?.cancel().catch(() => {});
+
+			if (hop === MAX_REDIRECTS) {
+				return json({ ok: false, error: 'too_many_redirects' }, { status: 400 });
+			}
+
+			let next: URL;
+			try {
+				next = new URL(location, current);
+			} catch {
+				return json({ ok: false, error: 'invalid_url' }, { status: 400 });
+			}
+
+			// リダイレクト先も同じSSRF検証を通す（プロトコル・ポート・ホスト）
+			const checked = validateTarget(next.toString());
+			if (!checked.ok) {
+				return json({ ok: false, error: checked.error }, { status: 400 });
+			}
+			current = checked.url;
+			res = null;
 		}
+
+		if (!res) {
+			return json({ ok: false, error: 'fetch_failed' }, { status: 502 });
+		}
+
+		const finalUrl = current.toString();
 
 		// HTML以外（画像・PDF等）はタイトルを取らない
 		const contentType = res.headers.get('content-type') ?? '';
