@@ -7,7 +7,8 @@
 	// ルートレイアウトは「テーマ・フォント・共通CSS」だけを持ち、画面の枠は各グループに任せる。
 	// - (app)        … ログイン後のアプリ共通シェル（ヘッダー・ナビ・FAB）
 	// - (standalone) … ランディング / ログイン / パスワード再設定の中央寄せ枠
-	// - /p/*         … 公開ノートの読者向けレイアウト
+	// - (reader)     … プロフィール /[username] の読者向けシェル（ReaderShell）
+	// - /p/*         … 公開ノートの読者向けシェル（ReaderShell）
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
 	const themeMode = $derived(data.settings?.themeMode || 'system');

@@ -25,7 +25,7 @@
 	<title>プロフィール編集 - Sazanami</title>
 </svelte:head>
 
-<div class="mx-auto max-w-2xl p-4 md:p-8">
+<div class="mx-auto w-full max-w-2xl">
 	<div class="mb-6 flex items-center justify-between">
 		<h1 class="text-3xl font-bold">プロフィールの編集</h1>
 		<a href="/{data.profile.username || data.profile.id}" class="btn btn-ghost btn-sm">キャンセル</a

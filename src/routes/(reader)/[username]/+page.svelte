@@ -15,7 +15,7 @@
 	{/if}
 </svelte:head>
 
-<div class="mx-auto max-w-4xl p-4 pb-24 md:p-8">
+<div>
 	<!-- Profile Header -->
 	<header class="card bg-base-100 border-base-200/70 rounded-box border shadow">
 		<div class="card-body flex-col items-start gap-5 sm:flex-row sm:items-center">

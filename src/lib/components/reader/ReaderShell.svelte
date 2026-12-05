@@ -1,0 +1,100 @@
+<script lang="ts">
+	import type { ReaderAuthor } from './types';
+
+	// 公開ページ用の読者向けシェル。
+	// アプリ共通シェル（サイドバー・検索・ボトムナビ・FAB）は出さず、
+	// サイト名と著者だけの軽いヘッダーに留める。
+	// 利用箇所: /p/[id]（公開ノート）と /[username]（プロフィール）。
+	let {
+		author = null,
+		showAppLink = false,
+		maxWidthClass = 'max-w-3xl',
+		children
+	}: {
+		author?: ReaderAuthor | null;
+		/** ログイン済みの時だけアプリへ戻る導線を出す */
+		showAppLink?: boolean;
+		/** ヘッダーと本文の最大幅（プロフィールはカードグリッドのため広め） */
+		maxWidthClass?: string;
+		children: import('svelte').Snippet;
+	} = $props();
+
+	const profileHref = $derived(author ? `/${author.username || author.id}` : '/');
+</script>
+
+<div class="bg-base-200 flex min-h-[100dvh] flex-col">
+	<header class="border-base-200 bg-base-100/95 sticky top-0 z-20 border-b backdrop-blur">
+		<div class="mx-auto flex w-full {maxWidthClass} items-center justify-between gap-3 px-4 py-2.5">
+			<a
+				href="/"
+				class="flex shrink-0 items-center gap-2 font-bold tracking-tight"
+				aria-label="Sazanami のトップへ"
+			>
+				<span
+					class="bg-primary text-primary-content flex h-7 w-7 items-center justify-center rounded-lg text-sm font-black"
+					aria-hidden="true">S</span
+				>
+				<span>Sazanami</span>
+			</a>
+
+			<div class="flex min-w-0 items-center gap-1">
+				{#if showAppLink}
+					<a
+						href="/home"
+						class="btn btn-ghost btn-sm shrink-0 gap-1"
+						aria-label="アプリへ戻る"
+						title="アプリへ"
+					>
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							fill="none"
+							viewBox="0 0 24 24"
+							stroke-width="1.5"
+							stroke="currentColor"
+							class="h-4 w-4"
+							aria-hidden="true"
+						>
+							<path
+								stroke-linecap="round"
+								stroke-linejoin="round"
+								d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"
+							/>
+						</svg>
+						<span class="hidden sm:inline">アプリへ</span>
+					</a>
+				{/if}
+
+				{#if author}
+					<a
+						href={profileHref}
+						class="hover:bg-base-200 flex min-w-0 items-center gap-2 rounded-full py-1 pr-2 pl-1 transition-colors"
+						aria-label="{author.name || '著者'} のプロフィールへ"
+					>
+						{#if author.image}
+							<img
+								src={author.image}
+								alt=""
+								class="bg-base-300 h-7 w-7 shrink-0 rounded-full object-cover"
+							/>
+						{:else}
+							<span
+								class="bg-primary/15 text-primary flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold"
+							>
+								{author.name?.charAt(0) || '?'}
+							</span>
+						{/if}
+						<span class="text-base-content/70 truncate text-sm">{author.name || '?'}</span>
+					</a>
+				{/if}
+			</div>
+		</div>
+	</header>
+
+	<main class="mx-auto w-full {maxWidthClass} flex-1 px-4 py-6 md:py-10">
+		{@render children()}
+	</main>
+
+	<footer class="text-base-content/40 pb-8 text-center text-[11px]">
+		Sazanami — 思考のさざなみを書き留める
+	</footer>
+</div>
