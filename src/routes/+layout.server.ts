@@ -27,13 +27,17 @@ export const load: LayoutServerLoad = async ({ request, url }) => {
 	let userThemes: (typeof themes.$inferSelect)[] = [];
 
 	if (sessionData?.user) {
-		settings = await db.query.userSettings.findFirst({
-			where: eq(userSettings.userId, sessionData.user.id)
-		});
-
-		userThemes = await db.query.themes.findMany({
-			where: eq(themes.userId, sessionData.user.id)
-		});
+		// 設定とテーマは互いに独立。直列に待つと全ページで1往復分（数十ms）損をする
+		const [settingsResult, themesResult] = await Promise.all([
+			db.query.userSettings.findFirst({
+				where: eq(userSettings.userId, sessionData.user.id)
+			}),
+			db.query.themes.findMany({
+				where: eq(themes.userId, sessionData.user.id)
+			})
+		]);
+		settings = settingsResult ?? null;
+		userThemes = themesResult;
 	}
 
 	return {
