@@ -76,25 +76,13 @@ export const GET: RequestHandler = async ({ url, request }) => {
 			tags: tagsByNote.get(note.id) ?? []
 		}));
 
-		// 総数を取得
-		let totalCount;
-		if (search) {
-			totalCount = await db
-				.select({ count: sql<number>`COUNT(*)` })
-				.from(notes)
-				.where(
-					and(
-						eq(notes.userId, session.session.userId),
-						or(like(notes.title, `%${search}%`), like(notes.content, `%${search}%`)),
-						...(broadcastMode ? [publicNoteCondition()] : [])
-					)
-				);
-		} else {
-			totalCount = await db
-				.select({ count: sql<number>`COUNT(*)` })
-				.from(notes)
-				.where(eq(notes.userId, session.session.userId));
-		}
+		// 総数も一覧と同じ条件（status・検索・配信モード）で数える。
+		// 以前は検索なしのときに status と配信モードを無視して全件を数えており、
+		// ページングの総数がずれるうえ、配信モード中に非公開ノートの件数が漏れていた。
+		const totalCount = await db
+			.select({ count: sql<number>`COUNT(*)` })
+			.from(notes)
+			.where(and(...baseWhere));
 
 		return json({
 			notes: notesWithTags,
