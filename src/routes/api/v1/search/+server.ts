@@ -7,6 +7,7 @@ import { and, desc, eq, inArray, like, notInArray, or, sql } from 'drizzle-orm';
 import { getPrincipal, hasScope } from '$lib/server/api-auth';
 import { apiError, apiJson, preflight } from '$lib/server/api-response';
 import { getTagsMap, isNoteStatus, toApiSummary, type NoteStatus } from '$lib/server/api-notes';
+import { getBroadcastMode, publicNoteCondition } from '$lib/server/broadcast-mode';
 
 // status 指定がないときに対象から外すステータス（ゴミ箱・Boxのゴミ箱）
 const DEFAULT_EXCLUDED_STATUSES = ['trash', 'box-deleted'];
@@ -59,6 +60,10 @@ export const GET: RequestHandler = async ({ url, request }) => {
 		conditions.push(inArray(notes.status, statuses));
 	} else {
 		conditions.push(notInArray(notes.status, DEFAULT_EXCLUDED_STATUSES));
+	}
+	// 配信モード中（トークン認証でも同じ設定に従う）は公開ノートだけを返す
+	if (await getBroadcastMode(principal.userId)) {
+		conditions.push(publicNoteCondition());
 	}
 	const where = and(...conditions);
 

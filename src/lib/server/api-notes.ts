@@ -35,7 +35,8 @@ export async function getTagsMap(noteIds: string[]): Promise<Map<string, string[
 
 	for (const row of rows) {
 		const list = map.get(row.noteId) ?? [];
-		list.push(row.name);
+		// note_tags に複合主キーが無い環境でも同じタグが二重に出ないようにする
+		if (!list.includes(row.name)) list.push(row.name);
 		map.set(row.noteId, list);
 	}
 	return map;

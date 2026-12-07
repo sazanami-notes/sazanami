@@ -10,12 +10,14 @@ export const load: LayoutServerLoad = async ({ request, url }) => {
 	const sessionData = await getSessionCached(request.headers);
 
 	const allowedPaths = ['/login', '/login/two-factor', '/'];
+	// セグメントとしての `edit` だけを守る（`/editor` のようなユーザー名を巻き込まない）。
+	const isEditPath = /(^|\/)edit(\/|$)/.test(url.pathname);
 	const isAllowedPath =
 		allowedPaths.includes(url.pathname) ||
 		(url.pathname !== '/' && // `/` は上で処理済み
 			!url.pathname.startsWith('/home') &&
 			!url.pathname.startsWith('/settings') &&
-			!url.pathname.includes('/edit')); // /[username]/edit 等は除外
+			!isEditPath); // /[username]/edit 等は除外
 
 	if (!sessionData?.session && !isAllowedPath) {
 		let redirectUrl = '/login';
@@ -27,13 +29,17 @@ export const load: LayoutServerLoad = async ({ request, url }) => {
 	let userThemes: (typeof themes.$inferSelect)[] = [];
 
 	if (sessionData?.user) {
-		settings = await db.query.userSettings.findFirst({
-			where: eq(userSettings.userId, sessionData.user.id)
-		});
-
-		userThemes = await db.query.themes.findMany({
-			where: eq(themes.userId, sessionData.user.id)
-		});
+		// 設定とテーマは互いに独立。直列に待つと全ページで1往復分（数十ms）損をする
+		const [settingsResult, themesResult] = await Promise.all([
+			db.query.userSettings.findFirst({
+				where: eq(userSettings.userId, sessionData.user.id)
+			}),
+			db.query.themes.findMany({
+				where: eq(themes.userId, sessionData.user.id)
+			})
+		]);
+		settings = settingsResult ?? null;
+		userThemes = themesResult;
 	}
 
 	return {
@@ -45,7 +51,8 @@ export const load: LayoutServerLoad = async ({ request, url }) => {
 			lightThemeId: 'sazanami-days',
 			darkThemeId: 'sazanami-night',
 			font: 'sans-serif',
-			blockHandleEnabled: true
+			blockHandleEnabled: true,
+			broadcastMode: false
 		}
 	};
 };

@@ -154,7 +154,7 @@ describe('Scenario 2: Note Management (CRUD)', () => {
 	};
 
 	it('2.1: Creates a new note', async () => {
-		const { actions } = await import('../../src/routes/home/note/new/+page.server');
+		const { actions } = await import('../../src/routes/(app)/home/note/new/+page.server');
 		const event = await createMockFormRequestEvent(
 			{ user: mockSession.user, session: mockSession.session },
 			{}, // No params needed for the new route
@@ -178,7 +178,7 @@ describe('Scenario 2: Note Management (CRUD)', () => {
 		// Manually update the note's status to 'box' to match the new logic
 		await db.update(notesSchema).set({ status: 'box' }).where(eq(notesSchema.id, createdNoteId));
 
-		const { load } = await import('../../src/routes/home/box/+page.server');
+		const { load } = await import('../../src/routes/(app)/home/box/+page.server');
 		const event = createMockLoadEvent({
 			user: mockSession.user,
 			session: mockSession.session
@@ -196,7 +196,7 @@ describe('Scenario 2: Note Management (CRUD)', () => {
 	});
 
 	it('2.3: Updates an existing note', async () => {
-		const { actions } = await import('../../src/routes/home/note/[id]/+page.server');
+		const { actions } = await import('../../src/routes/(app)/home/note/[id]/+page.server');
 		const updatedNoteData = {
 			title: 'Updated Note',
 			content: 'Content has been updated.'
@@ -240,7 +240,7 @@ describe('Scenario 2: Note Management (CRUD)', () => {
 		expect(deletedNotes.length).toBe(0);
 
 		// Verify the note is gone from the list
-		const { load } = await import('../../src/routes/home/box/+page.server');
+		const { load } = await import('../../src/routes/(app)/home/box/+page.server');
 		const listEvent = createMockLoadEvent({
 			user: mockSession.user,
 			session: mockSession.session
@@ -259,7 +259,7 @@ describe('Scenario 2: Note Management (CRUD)', () => {
 		};
 
 		// 1. Create the note
-		const createAction = await import('../../src/routes/home/note/new/+page.server');
+		const createAction = await import('../../src/routes/(app)/home/note/new/+page.server');
 		const createEvent = await createMockFormRequestEvent(
 			{ user: mockSession.user, session: mockSession.session },
 			{},
@@ -283,7 +283,7 @@ describe('Scenario 2: Note Management (CRUD)', () => {
 		expect(newNote).toBeDefined();
 
 		// 2. Load the page for the new note
-		const { load } = await import('../../src/routes/home/note/[id]/+page.server');
+		const { load } = await import('../../src/routes/(app)/home/note/[id]/+page.server');
 		const loadEvent = {
 			locals: { user: mockSession.user, session: mockSession.session },
 			params: { id: newNote.id },
@@ -308,7 +308,7 @@ describe('Scenario 2: Note Management (CRUD)', () => {
 
 	it('2.6: Verifies the home page load function returns inbox notes', async () => {
 		// 1. Get the load function
-		const { load } = await import('../../src/routes/home/+page.server');
+		const { load } = await import('../../src/routes/(app)/home/+page.server');
 
 		// 2. Ensure a note with status 'inbox' exists
 		const inboxNoteTitle = 'This is an inbox note';

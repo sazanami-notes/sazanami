@@ -41,7 +41,7 @@ export const GET: RequestHandler = async ({ params, request }) => {
 
 		const noteWithTags = {
 			...note[0],
-			tags: noteTagsList.map((nt) => nt.name).filter(Boolean)
+			tags: [...new Set(noteTagsList.map((nt) => nt.name).filter(Boolean))]
 		};
 
 		return json(noteWithTags);
@@ -168,7 +168,7 @@ export const PUT: RequestHandler = async ({ params, request, platform }) => {
 
 			return json({
 				...existingNote[0],
-				tags: noteTagsList.map((nt) => nt.name).filter(Boolean),
+				tags: [...new Set(noteTagsList.map((nt) => nt.name).filter(Boolean))],
 				resolvedLinks: existingNote[0].resolvedLinks
 			});
 		}
@@ -299,7 +299,7 @@ export const PUT: RequestHandler = async ({ params, request, platform }) => {
 
 		const noteWithTags = {
 			...updatedNote[0],
-			tags: noteTagsList.map((nt) => nt.name).filter(Boolean),
+			tags: [...new Set(noteTagsList.map((nt) => nt.name).filter(Boolean))],
 			resolvedLinks: updatedNote[0].resolvedLinks // ここで明示的に含める（select * なので本来含まれるが確認用）
 		};
 

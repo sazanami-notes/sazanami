@@ -139,6 +139,7 @@ export async function createTables() {
       context TEXT,
       ai_suggestions TEXT,
       parent_id TEXT,
+      last_viewed_at INTEGER,
       FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
     );
   `);
@@ -229,6 +230,7 @@ export async function createTables() {
 			dark_theme_id TEXT DEFAULT 'sazanami-night' NOT NULL,
 			font TEXT DEFAULT 'sans-serif' NOT NULL,
 			block_handle_enabled INTEGER DEFAULT 1 NOT NULL,
+			broadcast_mode INTEGER DEFAULT 0 NOT NULL,
 			bio TEXT,
 			FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
 		);

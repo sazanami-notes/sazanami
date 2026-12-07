@@ -4,10 +4,11 @@
 import type { RequestHandler } from './$types';
 import { db } from '$lib/server/db';
 import { notes } from '$lib/server/db/schema';
-import { inArray } from 'drizzle-orm';
+import { and, inArray } from 'drizzle-orm';
 import { getPrincipal, hasScope } from '$lib/server/api-auth';
 import { apiError, apiJson, preflight } from '$lib/server/api-response';
 import { getTagsMap, toApiSummary } from '$lib/server/api-notes';
+import { getBroadcastMode, publicNoteCondition } from '$lib/server/broadcast-mode';
 import { EMBEDDING_MODEL, semanticSearch } from '$lib/server/embeddings';
 
 function parseLimit(raw: string | null): number {
@@ -38,13 +39,18 @@ export const GET: RequestHandler = async ({ url, request, platform }) => {
 			return apiJson({ notes: [], total: 0, q, model: EMBEDDING_MODEL });
 		}
 
+		const broadcastMode = await getBroadcastMode(principal.userId);
+
 		const rows = await db
 			.select()
 			.from(notes)
 			.where(
-				inArray(
-					notes.id,
-					hits.map((hit) => hit.id)
+				and(
+					inArray(
+						notes.id,
+						hits.map((hit) => hit.id)
+					),
+					...(broadcastMode ? [publicNoteCondition()] : [])
 				)
 			);
 		const byId = new Map(rows.map((row) => [row.id, row]));

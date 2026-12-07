@@ -44,7 +44,10 @@ export const notes = sqliteTable(
 		// リプライ（タイムラインのスレッド表示用）: 親ノートへの参照。親が消えてもメモは残す
 		parentId: text('parent_id').references((): AnySQLiteColumn => notes.id, {
 			onDelete: 'set null'
-		})
+		}),
+		// 閲覧履歴: ノート詳細を最後に開いた日時（一覧の「閲覧日」ソート用）。
+		// 未閲覧は NULL。一覧では COALESCE(last_viewed_at, 0) DESC で末尾に回す。
+		lastViewedAt: integer('last_viewed_at', { mode: 'timestamp_ms' })
 	},
 	(table) => [
 		// Boxノートのタイトルはユーザー内で一意にする（WikiLink解決のため）
@@ -210,6 +213,8 @@ export const userSettings = sqliteTable('user_settings', {
 	font: text('font').notNull().default('sans-serif'),
 	// エディタのブロックハンドル（Notion風ドラッグハンドル）を表示するか
 	blockHandleEnabled: integer('block_handle_enabled', { mode: 'boolean' }).notNull().default(true),
+	// 配信モード: 検索・リンクパネル・関連ノートに公開ノート（公開かつBox）だけを出す
+	broadcastMode: integer('broadcast_mode', { mode: 'boolean' }).notNull().default(false),
 	bio: text('bio')
 });
 

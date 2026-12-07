@@ -1,6 +1,9 @@
 import { Marked, type Renderer, type Tokens } from 'marked';
 import { markedHighlight } from 'marked-highlight';
-import hljs from 'highlight.js';
+import hljs from 'highlight.js/lib/common';
+import { renderWikiLinks } from '$lib/utils/note-utils';
+import { protectNoteEmbeds, restoreNoteEmbeds } from '$lib/utils/note-embeds';
+import { sanitizeHtml } from '$lib/utils/sanitize';
 
 export const customMarked = new Marked(
 	markedHighlight({
@@ -13,6 +16,18 @@ export const customMarked = new Marked(
 );
 
 export const renderer = {
+	/**
+	 * 画像は遅延読み込みにする。
+	 * 一覧ページはカードが多いので、画面外の画像（外部URLの死んだリンクを含む）を
+	 * 最初から全部取りに行くと404と通信が大量に出る。
+	 */
+	image({ href, title, text }: Tokens.Image) {
+		const escapeAttr = (v: string) =>
+			v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+		const alt = escapeAttr(text || '');
+		const titleAttr = title ? ` title="${escapeAttr(title)}"` : '';
+		return `<img src="${escapeAttr(href)}" alt="${alt}"${titleAttr} loading="lazy" decoding="async" referrerpolicy="no-referrer" class="md-image" />`;
+	},
 	code(this: Renderer, { text, lang }: Tokens.Code) {
 		const language = (lang || '').match(/\S*/)?.[0] || '';
 		const codeStr = text;
@@ -55,5 +70,40 @@ export const renderer = {
 };
 
 customMarked.use({ gfm: true, renderer });
+
+/**
+ * 本文がTiptap由来のHTMLかどうかの判定。
+ * 重要: WikiLink解決（`[[...]]` → `<a>`）や埋め込み復元の「後」に判定すると、
+ * 通常のMarkdown本文でもHTML扱いになり `**太字**` が素のまま表示される。
+ * 必ず保存されている生の本文に対して判定する。
+ */
+const HTML_CONTENT_PATTERN = /<p>|<h[1-6]>|<ul|<ol|<blockquote|<pre|<div/i;
+
+export function isHtmlNoteContent(content: string | null | undefined): boolean {
+	return HTML_CONTENT_PATTERN.test(content || '');
+}
+
+/**
+ * ノート本文（Markdown or Tiptap HTML）をカード表示用の安全なHTMLに変換する。
+ * タイムライン（TimelinePost）とノート一覧（MemoCard）で同じ見え方になるよう、
+ * WikiLink解決・埋め込み保護・Markdown変換・サニタイズをここに集約する。
+ *
+ * 返す `html` は必ず sanitizeHtml 済み。`isHtml` は生本文に対する判定結果
+ * （チェックボックス更新など、保存形式で処理を分ける呼び出し側が使う）。
+ */
+export function renderNoteHtml(
+	content: string | null | undefined,
+	resolvedLinks?: string | Record<string, string> | null
+): { html: string; isHtml: boolean } {
+	const raw = content || '';
+	const isHtml = isHtmlNoteContent(raw);
+
+	const { contentHtml, embeds } = protectNoteEmbeds(raw);
+	const withWikiLinks = renderWikiLinks(contentHtml, resolvedLinks);
+	const restored = restoreNoteEmbeds(withWikiLinks, embeds);
+
+	const html = isHtml ? restored : (customMarked.parse(restored, { breaks: true }) as string);
+	return { html: sanitizeHtml(html), isHtml };
+}
 
 export type { Renderer, Tokens };

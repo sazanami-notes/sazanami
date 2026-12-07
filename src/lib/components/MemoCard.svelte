@@ -2,30 +2,24 @@
 	import { createEventDispatcher } from 'svelte';
 	import { goto } from '$app/navigation';
 	import type { Note } from '$lib/types';
-	import hljs from 'highlight.js';
-	import { renderWikiLinks } from '$lib/utils/note-utils';
-	import { protectNoteEmbeds, restoreNoteEmbeds } from '$lib/utils/note-embeds';
+	import hljs from 'highlight.js/lib/common';
 	import { sanitizeHtml, escapeHtml } from '$lib/utils/sanitize';
-	import { customMarked } from '$lib/utils/markdown-renderer';
+	import { customMarked, renderNoteHtml } from '$lib/utils/markdown-renderer';
 
 	export let note: Note;
 	export let linkToDetail = false; // Default to false for modal behavior
 
 	const dispatch = createEventDispatcher<{ edit: Note }>();
 
-	$: noteEmbedsProtected = protectNoteEmbeds(note.content || '');
-	$: processedContent = renderWikiLinks(noteEmbedsProtected.contentHtml, note.resolvedLinks);
-	$: contentWithEmbeds = restoreNoteEmbeds(processedContent, noteEmbedsProtected.embeds);
+	// タイムライン（TimelinePost）と同じ描画経路を使う
+	$: rendered = renderNoteHtml(note.content, note.resolvedLinks);
+	$: renderedContent = rendered.html;
 
 	function handleClick() {
 		if (!linkToDetail && note.id) {
 			dispatch('edit', note);
 		}
 	}
-	$: isHtmlContent = /<p>|<h[1-6]>|<ul|<ol|<blockquote|<pre|<div/i.test(contentWithEmbeds || '');
-	$: renderedContent = isHtmlContent
-		? sanitizeHtml(contentWithEmbeds || '')
-		: sanitizeHtml(customMarked.parse(contentWithEmbeds || '', { breaks: true }) as string);
 
 	function enhanceProseContent(node: HTMLElement, _options?: unknown) {
 		const applyEnhancements = () => {
@@ -149,7 +143,7 @@
 		<h2 class="card-title mb-1 line-clamp-2 text-base font-bold">{note.title}</h2>
 		<div
 			class="prose text-base-content/70 mb-2 line-clamp-3 text-sm"
-			use:enhanceProseContent={processedContent}
+			use:enhanceProseContent={renderedContent}
 		>
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 			{@html renderedContent}
@@ -172,7 +166,7 @@
 		<h2 class="card-title mb-1 line-clamp-2 text-base font-bold">{note.title}</h2>
 		<div
 			class="prose text-base-content/70 mb-2 line-clamp-3 text-sm"
-			use:enhanceProseContent={processedContent}
+			use:enhanceProseContent={renderedContent}
 		>
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 			{@html renderedContent}
