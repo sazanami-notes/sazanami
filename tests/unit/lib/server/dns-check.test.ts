@@ -1,10 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-import {
-	clearDnsCheckCache,
-	parseDohAnswers,
-	resolveHostAddresses
-} from '$lib/server/dns-check';
+import { clearDnsCheckCache, parseDohAnswers, resolveHostAddresses } from '$lib/server/dns-check';
 import { isBlockedIp, validateTarget } from '$lib/server/url-guard';
 
 /** DoHのJSON応答を作る */
@@ -145,7 +141,9 @@ describe('resolveHostAddresses', () => {
 	});
 
 	it('DoHが失敗したら resolve_failed', async () => {
-		const fetchImpl = vi.fn(() => Promise.reject(new Error('network error'))) as unknown as typeof fetch;
+		const fetchImpl = vi.fn(() =>
+			Promise.reject(new Error('network error'))
+		) as unknown as typeof fetch;
 
 		const result = await resolveHostAddresses('example.com', { fetchImpl });
 

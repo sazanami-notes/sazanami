@@ -44,7 +44,11 @@ function safeBytes(value: number): number {
  * 保存後の合計が上限を超えるか。
  * limit が null / 0 以下なら無制限なので常に false。
  */
-export function isOverQuota(usedBytes: number, incomingBytes: number, limitBytes: number | null): boolean {
+export function isOverQuota(
+	usedBytes: number,
+	incomingBytes: number,
+	limitBytes: number | null
+): boolean {
 	if (limitBytes === null || limitBytes === undefined) return false;
 	if (!Number.isFinite(limitBytes) || limitBytes <= 0) return false;
 	return safeBytes(usedBytes) + safeBytes(incomingBytes) > limitBytes;

@@ -1094,11 +1094,7 @@
 
 	{#if toastMessage}
 		<div class="toast toast-top toast-center z-[210]">
-			<div
-				class="alert py-2 text-sm {toastKind === 'error'
-					? 'alert-error'
-					: 'alert-success'}"
-			>
+			<div class="alert py-2 text-sm {toastKind === 'error' ? 'alert-error' : 'alert-success'}">
 				{toastMessage}
 			</div>
 		</div>

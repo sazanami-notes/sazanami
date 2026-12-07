@@ -39,7 +39,9 @@ export function normalizeImageQuality(value: unknown): ImageQuality {
 		: DEFAULT_IMAGE_QUALITY;
 }
 
-export function getImageQualityPreset(quality: ImageQuality | string | null | undefined): ImageQualityPreset {
+export function getImageQualityPreset(
+	quality: ImageQuality | string | null | undefined
+): ImageQualityPreset {
 	return IMAGE_QUALITY_PRESETS[normalizeImageQuality(quality)];
 }
 

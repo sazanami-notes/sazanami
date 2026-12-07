@@ -4,7 +4,11 @@ import { db } from '$lib/server/db';
 import { notes, tags, noteTags, user } from '$lib/server/db/schema';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { RequestEvent } from '@sveltejs/kit';
-import { GET as getTags, PATCH as patchTags, DELETE as deleteTags } from '../../src/routes/api/tags/+server';
+import {
+	GET as getTags,
+	PATCH as patchTags,
+	DELETE as deleteTags
+} from '../../src/routes/api/tags/+server';
 
 const { mockAuth } = vi.hoisted(() => ({
 	mockAuth: {
@@ -38,7 +42,12 @@ const mockSession = {
 	}
 };
 
-function createParams(url: string, method: string, session: typeof mockSession | null, body?: unknown) {
+function createParams(
+	url: string,
+	method: string,
+	session: typeof mockSession | null,
+	body?: unknown
+) {
 	const request = new Request(url, {
 		method,
 		headers: { 'Content-Type': 'application/json' },
@@ -123,7 +132,10 @@ describe('/api/tags', () => {
 	});
 
 	afterAll(async () => {
-		const userNoteIds = await db.select({ id: notes.id }).from(notes).where(inArray(notes.userId, [USER_A, USER_B]));
+		const userNoteIds = await db
+			.select({ id: notes.id })
+			.from(notes)
+			.where(inArray(notes.userId, [USER_A, USER_B]));
 		const ids = userNoteIds.map((row) => row.id);
 		if (ids.length > 0) {
 			await db.delete(noteTags).where(inArray(noteTags.noteId, ids));
@@ -238,7 +250,11 @@ describe('/api/tags', () => {
 
 		mockAuth.api.getSession.mockResolvedValueOnce(mockSession);
 		const res = await deleteTags(
-			createParams(`http://localhost/api/tags?name=${encodeURIComponent(name)}`, 'DELETE', mockSession)
+			createParams(
+				`http://localhost/api/tags?name=${encodeURIComponent(name)}`,
+				'DELETE',
+				mockSession
+			)
 		);
 		expect(res.status).toBe(200);
 
