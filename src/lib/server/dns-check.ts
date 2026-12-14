@@ -24,8 +24,7 @@ const CACHE_MAX_ENTRIES = 256;
 const MAX_ADDRESSES = 32;
 
 export type DnsCheckResult =
-	| { ok: true; addresses: string[] }
-	| { ok: false; reason: 'blocked_host' | 'resolve_failed' };
+	{ ok: true; addresses: string[] } | { ok: false; reason: 'blocked_host' | 'resolve_failed' };
 
 type DohAnswer = { addresses: string[]; ttlSeconds: number };
 

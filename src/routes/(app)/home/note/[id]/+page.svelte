@@ -519,9 +519,7 @@
 		<div class="mt-2 flex flex-wrap items-center gap-2 px-1">
 			<TagInput
 				tags={tagList}
-				suggestions={((data.allTags ?? []) as { name: string; count: number }[]).map(
-					(t) => t.name
-				)}
+				suggestions={((data.allTags ?? []) as { name: string; count: number }[]).map((t) => t.name)}
 				onchange={saveTags}
 				disabled={isSavingTags}
 			/>

@@ -64,7 +64,9 @@
 	}
 
 	async function removeTag(name: string) {
-		if (!confirm(`タグ「${name}」をノートから外します。よろしいですか？（ノート自体は消えません）`)) {
+		if (
+			!confirm(`タグ「${name}」をノートから外します。よろしいですか？（ノート自体は消えません）`)
+		) {
 			return;
 		}
 		busy = true;
@@ -117,11 +119,13 @@
 	{#if filtered.length === 0}
 		<div class="border-base-200 rounded-box border p-8 text-center">
 			<p class="text-sm opacity-60">
-				{filter ? '一致するタグがありません' : 'まだタグがありません。ノート詳細のタイトル下から追加できます。'}
+				{filter
+					? '一致するタグがありません'
+					: 'まだタグがありません。ノート詳細のタイトル下から追加できます。'}
 			</p>
 		</div>
 	{:else}
-		<ul class="divide-base-200 border-base-200 divide-y rounded-box border">
+		<ul class="divide-base-200 border-base-200 rounded-box divide-y border">
 			{#each filtered as tag (tag.name)}
 				<li class="flex items-center gap-3 px-4 py-3">
 					{#if editingName === tag.name}
@@ -135,7 +139,8 @@
 								if (e.key === 'Escape') cancelEdit();
 							}}
 						/>
-						<button class="btn btn-primary btn-xs" disabled={busy} onclick={saveRename}>保存</button>
+						<button class="btn btn-primary btn-xs" disabled={busy} onclick={saveRename}>保存</button
+						>
 						<button class="btn btn-ghost btn-xs" onclick={cancelEdit}>やめる</button>
 					{:else}
 						<a

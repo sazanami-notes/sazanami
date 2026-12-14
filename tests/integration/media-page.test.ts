@@ -43,9 +43,7 @@ function buildEvent(platformQuota?: string) {
 	return {
 		request: new Request('http://localhost/home/media', { headers: new Headers() }),
 		platform:
-			platformQuota === undefined
-				? undefined
-				: { env: { MEDIA_QUOTA_BYTES: platformQuota } }
+			platformQuota === undefined ? undefined : { env: { MEDIA_QUOTA_BYTES: platformQuota } }
 	} as unknown as Parameters<typeof load>[0];
 }
 

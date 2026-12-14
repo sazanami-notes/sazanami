@@ -222,10 +222,7 @@ describe('POST /api/attachments 容量上限（MEDIA_QUOTA_BYTES）', () => {
 		expect(body.limitBytes).toBe(PNG_BYTES.length - 1);
 
 		// 保存されていないこと
-		const rows = await db
-			.select()
-			.from(attachments)
-			.where(eq(attachments.userId, testUser.id));
+		const rows = await db.select().from(attachments).where(eq(attachments.userId, testUser.id));
 		expect(rows.length).toBe(0);
 	});
 
@@ -252,10 +249,7 @@ describe('POST /api/attachments 容量上限（MEDIA_QUOTA_BYTES）', () => {
 		expect(body.usedBytes).toBe(100);
 		expect(body.limitBytes).toBe(limit);
 
-		const rows = await db
-			.select()
-			.from(attachments)
-			.where(eq(attachments.userId, testUser.id));
+		const rows = await db.select().from(attachments).where(eq(attachments.userId, testUser.id));
 		expect(rows.length).toBe(1); // 既存の1件のみ
 	});
 
@@ -266,4 +260,3 @@ describe('POST /api/attachments 容量上限（MEDIA_QUOTA_BYTES）', () => {
 		expect(response.status).toBe(201);
 	});
 });
-

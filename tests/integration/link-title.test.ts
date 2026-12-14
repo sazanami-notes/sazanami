@@ -446,7 +446,9 @@ describe('GET /api/link-title 名前解決の検証（DNSリバインディン�
 	});
 
 	it('URLのホスト名で名前解決を問い合わせる（IPリテラルでも同じ）', async () => {
-		stubFetch(htmlResponse('<html><head><title>リテラル</title></head></html>', 'https://93.184.216.34/'));
+		stubFetch(
+			htmlResponse('<html><head><title>リテラル</title></head></html>', 'https://93.184.216.34/')
+		);
 
 		await callApi(apiPath('https://93.184.216.34/'));
 
@@ -460,7 +462,9 @@ describe('GET /api/link-title 名前解決の検証（DNSリバインディン�
 		resolveHostAddresses
 			.mockResolvedValueOnce({ ok: true, addresses: ['93.184.216.34'] })
 			.mockResolvedValueOnce({ ok: false, reason: 'blocked_host' });
-		const fetchMock = vi.fn().mockResolvedValueOnce(redirectResponse('https://internal.example.com/'));
+		const fetchMock = vi
+			.fn()
+			.mockResolvedValueOnce(redirectResponse('https://internal.example.com/'));
 		vi.stubGlobal('fetch', fetchMock);
 
 		const { status, body } = await callApi(apiPath('https://example.com/redirect'));

@@ -83,7 +83,7 @@
 				type="button"
 				class="hover:bg-base-300 rounded-full p-0.5 leading-none"
 				aria-label="{tag} を外す"
-				disabled={disabled}
+				{disabled}
 				onclick={() => remove(tag)}
 			>
 				<svg class="h-3 w-3" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">

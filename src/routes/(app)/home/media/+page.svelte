@@ -34,7 +34,11 @@
 			: 0
 	);
 	let usageBarClass = $derived(
-		usagePercent >= 90 ? 'progress-error' : usagePercent >= 70 ? 'progress-warning' : 'progress-primary'
+		usagePercent >= 90
+			? 'progress-error'
+			: usagePercent >= 70
+				? 'progress-warning'
+				: 'progress-primary'
 	);
 
 	// ファイルサイズを人間が読みやすい形式に変換
