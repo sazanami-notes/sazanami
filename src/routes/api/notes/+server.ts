@@ -44,14 +44,22 @@ export const GET: RequestHandler = async ({ url, request }) => {
 		}
 		if (broadcastMode) baseWhere.push(publicNoteCondition());
 
-		const notesList = await db
-			.select()
-			.from(notes)
-			.where(and(...baseWhere))
-			// ページングで重複しないよう、日時 + id の2段キーで必ず一意にする
-			.orderBy(...noteListOrderBy(sort))
-			.limit(limit)
-			.offset(offset);
+		// 総数は一覧と同じ条件（status・検索・配信モード）で数え、一覧クエリと同時に投げる。
+		// 条件は and(...baseWhere) を共有するので結果は同じまま、Tursoへの往復を1回減らせる。
+		const [notesList, totalCount] = await Promise.all([
+			db
+				.select()
+				.from(notes)
+				.where(and(...baseWhere))
+				// ページングで重複しないよう、日時 + id の2段キーで必ず一意にする
+				.orderBy(...noteListOrderBy(sort))
+				.limit(limit)
+				.offset(offset),
+			db
+				.select({ count: sql<number>`COUNT(*)` })
+				.from(notes)
+				.where(and(...baseWhere))
+		]);
 
 		// タグはノートごとに問い合わせず、1クエリでまとめて取得する（N+1対策）
 		const noteIds = notesList.map((note) => note.id);
@@ -76,26 +84,6 @@ export const GET: RequestHandler = async ({ url, request }) => {
 			...note,
 			tags: tagsByNote.get(note.id) ?? []
 		}));
-
-		// 総数を取得
-		let totalCount;
-		if (search) {
-			totalCount = await db
-				.select({ count: sql<number>`COUNT(*)` })
-				.from(notes)
-				.where(
-					and(
-						eq(notes.userId, session.session.userId),
-						or(like(notes.title, `%${search}%`), like(notes.content, `%${search}%`)),
-						...(broadcastMode ? [publicNoteCondition()] : [])
-					)
-				);
-		} else {
-			totalCount = await db
-				.select({ count: sql<number>`COUNT(*)` })
-				.from(notes)
-				.where(eq(notes.userId, session.session.userId));
-		}
 
 		return json({
 			notes: notesWithTags,
