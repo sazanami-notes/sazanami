@@ -40,11 +40,12 @@ export function createAuth(platformEnv?: Record<string, string>) {
 			expiresIn: 60 * 60 * 24 * 28,
 			updateAge: 60 * 60 * 24 * 28,
 			// Worker→Turso(東京)のセッション照会だけで実測 0.8秒かかっていた（2026-12-12）。
-			// 5分だけセッションを暗号化Cookieに載せ、その間はDBを引かない。
-			// 失効・ログアウトの反映は最大5分遅れる（許容）。
+			// セッションを暗号化Cookieに載せ、その間はDBを引かない。
+			// 5分だと期限切れ直後の1リクエストが毎回 +1秒になる（実測 auth 963ms）ため30分に。
+			// 失効・ログアウトの反映は最大30分遅れる（シングルユーザーなので許容）。
 			cookieCache: {
 				enabled: true,
-				maxAge: 60 * 5,
+				maxAge: 60 * 30,
 				strategy: 'jwe' as const
 			}
 		},
