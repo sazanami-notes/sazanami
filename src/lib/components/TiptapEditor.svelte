@@ -17,7 +17,14 @@
 	import { NoteEmbedNode } from './extensions/NoteEmbedNode';
 	import { YoutubeNode, isYoutubeUrl } from './extensions/YoutubeNode';
 	import { BookmarkNode } from './extensions/BookmarkNode';
+	import { RawMarkdownBlock, RawMarkdownInline } from './extensions/RawMarkdownNodes';
 	import { Markdown } from '@tiptap/markdown';
+	import {
+		applyMarkdownEscapePolicy,
+		maskLossyMarkdown,
+		normalizeMarkdown,
+		postProcessMarkdown
+	} from '$lib/utils/markdown-roundtrip';
 	import type { Node as PMNode } from '@tiptap/pm/model';
 	import DragHandle from '@tiptap/extension-drag-handle';
 	import { goto } from '$app/navigation';
@@ -97,11 +104,9 @@
 	let bookmarkChipShownAt = 0;
 	let bookmarkChipTimer: ReturnType<typeof setTimeout>;
 
-	function normalizeMarkdown(markdown: string) {
-		return markdown
-			.replace(/\u00a0/g, ' ')
-			.replace(/^[^\S\n]*&nbsp;[^\S\n]*$/gm, '')
-			.replace(/&nbsp;/g, ' ');
+	/** 保存・比較に使う形（読み込み時の正規化＋保存時の後処理） */
+	function toStoredMarkdown(markdown: string) {
+		return postProcessMarkdown(normalizeMarkdown(markdown));
 	}
 
 	/**
@@ -125,6 +130,8 @@
 			tr.replaceWith(t.pos, t.pos + t.size, state.schema.nodes.youtube.create({ src: t.src }));
 		}
 		tr.setMeta('addToHistory', false);
+		// addToHistory:false は onUpdate を止めない。読み込み時の変換で保存を走らせないため preventUpdate を付ける
+		tr.setMeta('preventUpdate', true);
 		ed.view.dispatch(tr);
 	}
 
@@ -855,6 +862,8 @@
 				NoteEmbedNode,
 				YoutubeNode,
 				BookmarkNode,
+				RawMarkdownBlock,
+				RawMarkdownInline,
 				Markdown
 			];
 
@@ -898,7 +907,7 @@
 				element: element,
 				editable,
 				extensions,
-				content: normalizeMarkdown(content || ''),
+				content: maskLossyMarkdown(normalizeMarkdown(content || '')),
 				contentType: 'markdown',
 				editorProps: {
 					attributes: {
@@ -1036,7 +1045,7 @@
 						clearTimeout(bookmarkChipTimer);
 					}
 					// Use Tiptap Markdown natively to export clean MD
-					const md = normalizeMarkdown(e.getMarkdown());
+					const md = toStoredMarkdown(e.getMarkdown());
 					lastSyncedMarkdown = md;
 					syncTableBar(e);
 					// 親への通知はonchange経由のみ（contentは読み取り専用prop）
@@ -1058,7 +1067,8 @@
 			normalizeYoutubeBlocks(editor);
 			// リンクだけの段落はブックマークカードとして表示する（保存内容は変えない）
 			normalizeBookmarkBlocks(editor);
-			lastSyncedMarkdown = normalizeMarkdown(editor.getMarkdown());
+			applyMarkdownEscapePolicy((editor.storage as unknown as { markdown?: { manager?: unknown } }).markdown?.manager);
+			lastSyncedMarkdown = toStoredMarkdown(editor.getMarkdown());
 		} catch (error) {
 			console.error('Editor init error:', error);
 			alert('エディタの読み込みに失敗しました: ' + (error as Error).message);
@@ -1066,7 +1076,7 @@
 	});
 
 	export function getMarkdownContent() {
-		return editor ? editor.getMarkdown() : content;
+		return editor ? toStoredMarkdown(editor.getMarkdown()) : (content ?? '');
 	}
 
 	export function getHTMLContent() {
@@ -1092,14 +1102,16 @@
 
 	$effect(() => {
 		if (editor && content !== undefined && !isUpdatingInternal) {
-			const normalizedIncoming = normalizeMarkdown(content);
-			const normalizedEditor = normalizeMarkdown(editor.getMarkdown());
+			const normalizedIncoming = toStoredMarkdown(content);
+			const normalizedEditor = toStoredMarkdown(editor.getMarkdown());
 
 			// Skip internal echo updates and only apply true external changes.
 			if (normalizedIncoming !== normalizedEditor && normalizedIncoming !== lastSyncedMarkdown) {
 				isUpdatingInternal = true;
 				lastSyncedMarkdown = normalizedIncoming;
-				editor.commands.setContent(normalizedIncoming, { contentType: 'markdown' });
+				editor.commands.setContent(maskLossyMarkdown(normalizeMarkdown(content)), {
+					contentType: 'markdown'
+				});
 				normalizeYoutubeBlocks(editor);
 				normalizeBookmarkBlocks(editor);
 				setTimeout(() => {
