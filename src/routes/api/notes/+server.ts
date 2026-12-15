@@ -3,6 +3,12 @@ import { json, type RequestHandler } from '@sveltejs/kit';
 import { db, updateNoteLinks } from '$lib/server/db';
 import { notes, tags, noteTags } from '$lib/server/db/schema';
 import { noteListOrderBy, parseNoteListSort } from '$lib/server/db/note-order';
+import {
+	noteListTagConditions,
+	parseNoteListTags,
+	parseNoteListVisibility,
+	visibilityConditions
+} from '$lib/server/db/note-filter';
 import { eq, or, like, sql, and, inArray, type SQL } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { getSessionCached } from '$lib/server/auth-session';
@@ -31,8 +37,11 @@ export const GET: RequestHandler = async ({ url, request }) => {
 	const allowedStatuses = ['inbox', 'box', 'box-archived', 'box-deleted'];
 	const statusParam = url.searchParams.get('status') || '';
 	const status = allowedStatuses.includes(statusParam) ? statusParam : '';
-	// 並び順（Box一覧の「閲覧日」ソート）。未指定は従来どおり更新日順。
+	// 並び順。ボックス一覧の並び替え（全件に対してサーバーで並べる）
 	const sort = parseNoteListSort(url.searchParams.get('sort'));
+	// タグ・公開範囲の絞り込みも一覧と同じく全件にサーバーで掛ける
+	const filterTags = parseNoteListTags(url.searchParams);
+	const visibility = parseNoteListVisibility(url.searchParams.get('vis'));
 
 	try {
 		// 配信モード中は一覧・検索のどちらでも非公開ノートを返さない（設定OFFなら従来どおり）
@@ -44,6 +53,7 @@ export const GET: RequestHandler = async ({ url, request }) => {
 			baseWhere.push(or(like(notes.title, `%${search}%`), like(notes.content, `%${search}%`))!);
 		}
 		if (broadcastMode) baseWhere.push(publicNoteCondition());
+		baseWhere.push(...visibilityConditions(visibility), ...noteListTagConditions(filterTags));
 
 		// 総数は一覧と同じ条件（status・検索・配信モード）で数え、一覧クエリと同時に投げる。
 		// 条件は and(...baseWhere) を共有するので結果は同じまま、Tursoへの往復を1回減らせる。
