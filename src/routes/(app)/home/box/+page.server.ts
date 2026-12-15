@@ -4,6 +4,12 @@ import { db } from '$lib/server/db/connection';
 import { notes, noteTags, tags } from '$lib/server/db/schema';
 import { noteListSelect, listTotalCount } from '$lib/server/db/note-list';
 import { noteListOrderBy, parseNoteListSort } from '$lib/server/db/note-order';
+import {
+	noteListTagConditions,
+	parseNoteListTags,
+	parseNoteListVisibility,
+	visibilityConditions
+} from '$lib/server/db/note-filter';
 import { eq, and } from 'drizzle-orm';
 
 import { getBroadcastMode, publicOnly } from '$lib/server/broadcast-mode';
@@ -19,9 +25,11 @@ export const load: PageServerLoad = async ({ request, url }) => {
 	// SSR・転送・カード描画のすべてが重くなるため）。残りは「さらに読み込む」で取得する。
 	const PAGE_SIZE = 60;
 	const userId = sessionData.user.id;
-	// 並び順はサーバー側で決める（閲覧日ソートは未閲覧を末尾に回す必要があり、
-	// 読み込み済みの60件だけをクライアントで並べ替えると順序が崩れるため）。
+	// 並び順・タグ・公開範囲はすべてサーバー側で全件に適用する。
+	// （読み込み済みの60件だけを並べ替え・絞り込むと、残りが見えなくなるため）
 	const sort = parseNoteListSort(url.searchParams.get('sort'));
+	const filterTags = parseNoteListTags(url.searchParams);
+	const visibility = parseNoteListVisibility(url.searchParams.get('vis'));
 
 	// 配信モードONなら非公開ノートを一覧にもタグ一覧にも出さない
 	//（タグ名だけ漏れると「何を書いているか」が分かってしまうため両方に掛ける）。
@@ -35,7 +43,15 @@ export const load: PageServerLoad = async ({ request, url }) => {
 			.from(notes)
 			.leftJoin(noteTags, eq(notes.id, noteTags.noteId))
 			.leftJoin(tags, eq(noteTags.tagId, tags.id))
-			.where(and(eq(notes.userId, userId), eq(notes.status, 'box'), ...publicOnly(broadcast)))
+			.where(
+				and(
+					eq(notes.userId, userId),
+					eq(notes.status, 'box'),
+					...publicOnly(broadcast),
+					...visibilityConditions(visibility),
+					...noteListTagConditions(filterTags)
+				)
+			)
 			.groupBy(notes.id)
 			// 同じupdated_atのノートがあってもページングがずれないようIDもキーにする
 			.orderBy(...noteListOrderBy(sort))
@@ -70,6 +86,8 @@ export const load: PageServerLoad = async ({ request, url }) => {
 		hasMore: userNotes.length < total,
 		pageSize: PAGE_SIZE,
 		sort,
+		filterTags,
+		visibility,
 		user: sessionData.user
 	};
 };
