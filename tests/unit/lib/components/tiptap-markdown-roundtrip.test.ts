@@ -124,6 +124,28 @@ describe('TiptapのMarkdown往復（壊さないこと）', () => {
 	});
 });
 
+describe('content_doc（JSON）から読み込む場合', () => {
+	it('JSONドキュメントから読み込むとMarkdownと往復して同じになる', () => {
+		const markdown = '## 見出し\n\n本文 [[リンク]] です\n';
+		const editor = createEditor('');
+		editor.commands.setContent(maskLossyMarkdown(normalizeMarkdown(markdown)), {
+			contentType: 'markdown',
+			emitUpdate: false
+		});
+		const doc = editor.getJSON();
+
+		// JSONを content_doc として保存し、それを読み込んでMarkdownを得る
+		const reloaded = createEditor('');
+		reloaded.commands.setContent(doc, { contentType: 'json', emitUpdate: false });
+
+		expect(toStored(reloaded.getMarkdown())).toBe(toStored(editor.getMarkdown()));
+	});
+});
+
+function toStored(markdown: string) {
+	return postProcessMarkdown(normalizeMarkdown(markdown));
+}
+
 describe('読み込み時の変換で onUpdate を発火させない', () => {
 	it('addToHistory:false だけでは onUpdate が発火する（仕様確認）', () => {
 		const onUpdate = vi.fn();

@@ -85,6 +85,7 @@ beforeAll(async () => {
 		.onConflictDoNothing();
 
 	const now = new Date();
+	const doc = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] });
 	await db.insert(notes).values([
 		{
 			id: NOTE_BOX,
@@ -92,6 +93,7 @@ beforeAll(async () => {
 			title: 'バックアップ対象',
 			slug: 'backup-target',
 			content: '本文 [[リンク先]]\n',
+			contentDoc: doc,
 			status: 'box',
 			isPublic: true,
 			isPinned: true,
@@ -159,6 +161,7 @@ describe('GET /api/export', () => {
 				isPublic: boolean;
 				isPinned: boolean;
 				parentId: string | null;
+				contentDoc: string | null;
 				tags: string[];
 			}[];
 		};
@@ -175,6 +178,9 @@ describe('GET /api/export', () => {
 			parentId: null
 		});
 		expect(byId.get(NOTE_REPLY)?.parentId).toBe(NOTE_INBOX);
+		expect(byId.get(NOTE_BOX)?.contentDoc).toBe(
+			JSON.stringify({ type: 'doc', content: [{ type: 'paragraph' }] })
+		);
 		expect(backup.tags).toContainEqual({ name: 'backup-test-tag', pinned: true });
 	});
 

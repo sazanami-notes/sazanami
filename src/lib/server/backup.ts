@@ -13,6 +13,8 @@ export type BackupNote = {
 	title: string;
 	slug: string;
 	content: string;
+	/** 編集の正本（TiptapのドキュメントJSON文字列）。無いノートもある */
+	contentDoc: string | null;
 	status: string;
 	isPublic: boolean;
 	isPinned: boolean;
@@ -56,6 +58,7 @@ export function toSazanamiBackup(
 			title: row.title ?? '',
 			slug: row.slug ?? '',
 			content: row.content ?? '',
+			contentDoc: row.contentDoc ?? null,
 			status: row.status,
 			isPublic: !!row.isPublic,
 			isPinned: !!row.isPinned,
@@ -109,6 +112,7 @@ export function parseSazanamiBackup(input: unknown): { notes: BackupNote[]; tags
 			title: asString(note.title, `notes[${index}].title`, ''),
 			slug: asString(note.slug, `notes[${index}].slug`, ''),
 			content: asString(note.content, `notes[${index}].content`, ''),
+			contentDoc: typeof note.contentDoc === 'string' && note.contentDoc.trim() ? note.contentDoc : null,
 			status: asString(note.status, `notes[${index}].status`, 'inbox'),
 			isPublic: note.isPublic === true,
 			isPinned: note.isPinned === true,

@@ -10,6 +10,7 @@ import { isNoteStatus } from '$lib/server/api-notes';
 import { generateSlug } from '$lib/utils/slug';
 import { syncNoteAttachments } from '$lib/server/note-attachments';
 import { BackupFormatError, parseSazanamiBackup, type BackupNote } from '$lib/server/backup';
+import { sanitizeContentDoc } from '$lib/server/content-doc';
 
 const MAX_NOTES = 20000;
 
@@ -19,6 +20,7 @@ type Row = {
 	title: string;
 	slug: string;
 	content: string;
+	contentDoc: string | null;
 	status: string;
 	isPublic: boolean;
 	isPinned: boolean;
@@ -34,6 +36,7 @@ function toRow(note: BackupNote, userId: string): Row {
 		title: note.title,
 		slug: note.slug || (note.title ? generateSlug(note.title) : note.id),
 		content: note.content,
+		contentDoc: sanitizeContentDoc(note.contentDoc),
 		status: isNoteStatus(note.status) ? note.status : 'inbox',
 		isPublic: note.isPublic,
 		isPinned: note.isPinned,
@@ -164,6 +167,7 @@ export const POST: RequestHandler = async ({ request }) => {
 					title: row.title,
 					slug: row.slug,
 					content: row.content,
+					contentDoc: row.contentDoc,
 					status: row.status,
 					isPublic: row.isPublic,
 					isPinned: row.isPinned,

@@ -9,6 +9,7 @@ import { syncNoteAttachments } from '$lib/server/note-attachments';
 import { generateSlug } from '$lib/utils/slug'; // スラッグ生成ユーティリティをインポート
 import { scheduleNoteEmbedding } from '$lib/server/embeddings';
 import { resolveNotificationKind, scheduleNoteNotification } from '$lib/server/notify-webhook';
+import { sanitizeContentDoc } from '$lib/server/content-doc';
 
 export const GET: RequestHandler = async ({ params, request }) => {
 	const session = await getSessionCached(request.headers);
@@ -72,12 +73,14 @@ export const PUT: RequestHandler = async ({ params, request, platform }) => {
 		const {
 			title,
 			content,
+			contentDoc,
 			tags: tagNames,
 			context,
 			isPublic
 		} = body as {
 			title?: string;
 			content?: string;
+			contentDoc?: string | null;
 			tags?: string[];
 			context?: string | null;
 			isPublic?: boolean;
@@ -97,6 +100,12 @@ export const PUT: RequestHandler = async ({ params, request, platform }) => {
 		const now = new Date();
 		const titleChanged = title !== undefined && title !== existingNote[0].title;
 		const contentChanged = content !== undefined && content !== existingNote[0].content;
+		// content_doc（編集の正本）。未指定なら触らない。
+		// Markdownのcontentだけが更新された時は content_doc を消して、次回Markdownから読み直させる
+		const contentDocProvided = contentDoc !== undefined;
+		const nextContentDoc = contentDocProvided ? sanitizeContentDoc(contentDoc) : null;
+		const contentDocChanged =
+			contentDocProvided && nextContentDoc !== (existingNote[0].contentDoc ?? null);
 		const contextChanged = context !== undefined && context !== existingNote[0].context;
 		const isPublicChanged =
 			typeof isPublic === 'boolean' && isPublic !== Boolean(existingNote[0].isPublic);
@@ -116,7 +125,11 @@ export const PUT: RequestHandler = async ({ params, request, platform }) => {
 		}
 		if (contentChanged) {
 			updatedFields.content = content;
+			if (!contentDocProvided) updatedFields.contentDoc = null;
 			// metadata.changes.content = true;
+		}
+		if (contentDocChanged) {
+			updatedFields.contentDoc = nextContentDoc;
 		}
 		if (contextChanged) {
 			updatedFields.context = context;
@@ -134,7 +147,7 @@ export const PUT: RequestHandler = async ({ params, request, platform }) => {
 			// metadata.changes.content = true; // コンテンツの変更は差分ではなく変更があったことだけ記録
 		}
 
-		if (titleChanged || contentChanged || contextChanged || isPublicChanged) {
+		if (titleChanged || contentChanged || contentDocChanged || contextChanged || isPublicChanged) {
 			updatedFields.updatedAt = now;
 		}
 
@@ -160,7 +173,14 @@ export const PUT: RequestHandler = async ({ params, request, platform }) => {
 			}
 		}
 
-		if (!titleChanged && !contentChanged && !tagsProvided && !contextChanged && !isPublicChanged) {
+		if (
+			!titleChanged &&
+			!contentChanged &&
+			!contentDocChanged &&
+			!tagsProvided &&
+			!contextChanged &&
+			!isPublicChanged
+		) {
 			const noteTagsList = await db
 				.select({ name: tags.name })
 				.from(noteTags)

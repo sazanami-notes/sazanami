@@ -148,6 +148,13 @@
       "when": 1797380000000,
       "tag": "0020_note_embeddings_float8_1024",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797372627291,
+      "tag": "0021_notes_content_doc",
+      "breakpoints": true
     }
   ]
 }

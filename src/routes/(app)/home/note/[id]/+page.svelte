@@ -13,6 +13,7 @@
 	let { data }: { data: PageData } = $props();
 
 	let content = $state('');
+	let contentDoc = $state<string | null>(null);
 	let title = $state('');
 	let saveTimeout: ReturnType<typeof setTimeout>;
 	let isSaving = $state(false);
@@ -21,6 +22,7 @@
 	let titleError = $state('');
 	let lastSavedTitle = '';
 	let lastSavedContent = '';
+	let lastSavedContentDoc: string | null = null;
 	let currentNoteId = $state('');
 	let editorKey = $state(0);
 
@@ -41,6 +43,7 @@
 			currentNoteId = nextNoteId;
 			editorKey += 1;
 			content = data.note.content ?? '';
+			contentDoc = data.note.contentDoc ?? null;
 			title = data.note.title ?? '';
 			titleError = '';
 			isMenuOpen = false;
@@ -55,6 +58,7 @@
 
 			lastSavedTitle = data.note.title ?? '';
 			lastSavedContent = data.note.content ?? '';
+			lastSavedContentDoc = data.note.contentDoc ?? null;
 
 			// 長いノートを開いたときに前のページのスクロール位置を引き継がない
 			scrollPageToTop();
@@ -140,7 +144,11 @@
 				return;
 			}
 
-			if (title === lastSavedTitle && content === lastSavedContent) {
+			if (
+				title === lastSavedTitle &&
+				content === lastSavedContent &&
+				contentDoc === lastSavedContentDoc
+			) {
 				return;
 			}
 
@@ -149,7 +157,7 @@
 				const response = await offlineFetch(`/api/notes/${data.note.id}`, {
 					method: 'PUT',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ title, content })
+					body: JSON.stringify({ title, content, contentDoc })
 				});
 
 				if ('queued' in response) {
@@ -164,9 +172,14 @@
 					const updatedNote = (await response.json()) as {
 						title?: string;
 						content?: string;
+						contentDoc?: string | null;
 					};
 					lastSavedTitle = updatedNote.title ?? title;
 					lastSavedContent = updatedNote.content ?? content;
+					if (updatedNote.contentDoc !== undefined) {
+						lastSavedContentDoc = updatedNote.contentDoc;
+						contentDoc = updatedNote.contentDoc;
+					}
 					// タイトル、更新日時だけでなく、resolvedLinksなども含めて更新する
 					Object.assign(data.note, updatedNote);
 					// 下のLinkExplorerなどを最新にするためにデータを再取得
@@ -199,8 +212,9 @@
 		};
 	});
 
-	const handleContentChange = (event: { markdown: string }) => {
+	const handleContentChange = (event: { markdown: string; doc?: string }) => {
 		content = event.markdown;
+		if (event.doc) contentDoc = event.doc;
 		triggerAutoSave();
 	};
 
@@ -537,6 +551,7 @@
 				{#key editorKey}
 					<TiptapEditor
 						{content}
+						doc={contentDoc}
 						onchange={handleContentChange}
 						showBlockHandle={data.settings?.blockHandleEnabled ?? true}
 					/>

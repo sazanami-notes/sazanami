@@ -49,10 +49,12 @@
 
 	type Props = {
 		content?: string;
+		/** 編集の正本（TiptapのドキュメントJSON文字列）。あればMarkdownより優先して読み込む */
+		doc?: string | null;
 		editable?: boolean;
 		placeholder?: string;
 		showBlockHandle?: boolean;
-		onchange?: (event: { markdown: string; html: string }) => void;
+		onchange?: (event: { markdown: string; html: string; doc: string }) => void;
 	};
 
 	/** 切り出し時点の選択範囲。作成が成功するまで本文は変更しない */
@@ -60,6 +62,7 @@
 
 	let {
 		content = '',
+		doc = null,
 		editable = true,
 		placeholder = 'Write something...',
 		showBlockHandle = true,
@@ -107,6 +110,19 @@
 	/** 保存・比較に使う形（読み込み時の正規化＋保存時の後処理） */
 	function toStoredMarkdown(markdown: string) {
 		return postProcessMarkdown(normalizeMarkdown(markdown));
+	}
+
+	/** content_doc（JSON文字列）を読む。壊れていたら null（Markdownへフォールバック） */
+	function parseContentDoc(raw?: string | null): Record<string, unknown> | null {
+		if (!raw) return null;
+		try {
+			const parsed = JSON.parse(raw) as unknown;
+			return parsed && typeof parsed === 'object' && 'type' in parsed
+				? (parsed as Record<string, unknown>)
+				: null;
+		} catch {
+			return null;
+		}
 	}
 
 	/**
@@ -831,6 +847,7 @@
 		try {
 			// Yjs初期化なし（Collaboration無効のため）
 
+			const userDoc = parseContentDoc(doc);
 			// Build extensions array
 			const extensions: Extensions = [
 				StarterKit.configure({
@@ -907,8 +924,10 @@
 				element: element,
 				editable,
 				extensions,
-				content: maskLossyMarkdown(normalizeMarkdown(content || '')),
-				contentType: 'markdown',
+				content: userDoc
+					? userDoc
+					: maskLossyMarkdown(normalizeMarkdown(content || '')),
+				contentType: userDoc ? 'json' : 'markdown',
 				editorProps: {
 					attributes: {
 						class:
@@ -1052,7 +1071,9 @@
 
 					if (onchange) {
 						const html = e.getHTML();
-						onchange({ markdown: md, html });
+						// 編集の正本（JSONドキュメント）。Markdownはそこから生成した派生
+						const doc = JSON.stringify(e.getJSON());
+						onchange({ markdown: md, html, doc });
 					}
 				}
 			});
