@@ -1,9 +1,9 @@
 // 埋め込みの純粋な部分（DB・SvelteKit 環境に依存しない）。
-// OpenRouter の embeddings API（qwen3-embedding-8b / 4096次元 / ZDR）を fetch で呼び、
+// OpenRouter の embeddings API（qwen3-embedding-8b / 1024次元にMRL短縮 / ZDR）を fetch で呼び、
 // テキスト正規化・ハッシュ・JSON化もここに置く。
 
 export const EMBEDDING_MODEL = 'qwen/qwen3-embedding-8b';
-export const EMBEDDING_DIM = 4096;
+export const EMBEDDING_DIM = 1024;
 /** 1ノートあたりの埋め込み対象文字数の上限（モデルの入力上限に対する安全弁） */
 export const MAX_CHARS = 20000;
 /** OpenRouter の embeddings API に1リクエストで渡す件数（APIの上限に合わせる） */
