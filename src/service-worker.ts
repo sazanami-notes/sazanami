@@ -64,13 +64,16 @@ function isCacheable(requestUrl: URL, response: Response): boolean {
 }
 
 /**
- * キャッシュがあれば「速いネットワーク優先・遅ければキャッシュ」。
+ * キャッシュがあれば即返し、裏でネットワークから更新する（stale-while-revalidate）。
+ * ただし書き込み後の再取得（SvelteKit の invalidateAll が付ける
+ * `x-sveltekit-invalidated` ヘッダー付きリクエスト）は最新を待つ。
  * キャッシュが無ければ素直にネットワークを待つ。
  */
 async function staleWhileRevalidate(
 	request: Request,
 	cacheName: string,
-	fallbackMs = STALE_FALLBACK_MS
+	fallbackMs = STALE_FALLBACK_MS,
+	waitUntil?: (p: Promise<unknown>) => void
 ): Promise<Response | null> {
 	const cache = await caches.open(cacheName);
 	const cached = await cache.match(request);
@@ -83,16 +86,23 @@ async function staleWhileRevalidate(
 			return response;
 		})
 		.catch(() => null);
+	waitUntil?.(network);
 
 	if (!cached) {
 		return network;
 	}
 
-	const winner = await Promise.race([
-		network,
-		new Promise<null>((resolve) => setTimeout(() => resolve(null), fallbackMs))
-	]);
-	return winner ?? cached;
+	// 書き込み直後の再取得は最新を優先（タイムアウトしたらキャッシュ）
+	if (request.headers.has('x-sveltekit-invalidated')) {
+		const winner = await Promise.race([
+			network,
+			new Promise<null>((resolve) => setTimeout(() => resolve(null), fallbackMs))
+		]);
+		return winner ?? cached;
+	}
+
+	// それ以外（通常の遷移・再訪）はキャッシュを即返す
+	return cached;
 }
 
 self.addEventListener('fetch', (event) => {
@@ -108,7 +118,7 @@ self.addEventListener('fetch', (event) => {
 	// ナビゲーション（ページHTML）: キャッシュ併用＋オフライン時は簡易ページ
 	if (request.mode === 'navigate') {
 		event.respondWith(
-			staleWhileRevalidate(request, PAGE_CACHE).then(
+			staleWhileRevalidate(request, PAGE_CACHE, STALE_FALLBACK_MS, (p) => event.waitUntil(p)).then(
 				(response) =>
 					response ??
 					new Response(
@@ -123,7 +133,7 @@ self.addEventListener('fetch', (event) => {
 	// SvelteKit のデータ（__data.json）: ページと同じ扱い
 	if (requestUrl.pathname.endsWith('__data.json')) {
 		event.respondWith(
-			staleWhileRevalidate(request, PAGE_CACHE).then(
+			staleWhileRevalidate(request, PAGE_CACHE, STALE_FALLBACK_MS, (p) => event.waitUntil(p)).then(
 				(response) =>
 					response ??
 					new Response(JSON.stringify({ message: 'You are offline' }), {
