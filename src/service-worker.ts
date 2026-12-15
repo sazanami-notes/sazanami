@@ -24,6 +24,28 @@ const ASSETS_TO_CACHE = [...build, ...files];
 /** ネットワークがこの時間内に返らなければキャッシュを使う */
 const STALE_FALLBACK_MS = 2500;
 
+/**
+ * SvelteKit は __data.json のURLに毎回 `?x-sveltekit-invalidated=001` のように
+ * 無効化フラグをクエリで付ける（値は画面によって変わる）。そのままキャッシュキーに
+ * すると同じページでもヒットしなくなるため、キーからは取り除く。
+ */
+const INVALIDATED_PARAM = 'x-sveltekit-invalidated';
+
+function cacheKeyFor(request: Request): Request | string {
+	const url = new URL(request.url);
+	if (url.pathname.endsWith('__data.json') && url.searchParams.has(INVALIDATED_PARAM)) {
+		url.searchParams.delete(INVALIDATED_PARAM);
+		return url.toString();
+	}
+	return request;
+}
+
+/** 書き込み後の再取得（無効化フラグが立っている）か */
+function isInvalidatedRequest(request: Request): boolean {
+	const value = new URL(request.url).searchParams.get(INVALIDATED_PARAM) ?? '';
+	return value.includes('1');
+}
+
 declare let self: ServiceWorkerGlobalScope;
 
 self.addEventListener('install', (event) => {
@@ -75,13 +97,14 @@ async function staleWhileRevalidate(
 	fallbackMs = STALE_FALLBACK_MS,
 	waitUntil?: (p: Promise<unknown>) => void
 ): Promise<Response | null> {
+	const key = cacheKeyFor(request);
 	const cache = await caches.open(cacheName);
-	const cached = await cache.match(request);
+	const cached = await cache.match(key);
 
 	const network = fetch(request)
 		.then((response) => {
 			if (isCacheable(new URL(request.url), response)) {
-				cache.put(request, response.clone());
+				cache.put(key, response.clone());
 			}
 			return response;
 		})
@@ -93,7 +116,7 @@ async function staleWhileRevalidate(
 	}
 
 	// 書き込み直後の再取得は最新を優先（タイムアウトしたらキャッシュ）
-	if (request.headers.has('x-sveltekit-invalidated')) {
+	if (isInvalidatedRequest(request)) {
 		const winner = await Promise.race([
 			network,
 			new Promise<null>((resolve) => setTimeout(() => resolve(null), fallbackMs))
