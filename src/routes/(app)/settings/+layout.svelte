@@ -4,7 +4,8 @@
 	const tabs = [
 		{ href: '/settings/account', ja: 'アカウント', en: 'Account' },
 		{ href: '/settings/appearance', ja: '外観', en: 'Appearance' },
-		{ href: '/settings/import', ja: 'インポート', en: 'Import' }
+		{ href: '/settings/import', ja: 'インポート', en: 'Import' },
+		{ href: '/settings/export', ja: 'エクスポート', en: 'Export' }
 	];
 </script>
 

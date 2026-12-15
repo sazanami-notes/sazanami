@@ -10,6 +10,7 @@ import { getBroadcastMode, publicNoteCondition } from '$lib/server/broadcast-mod
 import { syncNoteAttachments } from '$lib/server/note-attachments';
 import { generateSlug } from '$lib/utils/slug'; // スラッグ生成ユーティリティをインポート
 import { scheduleNoteEmbedding } from '$lib/server/embeddings';
+import { sanitizeContentDoc } from '$lib/server/content-doc';
 import { resolveNotificationKind, scheduleNoteNotification } from '$lib/server/notify-webhook';
 
 export const GET: RequestHandler = async ({ url, request }) => {
@@ -122,6 +123,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 			id,
 			title,
 			content,
+			contentDoc,
 			tags: tagNames,
 			status,
 			parentId
@@ -129,6 +131,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 			id?: string;
 			title?: string;
 			content?: string;
+			contentDoc?: string | null;
 			tags?: string[];
 			skipTimeline?: boolean;
 			status?: string;
@@ -152,6 +155,8 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 		const now = new Date();
 		let noteTitle = title;
 		const noteContent = content || '';
+		// 編集の正本（TiptapドキュメントJSON）。無効な値なら保存しない
+		const noteContentDoc = sanitizeContentDoc(contentDoc);
 
 		// タイムラインや新規作成からのポストの場合、タイトルが未指定（undefined または空文字）であれば自動生成...しない
 		if (title === undefined || title.trim() === '') {
@@ -210,6 +215,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 				title: noteTitle,
 				slug: noteSlug, // スラッグを保存
 				content: noteContent,
+				contentDoc: noteContentDoc,
 				createdAt: now,
 				updatedAt: now,
 				isPublic: false,

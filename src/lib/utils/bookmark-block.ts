@@ -116,5 +116,7 @@ export function normalizeBookmarkBlocks(ed: Editor): void {
 		);
 	}
 	tr.setMeta('addToHistory', false);
+	// 読み込み時の表示変換。onUpdate（＝自動保存）を走らせない
+	tr.setMeta('preventUpdate', true);
 	ed.view.dispatch(tr);
 }

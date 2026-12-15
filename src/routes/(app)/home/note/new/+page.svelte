@@ -5,6 +5,7 @@
 
 	let title = $state('');
 	let content = $state('');
+	let contentDoc = $state<string | null>(null);
 	let isPublic = $state(false);
 	let titleError = $state('');
 	let isCreating = $state(false);
@@ -27,8 +28,9 @@
 		}
 	}
 
-	const handleContentChange = (value: { markdown: string; html: string }) => {
+	const handleContentChange = (value: { markdown: string; html: string; doc?: string }) => {
 		content = value.markdown;
+		if (value.doc) contentDoc = value.doc;
 		// 入力を直したら自動作成を再開してよい（失敗したまま止めない）
 		createFailed = false;
 	};
@@ -69,6 +71,7 @@
 				body: JSON.stringify({
 					title: trimmedTitle || 'Untitled Note',
 					content: trimmedContent,
+					contentDoc,
 					isPublic,
 					// boxノートはタイムラインに載せない
 					skipTimeline: isBoxNote,
@@ -236,7 +239,12 @@
 		<!-- 本文 -->
 		<div class="card bg-base-100 border-base-200/70 rounded-box border shadow">
 			<div class="min-h-[45vh] w-full p-4 sm:min-h-[400px]">
-				<TiptapEditor {content} onchange={handleContentChange} placeholder="いま思ったことは…" />
+				<TiptapEditor
+					{content}
+					doc={contentDoc}
+					onchange={handleContentChange}
+					placeholder="いま思ったことは…"
+				/>
 			</div>
 		</div>
 

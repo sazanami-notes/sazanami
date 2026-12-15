@@ -26,7 +26,8 @@ export const notes = sqliteTable(
 			.references(() => user.id, { onDelete: 'cascade' }),
 		title: text('title').notNull().default('Untitled Note'),
 		slug: text('slug').notNull(), // スラッグを追加 (デフォルト値はマイグレーションで処理)
-		content: text('content'), // Markdownコンテンツ
+		content: text('content'), // Markdownコンテンツ（content_doc から生成する派生スナップショット。検索・API・エクスポート用）
+		contentDoc: text('content_doc'), // 編集の正本: Tiptap/ProseMirror のドキュメントJSON（文字列）
 		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(), // 作成日時 (MSタイムスタンプ)
 		updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(), // 更新日時 (MSタイムスタンプ)
 		isPublic: integer('is_public', { mode: 'boolean' }).notNull().default(false),
