@@ -141,6 +141,13 @@
       "when": 1797136000000,
       "tag": "0019_note_notification_queue",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797380000000,
+      "tag": "0020_note_embeddings_float8_1024",
+      "breakpoints": true
     }
   ]
 }

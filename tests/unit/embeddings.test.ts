@@ -31,9 +31,9 @@ function jsonResponse(payload: unknown, status = 200) {
 }
 
 describe('embeddings', () => {
-	it('モデルと次元がqwen3-embedding-8b(4096)の想定どおり', () => {
+	it('モデルと次元がqwen3-embedding-8b(1024)の想定どおり', () => {
 		expect(EMBEDDING_MODEL).toBe('qwen/qwen3-embedding-8b');
-		expect(EMBEDDING_DIM).toBe(4096);
+		expect(EMBEDDING_DIM).toBe(1024);
 		expect(EMBEDDING_BATCH_SIZE).toBe(32);
 	});
 
@@ -86,7 +86,7 @@ describe('embeddings', () => {
 		expect(body).toMatchObject({
 			model: EMBEDDING_MODEL,
 			input: ['こんにちは'],
-			dimensions: 4096,
+			dimensions: 1024,
 			provider: { zdr: true }
 		});
 	});
