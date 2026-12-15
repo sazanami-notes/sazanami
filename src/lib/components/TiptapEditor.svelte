@@ -924,9 +924,7 @@
 				element: element,
 				editable,
 				extensions,
-				content: userDoc
-					? userDoc
-					: maskLossyMarkdown(normalizeMarkdown(content || '')),
+				content: userDoc ? userDoc : maskLossyMarkdown(normalizeMarkdown(content || '')),
 				contentType: userDoc ? 'json' : 'markdown',
 				editorProps: {
 					attributes: {
@@ -1088,7 +1086,9 @@
 			normalizeYoutubeBlocks(editor);
 			// リンクだけの段落はブックマークカードとして表示する（保存内容は変えない）
 			normalizeBookmarkBlocks(editor);
-			applyMarkdownEscapePolicy((editor.storage as unknown as { markdown?: { manager?: unknown } }).markdown?.manager);
+			applyMarkdownEscapePolicy(
+				(editor.storage as unknown as { markdown?: { manager?: unknown } }).markdown?.manager
+			);
 			lastSyncedMarkdown = toStoredMarkdown(editor.getMarkdown());
 		} catch (error) {
 			console.error('Editor init error:', error);

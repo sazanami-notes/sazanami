@@ -34,7 +34,9 @@ describe('normalizeMarkdown', () => {
 
 describe('postProcessMarkdown', () => {
 	it('Obsidian コールアウトのエスケープを戻す', () => {
-		expect(postProcessMarkdown('> \\[!info\\] タイトル\n> 本文')).toBe('> [!info] タイトル\n> 本文\n');
+		expect(postProcessMarkdown('> \\[!info\\] タイトル\n> 本文')).toBe(
+			'> [!info] タイトル\n> 本文\n'
+		);
 	});
 
 	it('裸URLが [URL](URL) に化けたものを元に戻す', () => {
@@ -44,7 +46,9 @@ describe('postProcessMarkdown', () => {
 	});
 
 	it('リンクテキストがURLと違うものは触らない', () => {
-		expect(postProcessMarkdown('[タイトル](https://example.com/)')).toBe('[タイトル](https://example.com/)\n');
+		expect(postProcessMarkdown('[タイトル](https://example.com/)')).toBe(
+			'[タイトル](https://example.com/)\n'
+		);
 	});
 
 	it('連続空行を1行に畳み、末尾を1改行にする', () => {

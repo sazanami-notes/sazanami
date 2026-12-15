@@ -124,7 +124,9 @@ beforeAll(async () => {
 	]);
 
 	const tagId = ulid();
-	await db.insert(tags).values({ id: tagId, name: 'backup-test-tag', isPinned: true, createdAt: now });
+	await db
+		.insert(tags)
+		.values({ id: tagId, name: 'backup-test-tag', isPinned: true, createdAt: now });
 	await db.insert(noteTags).values({ noteId: NOTE_BOX, tagId });
 
 	mockAuth.api.getSession.mockResolvedValue(mockSession);

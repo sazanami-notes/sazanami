@@ -57,7 +57,13 @@
 				failed?: number;
 			};
 			if (!res.ok) {
-				result = { imported: 0, updated: 0, skipped: 0, failed: 0, message: data.message ?? '失敗' };
+				result = {
+					imported: 0,
+					updated: 0,
+					skipped: 0,
+					failed: 0,
+					message: data.message ?? '失敗'
+				};
 			} else {
 				result = {
 					imported: data.imported ?? 0,
@@ -68,7 +74,13 @@
 				if (fileInput) fileInput.value = '';
 			}
 		} catch {
-			result = { imported: 0, updated: 0, skipped: 0, failed: 0, message: '通信エラーで失敗しました' };
+			result = {
+				imported: 0,
+				updated: 0,
+				skipped: 0,
+				failed: 0,
+				message: '通信エラーで失敗しました'
+			};
 		} finally {
 			importing = false;
 		}
@@ -89,7 +101,11 @@
 						全ノートの本文・状態・タグ・公開設定・返信関係をそのまま保存。下のインポートで復元でき、Dev版と本番の行き来やバックアップに使えます。
 					</div>
 				</div>
-				<button type="button" class="btn btn-primary btn-sm shrink-0" on:click={() => download('sazanami')}>
+				<button
+					type="button"
+					class="btn btn-primary btn-sm shrink-0"
+					on:click={() => download('sazanami')}
+				>
 					ダウンロード
 				</button>
 			</div>
@@ -98,10 +114,15 @@
 				<div>
 					<div class="font-medium">Obsidian形式（Markdown ZIP）</div>
 					<div class="text-base-content/70 text-sm">
-						frontmatter付きの .md を1ノート1ファイルで書き出します。画像は <code>_attachments/</code> に同梱し、本文のパスも書き換えます（Obsidianにそのまま置ける形）。
+						frontmatter付きの .md を1ノート1ファイルで書き出します。画像は <code>_attachments/</code
+						> に同梱し、本文のパスも書き換えます（Obsidianにそのまま置ける形）。
 					</div>
 				</div>
-				<button type="button" class="btn btn-primary btn-sm shrink-0" on:click={() => download('obsidian')}>
+				<button
+					type="button"
+					class="btn btn-primary btn-sm shrink-0"
+					on:click={() => download('obsidian')}
+				>
 					ダウンロード
 				</button>
 			</div>
@@ -128,7 +149,12 @@
 				accept="application/json,.json"
 				class="file-input file-input-bordered w-full sm:max-w-sm"
 			/>
-			<button type="button" class="btn btn-secondary btn-sm shrink-0" disabled={importing} on:click={importBackup}>
+			<button
+				type="button"
+				class="btn btn-secondary btn-sm shrink-0"
+				disabled={importing}
+				on:click={importBackup}
+			>
 				{#if importing}
 					<span class="loading loading-spinner loading-xs"></span>
 				{/if}

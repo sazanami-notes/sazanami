@@ -20,7 +20,9 @@ export function sanitizeContentDoc(value: unknown): string | null {
 }
 
 /** DBの content_doc 文字列をオブジェクトに戻す（読めなければ null） */
-export function parseStoredContentDoc(raw: string | null | undefined): Record<string, unknown> | null {
+export function parseStoredContentDoc(
+	raw: string | null | undefined
+): Record<string, unknown> | null {
 	if (!raw) return null;
 	try {
 		const parsed = JSON.parse(raw) as unknown;

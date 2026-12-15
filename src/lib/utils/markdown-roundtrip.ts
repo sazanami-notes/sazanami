@@ -142,10 +142,13 @@ function unescapeMarkdownText(text: string): string {
  */
 function unwrapAutolink(line: string): string {
 	const withCallout = unescapeCalloutLine(line);
-	return withCallout.replace(/\[([^[\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (whole, text: string, href: string) => {
-		const plain = unescapeMarkdownText(text);
-		return plain === href ? plain : whole;
-	});
+	return withCallout.replace(
+		/\[([^[\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+		(whole, text: string, href: string) => {
+			const plain = unescapeMarkdownText(text);
+			return plain === href ? plain : whole;
+		}
+	);
 }
 
 // --- エスケープ方針 ---
@@ -186,9 +189,16 @@ export function applyMarkdownEscapePolicy(manager: unknown): void {
 	if ((target as { __sznmPatched?: boolean }).__sznmPatched) return;
 	target.escapeMarkdownSyntax = (text: string) => escapeMarkdownText(text);
 	// HTML エンティティ化（`&` → `&amp;`）もやめる。コード内は素通しする点は本家と同じ判定。
-	target.encodeTextForMarkdown = function (this: EscapeTarget, text: string, node: unknown, parentNode: unknown) {
+	target.encodeTextForMarkdown = function (
+		this: EscapeTarget,
+		text: string,
+		node: unknown,
+		parentNode: unknown
+	) {
 		const codeTypes = this.codeTypes;
-		const marks = ((node as { marks?: { type?: string }[] } | null)?.marks ?? []) as { type?: string }[];
+		const marks = ((node as { marks?: { type?: string }[] } | null)?.marks ?? []) as {
+			type?: string;
+		}[];
 		const inCode =
 			!!codeTypes &&
 			((!!(parentNode as { type?: string } | null)?.type &&
@@ -250,7 +260,11 @@ export function maskLossyMarkdown(markdown: string): string {
 		if (HTML_BLOCK_LINE_RE.test(line)) {
 			// 空行までを1つの HTML ブロックとして扱う（CommonMark の HTML block と同じ区切り）
 			const chunk = [line];
-			while (i + 1 < lines.length && lines[i + 1].trim() !== '' && !FENCE_OPEN_RE.test(lines[i + 1])) {
+			while (
+				i + 1 < lines.length &&
+				lines[i + 1].trim() !== '' &&
+				!FENCE_OPEN_RE.test(lines[i + 1])
+			) {
 				i++;
 				chunk.push(lines[i]);
 			}
@@ -260,7 +274,9 @@ export function maskLossyMarkdown(markdown: string): string {
 		out.push(
 			mapOutsideInlineCode(line, (seg) => {
 				let result = seg.replace(INLINE_MATH_RE, (m, inner: string) =>
-					MATH_HINT_RE.test(inner) ? `${INLINE_PLACEHOLDER_PREFIX}${encodeRaw(m)}${PLACEHOLDER_SUFFIX}` : m
+					MATH_HINT_RE.test(inner)
+						? `${INLINE_PLACEHOLDER_PREFIX}${encodeRaw(m)}${PLACEHOLDER_SUFFIX}`
+						: m
 				);
 				result = result.replace(
 					HTML_INLINE_TAG_RE,

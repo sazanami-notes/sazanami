@@ -33,7 +33,12 @@ const mockSession = {
 	}
 };
 
-function requestEvent(url: string, method: string, body?: unknown, params: Record<string, string> = {}) {
+function requestEvent(
+	url: string,
+	method: string,
+	body?: unknown,
+	params: Record<string, string> = {}
+) {
 	const request = new Request(url, {
 		method,
 		headers: { 'Content-Type': 'application/json' },
@@ -55,7 +60,10 @@ function requestEvent(url: string, method: string, body?: unknown, params: Recor
 	} as unknown as RequestEvent;
 }
 
-const DOC = JSON.stringify({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'JSON本文' }] }] });
+const DOC = JSON.stringify({
+	type: 'doc',
+	content: [{ type: 'paragraph', content: [{ type: 'text', text: 'JSON本文' }] }]
+});
 
 async function cleanup() {
 	await db.delete(notes).where(eq(notes.userId, USER_ID));

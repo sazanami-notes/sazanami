@@ -104,7 +104,11 @@
 			const response = await offlineFetch(`/api/notes/${noteId}`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ title: currentTitle, content: currentContent, contentDoc: currentContentDoc })
+				body: JSON.stringify({
+					title: currentTitle,
+					content: currentContent,
+					contentDoc: currentContentDoc
+				})
 			});
 
 			if ('queued' in response) {

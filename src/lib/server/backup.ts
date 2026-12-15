@@ -75,21 +75,25 @@ export class BackupFormatError extends Error {}
 
 function asString(value: unknown, field: string, fallback: string): string {
 	if (value === undefined || value === null) return fallback;
-	if (typeof value !== 'string') throw new BackupFormatError(`${field} は文字列である必要があります`);
+	if (typeof value !== 'string')
+		throw new BackupFormatError(`${field} は文字列である必要があります`);
 	return value;
 }
 
 function asDateString(value: unknown, field: string, fallback: Date): string {
 	if (value === undefined || value === null) return fallback.toISOString();
-	if (typeof value !== 'string') throw new BackupFormatError(`${field} は日時文字列である必要があります`);
+	if (typeof value !== 'string')
+		throw new BackupFormatError(`${field} は日時文字列である必要があります`);
 	const parsed = new Date(value);
-	if (Number.isNaN(parsed.getTime())) throw new BackupFormatError(`${field} が日時として読めません（${value}）`);
+	if (Number.isNaN(parsed.getTime()))
+		throw new BackupFormatError(`${field} が日時として読めません（${value}）`);
 	return parsed.toISOString();
 }
 
 /** Sazanami形式のJSONを検証して正規化する。壊れていたら BackupFormatError を投げる */
 export function parseSazanamiBackup(input: unknown): { notes: BackupNote[]; tags: BackupTag[] } {
-	if (!input || typeof input !== 'object') throw new BackupFormatError('JSONオブジェクトではありません');
+	if (!input || typeof input !== 'object')
+		throw new BackupFormatError('JSONオブジェクトではありません');
 	const obj = input as Record<string, unknown>;
 	if (obj.format !== BACKUP_FORMAT)
 		throw new BackupFormatError('Sazanami形式のバックアップではありません（format が不一致）');
@@ -101,7 +105,8 @@ export function parseSazanamiBackup(input: unknown): { notes: BackupNote[]; tags
 	const notesOut: BackupNote[] = [];
 	const now = new Date();
 	for (const [index, raw] of obj.notes.entries()) {
-		if (!raw || typeof raw !== 'object') throw new BackupFormatError(`notes[${index}] がオブジェクトではありません`);
+		if (!raw || typeof raw !== 'object')
+			throw new BackupFormatError(`notes[${index}] がオブジェクトではありません`);
 		const note = raw as Record<string, unknown>;
 		const id = asString(note.id, `notes[${index}].id`, '').trim();
 		if (!id) throw new BackupFormatError(`notes[${index}].id がありません`);
@@ -112,7 +117,8 @@ export function parseSazanamiBackup(input: unknown): { notes: BackupNote[]; tags
 			title: asString(note.title, `notes[${index}].title`, ''),
 			slug: asString(note.slug, `notes[${index}].slug`, ''),
 			content: asString(note.content, `notes[${index}].content`, ''),
-			contentDoc: typeof note.contentDoc === 'string' && note.contentDoc.trim() ? note.contentDoc : null,
+			contentDoc:
+				typeof note.contentDoc === 'string' && note.contentDoc.trim() ? note.contentDoc : null,
 			status: asString(note.status, `notes[${index}].status`, 'inbox'),
 			isPublic: note.isPublic === true,
 			isPinned: note.isPinned === true,

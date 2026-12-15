@@ -65,7 +65,8 @@ export const POST: RequestHandler = async ({ request }) => {
 		notesIn = parsed.notes;
 		backupTags = parsed.tags;
 	} catch (error) {
-		if (error instanceof BackupFormatError) return Response.json({ message: error.message }, { status: 400 });
+		if (error instanceof BackupFormatError)
+			return Response.json({ message: error.message }, { status: 400 });
 		throw error;
 	}
 	if (notesIn.length === 0) return Response.json({ message: 'notes が空です' }, { status: 400 });
@@ -83,7 +84,9 @@ export const POST: RequestHandler = async ({ request }) => {
 	const allIds = new Set(existing.map((row) => row.id));
 
 	// --- タグ（名前はグローバルに一意） ---
-	const tagRows = await db.select({ id: tags.id, name: tags.name, isPinned: tags.isPinned }).from(tags);
+	const tagRows = await db
+		.select({ id: tags.id, name: tags.name, isPinned: tags.isPinned })
+		.from(tags);
 	const tagIdByName = new Map(tagRows.map((row) => [row.name, row.id]));
 	const pinnedByName = new Map(tagRows.map((row) => [row.name, row.isPinned]));
 	const newTagNames = new Set<string>();
@@ -124,7 +127,11 @@ export const POST: RequestHandler = async ({ request }) => {
 			// Boxのタイトル一意制約に引っかかるなら衝突としてスキップ
 			const owner = boxTitleOwner.get(row.title);
 			if (row.status === 'box' && owner && owner !== note.id) {
-				skipped.push({ id: note.id, title: row.title, reason: '同じタイトルのノートが既にあります' });
+				skipped.push({
+					id: note.id,
+					title: row.title,
+					reason: '同じタイトルのノートが既にあります'
+				});
 				continue;
 			}
 			updates.push({ id: note.id, note });
@@ -150,7 +157,10 @@ export const POST: RequestHandler = async ({ request }) => {
 					await db.insert(notes).values({ ...row, parentId: null });
 					imported++;
 				} catch (inner) {
-					errors.push({ id: row.id, message: inner instanceof Error ? inner.message : String(inner) });
+					errors.push({
+						id: row.id,
+						message: inner instanceof Error ? inner.message : String(inner)
+					});
 				}
 			}
 			void error;
@@ -222,14 +232,20 @@ export const POST: RequestHandler = async ({ request }) => {
 			try {
 				await updateNoteLinks(note.id, note.content, userId, { isNew: false });
 			} catch (error) {
-				errors.push({ id: note.id, message: error instanceof Error ? error.message : String(error) });
+				errors.push({
+					id: note.id,
+					message: error instanceof Error ? error.message : String(error)
+				});
 			}
 		}
 		if (note.content.includes('/uploads/')) {
 			try {
 				await syncNoteAttachments(note.id, userId, note.content);
 			} catch (error) {
-				errors.push({ id: note.id, message: error instanceof Error ? error.message : String(error) });
+				errors.push({
+					id: note.id,
+					message: error instanceof Error ? error.message : String(error)
+				});
 			}
 		}
 	}
