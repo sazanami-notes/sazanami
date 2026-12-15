@@ -276,13 +276,15 @@ export const linkPreviews = sqliteTable(
 );
 
 // NOTE EMBEDDINGS テーブル（意味検索用のベクトル）
-// Turso ネイティブのベクトル列（FLOAT32）に qwen3-embedding-8b（4096次元）の埋め込みを保存する。
-// ベクトルは JSON 文字列として受け渡し、Turso 側で FLOAT32(4096) にキャストする。
+// Turso ネイティブのベクトル列（FLOAT8）に qwen3-embedding-8b（1024次元・MRL短縮）の埋め込みを保存する。
+// 4096次元FLOAT32のJSONテキスト保存（1件38KB・全1920件で74MB、走査4.3秒）が検索のボトルネックだったため、
+// 1024次元×FLOAT8のバイナリ（1件1KB・全件2MB）に変更（走査0.05〜0.17秒・順位はFLOAT32とtop10完全一致を実測）。
+// ベクトルは JSON 文字列を SQL 側で vector8(vector32(...)) に変換して受け渡す。
 // インデックス（libsql_vector_idx）はマイグレーションSQLで手動作成する。
 // 次元は src/lib/server/embedding-text.ts の EMBEDDING_DIM と一致させること。
-const float32Vector = customType<{ data: string; driverData: string }>({
+const float8Vector = customType<{ data: string; driverData: string }>({
 	dataType() {
-		return 'FLOAT32(4096)';
+		return 'FLOAT8(1024)';
 	}
 });
 
@@ -295,7 +297,7 @@ export const noteEmbeddings = sqliteTable('note_embeddings', {
 	model: text('model').notNull(),
 	// 埋め込み対象テキストの SHA-256（内容が変わっていなければ再計算しない）
 	contentHash: text('content_hash').notNull(),
-	embedding: float32Vector('embedding').notNull(),
+	embedding: float8Vector('embedding').notNull(),
 	updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull()
 });
 

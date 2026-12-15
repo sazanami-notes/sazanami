@@ -77,7 +77,7 @@ export async function embedAndStoreNote(
 
 	await db.run(sql`DELETE FROM note_embeddings WHERE note_id = ${note.id}`);
 	await db.run(
-		sql`INSERT INTO note_embeddings (note_id, model, content_hash, embedding, updated_at) VALUES (${note.id}, ${EMBEDDING_MODEL}, ${hash}, ${json}, ${now})`
+		sql`INSERT INTO note_embeddings (note_id, model, content_hash, embedding, updated_at) VALUES (${note.id}, ${EMBEDDING_MODEL}, ${hash}, vector8(vector32(${json})), ${now})`
 	);
 
 	return 'updated';
@@ -125,7 +125,7 @@ export async function embedAndStoreNotes(
 			const { note, hash } = pending[i];
 			await db.run(sql`DELETE FROM note_embeddings WHERE note_id = ${note.id}`);
 			await db.run(
-				sql`INSERT INTO note_embeddings (note_id, model, content_hash, embedding, updated_at) VALUES (${note.id}, ${EMBEDDING_MODEL}, ${hash}, ${toVectorJson(vectors[i])}, ${now})`
+				sql`INSERT INTO note_embeddings (note_id, model, content_hash, embedding, updated_at) VALUES (${note.id}, ${EMBEDDING_MODEL}, ${hash}, vector8(vector32(${toVectorJson(vectors[i])})), ${now})`
 			);
 			updated++;
 		}
@@ -225,8 +225,8 @@ export async function semanticSearch(
 	const candidates = Math.min(Math.max(limit * 3, limit), 100);
 
 	return db.all<SemanticHit>(sql`
-		SELECT n.id AS id, vector_distance_cos(e.embedding, vector32(${json})) AS distance
-		FROM vector_top_k('note_embeddings_vec_idx', vector32(${json}), ${candidates}) AS k
+		SELECT n.id AS id, vector_distance_cos(e.embedding, vector8(vector32(${json}))) AS distance
+		FROM vector_top_k('note_embeddings_vec_idx', vector8(vector32(${json})), ${candidates}) AS k
 		JOIN note_embeddings e ON e.rowid = k.id
 		JOIN notes n ON n.id = e.note_id
 		WHERE n.user_id = ${userId}
@@ -254,8 +254,8 @@ export async function relatedNotes(
 	const candidates = Math.min(Math.max(limit * 3, limit), 100);
 
 	return db.all<SemanticHit>(sql`
-		SELECT n.id AS id, vector_distance_cos(e.embedding, vector32(${json})) AS distance
-		FROM vector_top_k('note_embeddings_vec_idx', vector32(${json}), ${candidates}) AS k
+		SELECT n.id AS id, vector_distance_cos(e.embedding, vector8(vector32(${json}))) AS distance
+		FROM vector_top_k('note_embeddings_vec_idx', vector8(vector32(${json})), ${candidates}) AS k
 		JOIN note_embeddings e ON e.rowid = k.id
 		JOIN notes n ON n.id = e.note_id
 		WHERE n.user_id = ${userId}

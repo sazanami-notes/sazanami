@@ -175,7 +175,7 @@ while (stats.processed < total) {
 					args: [item.row.id]
 				},
 				{
-					sql: 'INSERT INTO note_embeddings (note_id, model, content_hash, embedding, updated_at) VALUES (?, ?, ?, ?, ?)',
+					sql: 'INSERT INTO note_embeddings (note_id, model, content_hash, embedding, updated_at) VALUES (?, ?, ?, vector8(vector32(?)), ?)',
 					args: [
 						item.row.id,
 						EMBEDDING_MODEL,
