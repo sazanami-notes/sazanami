@@ -21,6 +21,8 @@ type PublicNoteData = {
 		description: string;
 		url: string;
 		image: string;
+		imageWidth: number | null;
+		imageHeight: number | null;
 		hasImage: boolean;
 		twitterCard: string;
 	};
@@ -121,7 +123,7 @@ describe('/p/[id] 公開ノートページ', () => {
 		expect(data.excerpt).toBe('見出し 公開本文です。');
 	});
 
-	it('OGP用の絶対URLと既定画像を返す', async () => {
+	it('OGP用の絶対URLとタイトル入りの動的画像を返す', async () => {
 		const data = await loadPage(publicBoxNoteId);
 
 		expect(data.ogp.type).toBe('article');
@@ -130,8 +132,13 @@ describe('/p/[id] 公開ノートページ', () => {
 		expect(data.ogp.description).toBe('見出し 公開本文です。');
 		expect(data.ogp.url).toBe(`${ORIGIN}/p/${publicBoxNoteId}`);
 		expect(data.ogp.hasImage).toBe(false);
-		expect(data.ogp.image).toBe(`${ORIGIN}/ogp-default.png`);
-		expect(data.ogp.twitterCard).toBe('summary');
+		// 本文画像が無い場合はタイトル入りの動的OGP画像（/p/<id>.png?v=<updatedAt>）
+		expect(data.ogp.image).toMatch(
+			new RegExp(`^${ORIGIN}/p/${publicBoxNoteId}\\.png\\?v=\\d+$`)
+		);
+		expect(data.ogp.twitterCard).toBe('summary_large_image');
+		expect(data.ogp.imageWidth).toBe(1200);
+		expect(data.ogp.imageHeight).toBe(630);
 	});
 
 	it('公開設定でも status=inbox は404', async () => {

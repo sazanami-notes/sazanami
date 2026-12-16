@@ -170,3 +170,25 @@ export function buildOgImageUrl(origin: string, src: string | null | undefined):
 export function twitterCardFor(src: string | null | undefined): 'summary_large_image' | 'summary' {
 	return isUsableOgImage(src) ? 'summary_large_image' : 'summary';
 }
+
+/**
+ * タイトル入りの動的OGP画像URL（/p/<id>.png）。
+ * updatedAt のタイムスタンプをクエリに載せることで、ノート更新時に
+ * クローラーのキャッシュを壊さず新しい画像を取る。
+ */
+export function buildDynamicOgImageUrl(
+	origin: string,
+	noteId: string,
+	updatedAt: Date | string | number | null | undefined
+): string {
+	const v =
+		updatedAt instanceof Date
+			? updatedAt.getTime()
+			: typeof updatedAt === 'number'
+				? updatedAt
+				: updatedAt
+					? Date.parse(String(updatedAt)) || 0
+					: 0;
+	const path = `/p/${encodeURIComponent(noteId)}.png`;
+	return v ? `${origin.replace(/\/+$/, '')}${path}?v=${v}` : `${origin.replace(/\/+$/, '')}${path}`;
+}

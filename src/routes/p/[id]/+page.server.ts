@@ -4,6 +4,7 @@ import { db } from '$lib/server/db/connection';
 import { notes, user, userSettings } from '$lib/server/db/schema';
 import { and, eq } from 'drizzle-orm';
 import {
+	buildDynamicOgImageUrl,
 	buildNoteOgTitle,
 	buildOgDescription,
 	buildOgImageUrl,
@@ -71,11 +72,16 @@ export const load: PageServerLoad = async ({ params, url }) => {
 			title,
 			description,
 			url: `${url.origin}/p/${note.id}`,
-			image: buildOgImageUrl(url.origin, imageUrl),
+			// 本文画像があればそれを優先し、無ければタイトル入りの動的画像にする
+			// （既定画像は画像生成に失敗したときのフォールバック）。
+			image: imageUrl
+				? buildOgImageUrl(url.origin, imageUrl)
+				: buildDynamicOgImageUrl(url.origin, note.id, note.updatedAt),
 			imageAlt: title,
 			hasImage: Boolean(imageUrl),
-			twitterCard: twitterCardFor(imageUrl),
-			// 既定画像のときだけ寸法を伝える（本文画像の実寸は分からないため）
+			twitterCard: imageUrl ? twitterCardFor(imageUrl) : 'summary_large_image',
+			// 本文画像のときは実寸が分からないため寸法を出さない。
+			// 動的画像のときは 1200x630 が確定するので伝える。
 			imageWidth: imageUrl ? null : OGP_DEFAULT_IMAGE_WIDTH,
 			imageHeight: imageUrl ? null : OGP_DEFAULT_IMAGE_HEIGHT,
 			defaultImagePath: OGP_DEFAULT_IMAGE

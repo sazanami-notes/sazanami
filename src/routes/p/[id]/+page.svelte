@@ -29,6 +29,9 @@
 	<meta property="og:url" content={data.ogp.url} />
 	<meta property="og:image" content={data.ogp.image} />
 	<meta property="og:image:alt" content={data.ogp.imageAlt} />
+	{#if !data.ogp.hasImage}
+		<meta property="og:image:type" content="image/png" />
+	{/if}
 	{#if data.ogp.imageWidth && data.ogp.imageHeight}
 		<meta property="og:image:width" content={String(data.ogp.imageWidth)} />
 		<meta property="og:image:height" content={String(data.ogp.imageHeight)} />
