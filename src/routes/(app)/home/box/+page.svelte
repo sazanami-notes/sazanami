@@ -1,20 +1,21 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
-	import { get } from 'svelte/store';
 	import type { Note } from '$lib/types';
 	import MemoCard from '$lib/components/MemoCard.svelte';
 	import TagFilter from '$lib/components/TagFilter.svelte';
 	import SortSelector from '$lib/components/SortSelector.svelte';
-	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
+	import type { SortKey } from '$lib/utils/note-utils';
 	import { ulid } from 'ulid';
 
-	let selectedTags: string[] = [];
-	// 公開範囲フィルター（すべて / 公開のみ / 非公開のみ）
-	let visibilityFilter: 'all' | 'public' | 'private' = 'all';
-	let filteredNotes: Note[] = [];
-	// 初期値はサーバーが返した並び順（閲覧日ソートはページングの都合でサーバー側で並べる）
-	let sortKey: SortKey = (($page.data.sort as SortKey | undefined) ?? 'updatedAt_desc') as SortKey;
+	type Visibility = 'all' | 'public' | 'private';
+
+	// 並び替え・タグ・公開範囲は URL のクエリに持つ。
+	// ノートを開いて戻っても URL がそのままなので状態が復元される。
+	// 並び替え・絞り込みはサーバーが全件に対して行う（読み込み済みの60件だけを並べ替えない）。
+	$: sortKey = (($page.data.sort as SortKey | undefined) ?? 'updatedAt_desc') as SortKey;
+	$: selectedTags = (($page.data.filterTags as string[] | undefined) ?? []) as string[];
+	$: visibilityFilter = (($page.data.visibility as Visibility | undefined) ?? 'all') as Visibility;
 	let isCreating = false;
 	// 追加読み込み分（1ページ60件）
 	let extraNotes: Note[] = [];
@@ -22,27 +23,40 @@
 	let loadMoreError = '';
 
 	$: allTags = ($page.data.allTags || []) as string[];
-	// /home/box?tag=xxx で来たらそのタグを選択状態にする（タグ一覧ページからのリンク用）
-	$: tagParam = ($page.url.searchParams.get('tag') ?? '').trim();
-	$: if (tagParam && !selectedTags.includes(tagParam)) {
-		selectedTags = [tagParam];
-	}
 	$: total = (($page.data.total ?? 0) as number) || 0;
 	$: loadedCount = ((($page.data.notes || []) as Note[]).length || 0) + extraNotes.length;
 	$: hasMore = loadedCount < total;
+	$: displayedNotes = [...((($page.data.notes || []) as Note[]) ?? []), ...extraNotes];
 
-	$: {
-		const notesStore = [...((get(page).data.notes || []) as Note[]), ...extraNotes];
-		const filtered = notesStore.filter((note: Note) => {
-			const matchesTags =
-				selectedTags.length === 0 || selectedTags.every((tag) => note.tags?.includes(tag));
-			// 公開範囲フィルター（isPublic は一覧のselectに含まれている）
-			const matchesVisibility =
-				visibilityFilter === 'all' ||
-				(visibilityFilter === 'public' ? note.isPublic : !note.isPublic);
-			return matchesTags && matchesVisibility;
+	function updateQuery(mutate: (params: URLSearchParams) => void) {
+		const target = new URL($page.url);
+		mutate(target.searchParams);
+		extraNotes = [];
+		loadMoreError = '';
+		goto(target, { keepFocus: true, noScroll: true, replaceState: true });
+	}
+
+	function handleTagSelect(event: CustomEvent<string[]>) {
+		const tags = event.detail;
+		updateQuery((params) => {
+			params.delete('tag');
+			for (const tag of tags) params.append('tag', tag);
 		});
-		filteredNotes = sortNotes(filtered, sortKey);
+	}
+
+	function handleSort(event: CustomEvent<SortKey>) {
+		const next = event.detail;
+		updateQuery((params) => {
+			if (next === 'updatedAt_desc') params.delete('sort');
+			else params.set('sort', next);
+		});
+	}
+
+	function handleVisibility(next: Visibility) {
+		updateQuery((params) => {
+			if (next === 'all') params.delete('vis');
+			else params.set('vis', next);
+		});
 	}
 
 	async function loadMore() {
@@ -52,14 +66,18 @@
 		try {
 			const pageSize = (($page.data.pageSize ?? 60) as number) || 60;
 			const nextPage = Math.floor(loadedCount / pageSize) + 1;
-			// サーバー側の並び順とページを揃える（閲覧日ソートを引き継ぐ）
-			const sortParam = sortKey === 'lastViewedAt_desc' ? '&sort=lastViewedAt_desc' : '';
-			const res = await fetch(
-				`/api/notes?status=box&page=${nextPage}&limit=${pageSize}${sortParam}`,
-				{
-					credentials: 'same-origin'
-				}
-			);
+			// サーバー側の並び順・絞り込み条件と揃える
+			const params = new URLSearchParams({
+				status: 'box',
+				page: String(nextPage),
+				limit: String(pageSize)
+			});
+			if (sortKey !== 'updatedAt_desc') params.set('sort', sortKey);
+			for (const tag of selectedTags) params.append('tag', tag);
+			if (visibilityFilter !== 'all') params.set('vis', visibilityFilter);
+			const res = await fetch(`/api/notes?${params.toString()}`, {
+				credentials: 'same-origin'
+			});
 			if (!res.ok) throw new Error(`status ${res.status}`);
 			const data = (await res.json()) as { notes?: Note[] };
 			const seen = new Set([
@@ -113,27 +131,6 @@
 			isCreating = false;
 		}
 	}
-
-	function handleTagSelect(event: CustomEvent<string[]>) {
-		selectedTags = event.detail;
-	}
-
-	function handleSort(event: CustomEvent<SortKey>) {
-		sortKey = event.detail;
-		// 閲覧日ソートは「未閲覧を末尾」にした全件順序が要るので、読み込み済みの
-		// 60件だけを並べ替えず、サーバーから1ページ目を取り直す。
-		const target = new URL($page.url);
-		if (sortKey === 'lastViewedAt_desc') {
-			target.searchParams.set('sort', 'lastViewedAt_desc');
-		} else {
-			target.searchParams.delete('sort');
-		}
-		if (target.search !== $page.url.search) {
-			extraNotes = [];
-			loadMoreError = '';
-			goto(target, { keepFocus: true, noScroll: true, replaceState: true });
-		}
-	}
 </script>
 
 <div class="container mx-auto px-4 pt-8 pb-24 lg:pb-8">
@@ -159,7 +156,7 @@
 
 	<div class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 		<div class="flex-1">
-			<TagFilter {allTags} on:filter={handleTagSelect} />
+			<TagFilter {allTags} {selectedTags} on:filter={handleTagSelect} />
 		</div>
 		<div class="flex shrink-0 items-center gap-2">
 			<div class="join" role="group" aria-label="公開範囲で絞り込み">
@@ -167,7 +164,7 @@
 					class="btn btn-sm join-item"
 					class:btn-active={visibilityFilter === 'all'}
 					aria-pressed={visibilityFilter === 'all'}
-					onclick={() => (visibilityFilter = 'all')}
+					onclick={() => handleVisibility('all')}
 				>
 					すべて
 				</button>
@@ -176,7 +173,7 @@
 					class:btn-active={visibilityFilter === 'public'}
 					aria-pressed={visibilityFilter === 'public'}
 					title="公開ノートだけを表示"
-					onclick={() => (visibilityFilter = 'public')}
+					onclick={() => handleVisibility('public')}
 				>
 					公開
 				</button>
@@ -185,22 +182,22 @@
 					class:btn-active={visibilityFilter === 'private'}
 					aria-pressed={visibilityFilter === 'private'}
 					title="非公開ノートだけを表示"
-					onclick={() => (visibilityFilter = 'private')}
+					onclick={() => handleVisibility('private')}
 				>
 					非公開
 				</button>
 			</div>
-			<SortSelector bind:value={sortKey} on:sort={handleSort} />
+			<SortSelector value={sortKey} on:sort={handleSort} />
 		</div>
 	</div>
 
 	<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
-		{#each filteredNotes as note (note.id)}
+		{#each displayedNotes as note (note.id)}
 			<MemoCard {note} linkToDetail={true} />
 		{/each}
 	</div>
 
-	{#if filteredNotes.length === 0}
+	{#if displayedNotes.length === 0}
 		<div class="py-12 text-center">
 			<p class="opacity-50">メモが見つかりません</p>
 		</div>
@@ -209,7 +206,7 @@
 	{#if total > 0}
 		<div class="mt-6 flex flex-col items-center gap-2">
 			<p class="text-base-content/50 text-xs">
-				{filteredNotes.length === total ? `全${total}件` : `${loadedCount} / ${total}件を表示`}
+				{displayedNotes.length === total ? `全${total}件` : `${loadedCount} / ${total}件を表示`}
 			</p>
 			{#if hasMore}
 				<button

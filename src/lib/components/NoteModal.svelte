@@ -17,6 +17,7 @@
 	let dialog: HTMLDialogElement | undefined = $state();
 	let title = $state('');
 	let content = $state('');
+	let contentDoc = $state<string | null>(null);
 	let showTitleInput = $state(false);
 	let autoSaveStatus: 'idle' | 'saving' | 'saved' | 'error' | 'offline' = $state('idle');
 	let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -63,13 +64,23 @@
 		triggerAutoSave();
 	});
 
+	function handleEditorChange(e: { markdown: string; html?: string; doc?: string }) {
+		content = e.markdown;
+		if (e.doc) contentDoc = e.doc;
+	}
+
 	async function loadNote(id: string) {
 		try {
 			const res = await fetch(`/api/notes/${id}`);
 			if (res.ok) {
-				const note = (await res.json()) as { title?: string; content?: string };
+				const note = (await res.json()) as {
+					title?: string;
+					content?: string;
+					contentDoc?: string | null;
+				};
 				title = note.title || '';
 				content = note.content || '';
+				contentDoc = note.contentDoc ?? null;
 				showTitleInput = !!note.title;
 				// 読み込み完了後にinitializedをセット（読み込み自体の変更で保存が走らないように）
 				setTimeout(() => {
@@ -87,12 +98,17 @@
 		autoSaveStatus = 'saving';
 		const currentTitle = title;
 		const currentContent = content;
+		const currentContentDoc = contentDoc;
 
 		try {
 			const response = await offlineFetch(`/api/notes/${noteId}`, {
 				method: 'PUT',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ title: currentTitle, content: currentContent })
+				body: JSON.stringify({
+					title: currentTitle,
+					content: currentContent,
+					contentDoc: currentContentDoc
+				})
 			});
 
 			if ('queued' in response) {
@@ -199,7 +215,8 @@
 		<div class="max-h-[60vh] min-h-[300px] overflow-y-auto">
 			<TiptapEditor
 				{content}
-				onchange={(e) => (content = e.markdown)}
+				doc={contentDoc}
+				onchange={handleEditorChange}
 				showBlockHandle={$page.data.settings?.blockHandleEnabled ?? true}
 			/>
 		</div>

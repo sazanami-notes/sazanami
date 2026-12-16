@@ -3,6 +3,12 @@ import { json, type RequestHandler } from '@sveltejs/kit';
 import { db, updateNoteLinks } from '$lib/server/db';
 import { notes, tags, noteTags } from '$lib/server/db/schema';
 import { noteListOrderBy, parseNoteListSort } from '$lib/server/db/note-order';
+import {
+	noteListTagConditions,
+	parseNoteListTags,
+	parseNoteListVisibility,
+	visibilityConditions
+} from '$lib/server/db/note-filter';
 import { eq, or, like, sql, and, inArray, type SQL } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import { getSessionCached } from '$lib/server/auth-session';
@@ -10,6 +16,7 @@ import { getBroadcastMode, publicNoteCondition } from '$lib/server/broadcast-mod
 import { syncNoteAttachments } from '$lib/server/note-attachments';
 import { generateSlug } from '$lib/utils/slug'; // スラッグ生成ユーティリティをインポート
 import { scheduleNoteEmbedding } from '$lib/server/embeddings';
+import { sanitizeContentDoc } from '$lib/server/content-doc';
 import { resolveNotificationKind, scheduleNoteNotification } from '$lib/server/notify-webhook';
 
 export const GET: RequestHandler = async ({ url, request }) => {
@@ -30,8 +37,11 @@ export const GET: RequestHandler = async ({ url, request }) => {
 	const allowedStatuses = ['inbox', 'box', 'box-archived', 'box-deleted'];
 	const statusParam = url.searchParams.get('status') || '';
 	const status = allowedStatuses.includes(statusParam) ? statusParam : '';
-	// 並び順（Box一覧の「閲覧日」ソート）。未指定は従来どおり更新日順。
+	// 並び順。ボックス一覧の並び替え（全件に対してサーバーで並べる）
 	const sort = parseNoteListSort(url.searchParams.get('sort'));
+	// タグ・公開範囲の絞り込みも一覧と同じく全件にサーバーで掛ける
+	const filterTags = parseNoteListTags(url.searchParams);
+	const visibility = parseNoteListVisibility(url.searchParams.get('vis'));
 
 	try {
 		// 配信モード中は一覧・検索のどちらでも非公開ノートを返さない（設定OFFなら従来どおり）
@@ -43,6 +53,7 @@ export const GET: RequestHandler = async ({ url, request }) => {
 			baseWhere.push(or(like(notes.title, `%${search}%`), like(notes.content, `%${search}%`))!);
 		}
 		if (broadcastMode) baseWhere.push(publicNoteCondition());
+		baseWhere.push(...visibilityConditions(visibility), ...noteListTagConditions(filterTags));
 
 		// 総数は一覧と同じ条件（status・検索・配信モード）で数え、一覧クエリと同時に投げる。
 		// 条件は and(...baseWhere) を共有するので結果は同じまま、Tursoへの往復を1回減らせる。
@@ -122,6 +133,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 			id,
 			title,
 			content,
+			contentDoc,
 			tags: tagNames,
 			status,
 			parentId
@@ -129,6 +141,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 			id?: string;
 			title?: string;
 			content?: string;
+			contentDoc?: string | null;
 			tags?: string[];
 			skipTimeline?: boolean;
 			status?: string;
@@ -152,6 +165,8 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 		const now = new Date();
 		let noteTitle = title;
 		const noteContent = content || '';
+		// 編集の正本（TiptapドキュメントJSON）。無効な値なら保存しない
+		const noteContentDoc = sanitizeContentDoc(contentDoc);
 
 		// タイムラインや新規作成からのポストの場合、タイトルが未指定（undefined または空文字）であれば自動生成...しない
 		if (title === undefined || title.trim() === '') {
@@ -210,6 +225,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 				title: noteTitle,
 				slug: noteSlug, // スラッグを保存
 				content: noteContent,
+				contentDoc: noteContentDoc,
 				createdAt: now,
 				updatedAt: now,
 				isPublic: false,
