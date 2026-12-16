@@ -133,9 +133,7 @@ describe('/p/[id] 公開ノートページ', () => {
 		expect(data.ogp.url).toBe(`${ORIGIN}/p/${publicBoxNoteId}`);
 		expect(data.ogp.hasImage).toBe(false);
 		// 本文画像が無い場合はタイトル入りの動的OGP画像（/p/<id>.png?v=<updatedAt>）
-		expect(data.ogp.image).toMatch(
-			new RegExp(`^${ORIGIN}/p/${publicBoxNoteId}\\.png\\?v=\\d+$`)
-		);
+		expect(data.ogp.image).toMatch(new RegExp(`^${ORIGIN}/p/${publicBoxNoteId}\\.png\\?v=\\d+$`));
 		expect(data.ogp.twitterCard).toBe('summary_large_image');
 		expect(data.ogp.imageWidth).toBe(1200);
 		expect(data.ogp.imageHeight).toBe(630);
