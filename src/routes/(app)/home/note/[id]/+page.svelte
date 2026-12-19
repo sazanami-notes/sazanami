@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { goto } from '$app/navigation';
 	import LinkExplorer from '$lib/components/LinkExplorer.svelte';
 	import RelatedNotes from '$lib/components/RelatedNotes.svelte';
 	import ContextSection from '$lib/components/ContextSection.svelte';
@@ -324,6 +325,11 @@
 	<div class="flex items-center gap-2">
 		<a
 			href={listReturnUrl}
+			onclick={(e) => {
+				// クリック時点の保存値を使う（表示後にクエリが変わっていても追従する）
+				e.preventDefault();
+				goto(getBoxListReturnUrl());
+			}}
 			class="btn btn-ghost btn-sm btn-square"
 			title="一覧に戻る"
 			aria-label="一覧に戻る"

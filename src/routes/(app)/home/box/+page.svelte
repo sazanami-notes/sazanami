@@ -34,6 +34,8 @@
 	function updateQuery(mutate: (params: URLSearchParams) => void) {
 		const target = new URL($page.url);
 		mutate(target.searchParams);
+		// 遷移の完了を待たずに控える（直後にノートを開かれても戻り先を失わない）
+		rememberBoxListQuery(target);
 		extraNotes = [];
 		loadMoreError = '';
 		goto(target, { keepFocus: true, noScroll: true, replaceState: true });
