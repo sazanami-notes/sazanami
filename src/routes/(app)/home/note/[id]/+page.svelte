@@ -3,10 +3,11 @@
 	import LinkExplorer from '$lib/components/LinkExplorer.svelte';
 	import RelatedNotes from '$lib/components/RelatedNotes.svelte';
 	import ContextSection from '$lib/components/ContextSection.svelte';
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
 	import TagInput from '$lib/components/TagInput.svelte';
 	import { offlineFetch } from '$lib/offline-queue';
+	import { BOX_LIST_PATH, getBoxListReturnUrl } from '$lib/utils/box-list-return';
 	import { format } from 'date-fns';
 	import { ja } from 'date-fns/locale';
 
@@ -33,6 +34,12 @@
 	let tagList = $state<string[]>([]);
 	let isSavingTags = $state(false);
 	let tagError = $state('');
+
+	// 一覧に戻る時は、開く前の並び替え・絞り込み（URLクエリ）を復元する
+	let listReturnUrl = $state(BOX_LIST_PATH);
+	onMount(() => {
+		listReturnUrl = getBoxListReturnUrl();
+	});
 
 	$effect(() => {
 		const nextNoteId = data.note.id;
@@ -251,7 +258,7 @@
 
 			isMenuOpen = false;
 			const { goto } = await import('$app/navigation');
-			await goto('/home/box');
+			await goto(getBoxListReturnUrl());
 		} catch (error) {
 			console.error('Error updating note status:', error);
 			alert('ステータスの更新に失敗しました');
@@ -316,7 +323,7 @@
 <div class="mb-4 flex items-center justify-between">
 	<div class="flex items-center gap-2">
 		<a
-			href="/home/box"
+			href={listReturnUrl}
 			class="btn btn-ghost btn-sm btn-square"
 			title="一覧に戻る"
 			aria-label="一覧に戻る"

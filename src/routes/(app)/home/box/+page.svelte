@@ -6,6 +6,7 @@
 	import TagFilter from '$lib/components/TagFilter.svelte';
 	import SortSelector from '$lib/components/SortSelector.svelte';
 	import type { SortKey } from '$lib/utils/note-utils';
+	import { rememberBoxListQuery } from '$lib/utils/box-list-return';
 	import { ulid } from 'ulid';
 
 	type Visibility = 'all' | 'public' | 'private';
@@ -23,6 +24,8 @@
 	let loadMoreError = '';
 
 	$: allTags = ($page.data.allTags || []) as string[];
+	// 詳細画面の「一覧に戻る」や削除後の遷移でクエリが失われないよう控えておく
+	$: rememberBoxListQuery($page.url);
 	$: total = (($page.data.total ?? 0) as number) || 0;
 	$: loadedCount = ((($page.data.notes || []) as Note[]).length || 0) + extraNotes.length;
 	$: hasMore = loadedCount < total;
