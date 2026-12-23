@@ -65,6 +65,13 @@ export const GET: RequestHandler = async ({ url }) => {
 			.where(and(eq(notes.isPublic, true), eq(notes.status, 'box')));
 
 		const entries: SitemapEntry[] = [];
+
+		// 公開ページ（トップ・紹介・規約・プライバシー）は公開ノートが0件でも必ず載せる
+		// （空の urlset は Search Console で「XML タグが指定されていません」エラーになる）。
+		for (const path of ['/', '/about', '/terms', '/privacy']) {
+			entries.push({ loc: `${url.origin}${path}`, lastmod: null });
+		}
+
 		const profiles = new Map<string, { handle: string; lastmod: Date }>();
 
 		for (const note of publicNotes) {
