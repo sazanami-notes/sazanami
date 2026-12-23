@@ -174,6 +174,11 @@ describe('GET /sitemap.xml', () => {
 		expect(body).toContain('<lastmod>2025-06-02T03:04:05.000Z</lastmod>');
 		expect(body).toContain(`<loc>${ORIGIN}/${ownerUsername.replace('&', '&amp;')}</loc>`);
 		expect(body).toContain(`<loc>${ORIGIN}/p/${otherPublicNoteId}</loc>`);
+		// 静的な公開ページも必ず含める
+		expect(body).toContain(`<loc>${ORIGIN}/</loc>`);
+		expect(body).toContain(`<loc>${ORIGIN}/about</loc>`);
+		expect(body).toContain(`<loc>${ORIGIN}/terms</loc>`);
+		expect(body).toContain(`<loc>${ORIGIN}/privacy</loc>`);
 
 		// 非公開・box以外のノートは含めない
 		expect(body).not.toContain(privateNoteId);
