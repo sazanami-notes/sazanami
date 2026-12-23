@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { PageData, ActionData } from './$types';
+	import { t } from '$lib/i18n/t.svelte';
+	import LocaleSwitcher from '$lib/components/LocaleSwitcher.svelte';
 
 	export let data: PageData;
 	export let form: ActionData;
@@ -43,7 +45,7 @@
 	}
 </script>
 
-<h1 class="mb-6 text-2xl font-bold">外観設定 (Appearance)</h1>
+<h1 class="mb-6 text-2xl font-bold">{t('settings.appearance.title')}</h1>
 
 {#if form?.message}
 	<div class="alert {form.success ? 'alert-success' : 'alert-error'} mb-6">
@@ -52,15 +54,21 @@
 {/if}
 
 <div class="space-y-12">
+	<!-- 表示言語（即時反映・保存ボタンなし） -->
+	<section class="bg-base-200 space-y-4 rounded-lg p-6">
+		<h2 class="text-xl font-semibold">{t('settings.appearance.languageTitle')}</h2>
+		<LocaleSwitcher />
+	</section>
+
 	<!-- セクション1: 表示設定 -->
 	<section class="bg-base-200 space-y-4 rounded-lg p-6">
-		<h2 class="text-xl font-semibold">表示設定</h2>
+		<h2 class="text-xl font-semibold">{t('settings.appearance.displaySettings')}</h2>
 		<form method="POST" action="?/saveSettings" use:enhance class="space-y-6">
 			<div class="grid grid-cols-1 gap-6 md:grid-cols-2">
 				<!-- モード選択 -->
 				<div class="form-control w-full">
 					<label class="label" for="themeMode">
-						<span class="label-text font-medium">テーマモードの切り替え</span>
+						<span class="label-text font-medium">{t('settings.appearance.themeModeLabel')}</span>
 					</label>
 					<select
 						id="themeMode"
@@ -68,21 +76,21 @@
 						class="select select-bordered"
 						bind:value={themeMode}
 					>
-						<option value="system">システム設定に合わせる (System)</option>
-						<option value="light">常にライトモード (Light)</option>
-						<option value="dark">常にダークモード (Dark)</option>
+						<option value="system">{t('settings.appearance.themeModeSystem')}</option>
+						<option value="light">{t('settings.appearance.themeModeLight')}</option>
+						<option value="dark">{t('settings.appearance.themeModeDark')}</option>
 					</select>
 				</div>
 
 				<!-- フォント選択 -->
 				<div class="form-control w-full">
 					<label class="label" for="font">
-						<span class="label-text font-medium">フォント</span>
+						<span class="label-text font-medium">{t('settings.appearance.fontLabel')}</span>
 					</label>
 					<select id="font" name="font" class="select select-bordered" bind:value={font}>
-						<option value="sans-serif">システム標準 (Sans-Serif)</option>
-						<option value="serif">明朝体 (Serif)</option>
-						<option value="monospace">等幅 (Monospace)</option>
+						<option value="sans-serif">{t('settings.appearance.fontSans')}</option>
+						<option value="serif">{t('settings.appearance.fontSerif')}</option>
+						<option value="monospace">{t('settings.appearance.fontMono')}</option>
 						<option value="Noto Sans JP">Noto Sans JP</option>
 					</select>
 				</div>
@@ -90,7 +98,7 @@
 				<!-- ライトテーマ割り当て -->
 				<div class="form-control w-full">
 					<label class="label" for="lightThemeId">
-						<span class="label-text font-medium">ライトモード時のテーマ</span>
+						<span class="label-text font-medium">{t('settings.appearance.lightTheme')}</span>
 					</label>
 					<select
 						id="lightThemeId"
@@ -98,11 +106,11 @@
 						class="select select-bordered"
 						bind:value={lightThemeId}
 					>
-						<optgroup label="デフォルト">
+						<optgroup label={t('settings.appearance.themeGroupDefault')}>
 							<option value="sazanami-days">Sazanami Days</option>
 						</optgroup>
 						{#if data.userThemes.length > 0}
-							<optgroup label="マイテーマ">
+							<optgroup label={t('settings.appearance.themeGroupMine')}>
 								{#each data.userThemes as theme (theme.id)}
 									<option value={theme.id}>{theme.name}</option>
 								{/each}
@@ -114,7 +122,7 @@
 				<!-- ダークテーマ割り当て -->
 				<div class="form-control w-full">
 					<label class="label" for="darkThemeId">
-						<span class="label-text font-medium">ダークモード時のテーマ</span>
+						<span class="label-text font-medium">{t('settings.appearance.darkTheme')}</span>
 					</label>
 					<select
 						id="darkThemeId"
@@ -122,11 +130,11 @@
 						class="select select-bordered"
 						bind:value={darkThemeId}
 					>
-						<optgroup label="デフォルト">
+						<optgroup label={t('settings.appearance.themeGroupDefault')}>
 							<option value="sazanami-night">Sazanami Night</option>
 						</optgroup>
 						{#if data.userThemes.length > 0}
-							<optgroup label="マイテーマ">
+							<optgroup label={t('settings.appearance.themeGroupMine')}>
 								{#each data.userThemes as theme (theme.id)}
 									<option value={theme.id}>{theme.name}</option>
 								{/each}
@@ -148,10 +156,10 @@
 						class="toggle toggle-primary"
 						bind:checked={blockHandleEnabled}
 					/>
-					<span class="label-text font-medium">Notion風ブロックハンドルを表示</span>
+					<span class="label-text font-medium">{t('settings.appearance.blockHandleLabel')}</span>
 				</label>
 				<p class="text-base-content/60 mt-1 text-xs">
-					各ブロックの左端にドラッグハンドルを表示します（ドラッグで移動・クリックで種類変更）
+					{t('settings.appearance.blockHandleDescription')}
 				</p>
 			</div>
 
@@ -167,22 +175,22 @@
 						class="toggle toggle-primary"
 						bind:checked={broadcastMode}
 					/>
-					<span class="label-text font-medium">配信モード</span>
+					<span class="label-text font-medium">{t('settings.appearance.broadcastModeLabel')}</span>
 				</label>
 				<p class="text-base-content/60 mt-1 text-xs">
-					オンにすると、検索・リンクパネル・関連ノートに公開ノート（公開設定かつBox）だけが出ます。配信中に画面へ非公開ノートが出ないようにするためのモードです。
+					{t('settings.appearance.broadcastModeDescription')}
 				</p>
 			</div>
 
 			<div class="pt-2">
-				<button class="btn btn-primary">設定を保存</button>
+				<button class="btn btn-primary">{t('settings.appearance.saveSettings')}</button>
 			</div>
 		</form>
 	</section>
 
 	<!-- セクション2: ユーザーテーマの管理・作成 -->
 	<section class="space-y-6">
-		<h2 class="border-b pb-2 text-xl font-semibold">マイテーマの管理</h2>
+		<h2 class="border-b pb-2 text-xl font-semibold">{t('settings.appearance.manageThemes')}</h2>
 
 		{#if data.userThemes.length > 0}
 			<div class="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -223,8 +231,8 @@
 									<button
 										class="btn btn-ghost text-error btn-xs"
 										on:click={(e) => {
-											if (!confirm('本当にこのテーマを削除しますか？')) e.preventDefault();
-										}}>削除</button
+											if (!confirm(t('settings.appearance.deleteThemeConfirm'))) e.preventDefault();
+										}}>{t('settings.appearance.delete')}</button
 									>
 								</form>
 							</div>
@@ -237,31 +245,33 @@
 		<!-- テーマJSON取り込み -->
 		<div class="space-y-4 rounded-lg border p-6">
 			<div class="flex flex-wrap items-center justify-between gap-2">
-				<h3 class="text-lg font-bold">テーマをJSONで追加</h3>
-				<a class="btn btn-outline btn-sm" href="/themes/editor">テーマエディタを開く</a>
+				<h3 class="text-lg font-bold">{t('settings.appearance.addThemeJson')}</h3>
+				<a class="btn btn-outline btn-sm" href="/themes/editor"
+					>{t('settings.appearance.openThemeEditor')}</a
+				>
 			</div>
 			<p class="text-base-content/70 text-sm">
-				色を選んで作ったテーマJSON（<code>{'{ name, colors: { ... } }'}</code
-				>形式）を貼り付けるか、JSONファイルを選択して追加します。色の値だけを検証して保存します。
+				{t('settings.appearance.addThemeJsonDescPrefix')}<code>{'{ name, colors: { ... } }'}</code
+				>{t('settings.appearance.addThemeJsonDescSuffix')}
 			</p>
 			<form method="POST" action="?/importTheme" use:enhance class="space-y-4">
 				<div class="form-control w-full">
 					<label class="label" for="themeJson">
-						<span class="label-text font-medium">テーマJSON</span>
+						<span class="label-text font-medium">{t('settings.appearance.themeJsonLabel')}</span>
 					</label>
 					<textarea
 						id="themeJson"
 						name="themeJson"
 						rows="8"
 						bind:value={importThemeJson}
-						placeholder={'{\n  "name": "マイテーマ",\n  "colors": {\n    "primary": "#570df8",\n    "base100": "#ffffff"\n  }\n}'}
+						placeholder={t('settings.appearance.themeJsonPlaceholder')}
 						class="textarea textarea-bordered w-full font-mono text-sm"
 					></textarea>
 				</div>
 
 				<div class="form-control w-full">
 					<label class="label" for="themeFile">
-						<span class="label-text font-medium">JSONファイルを選択（任意）</span>
+						<span class="label-text font-medium">{t('settings.appearance.chooseJsonFile')}</span>
 					</label>
 					<input
 						id="themeFile"
@@ -272,30 +282,35 @@
 						on:change={handleThemeFileChange}
 					/>
 					<p class="text-base-content/60 mt-1 text-xs">
-						ファイルを選ぶと上の欄に内容が読み込まれます。テキスト欄の内容が送信されます。
+						{t('settings.appearance.chooseJsonFileHint')}
 					</p>
 				</div>
 
 				<div class="pt-2">
-					<button class="btn btn-secondary" disabled={!importThemeJson.trim()}>テーマを追加</button>
+					<button class="btn btn-secondary" disabled={!importThemeJson.trim()}
+						>{t('settings.appearance.addTheme')}</button
+					>
 				</div>
 			</form>
 		</div>
 
 		<!-- テーマ作成フォーム -->
 		<div class="space-y-4 rounded-lg border p-6">
-			<h3 class="mb-4 text-lg font-bold">新しくテーマを作成する</h3>
+			<h3 class="mb-4 text-lg font-bold">{t('settings.appearance.createThemeTitle')}</h3>
 			<form method="POST" action="?/createTheme" use:enhance class="space-y-6">
 				<div class="form-control w-full max-w-md">
 					<label class="label" for="name">
-						<span class="label-text font-medium">テーマ名 <span class="text-error">*</span></span>
+						<span class="label-text font-medium"
+							>{t('settings.appearance.themeNameLabel')}
+							<span class="text-error">*</span></span
+						>
 					</label>
 					<input
 						type="text"
 						id="name"
 						name="name"
 						bind:value={newThemeName}
-						placeholder="例: ピンクのテーマ"
+						placeholder={t('settings.appearance.themeNamePlaceholder')}
 						class="input input-bordered w-full"
 						required
 					/>
@@ -304,7 +319,7 @@
 				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
 					<div class="form-control">
 						<label class="label" for="primaryColor">
-							<span class="label-text">プライマリーカラー (Primary)</span>
+							<span class="label-text">{t('settings.appearance.primaryColor')}</span>
 						</label>
 						<div class="flex gap-2">
 							<input
@@ -325,7 +340,7 @@
 
 					<div class="form-control">
 						<label class="label" for="secondaryColor">
-							<span class="label-text">セカンダリーカラー (Secondary)</span>
+							<span class="label-text">{t('settings.appearance.secondaryColor')}</span>
 						</label>
 						<div class="flex gap-2">
 							<input
@@ -346,7 +361,7 @@
 
 					<div class="form-control">
 						<label class="label" for="accentColor">
-							<span class="label-text">アクセントカラー (Accent)</span>
+							<span class="label-text">{t('settings.appearance.accentColor')}</span>
 						</label>
 						<div class="flex gap-2">
 							<input
@@ -367,7 +382,7 @@
 
 					<div class="form-control">
 						<label class="label" for="backgroundColor">
-							<span class="label-text">背景色 (Base-100)</span>
+							<span class="label-text">{t('settings.appearance.backgroundColor')}</span>
 						</label>
 						<div class="flex gap-2">
 							<input
@@ -388,7 +403,7 @@
 
 					<div class="form-control">
 						<label class="label" for="textColor">
-							<span class="label-text">文字色 (Base-Content)</span>
+							<span class="label-text">{t('settings.appearance.textColor')}</span>
 						</label>
 						<div class="flex gap-2">
 							<input
@@ -409,7 +424,9 @@
 				</div>
 
 				<div class="pt-2">
-					<button class="btn btn-secondary" disabled={!newThemeName.trim()}>テーマを作成</button>
+					<button class="btn btn-secondary" disabled={!newThemeName.trim()}
+						>{t('settings.appearance.createTheme')}</button
+					>
 				</div>
 			</form>
 		</div>

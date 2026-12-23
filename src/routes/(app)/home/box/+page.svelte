@@ -8,6 +8,7 @@
 	import type { SortKey } from '$lib/utils/note-utils';
 	import { rememberBoxListQuery } from '$lib/utils/box-list-return';
 	import { ulid } from 'ulid';
+	import { t } from '$lib/i18n/t.svelte';
 
 	type Visibility = 'all' | 'public' | 'private';
 
@@ -91,12 +92,12 @@
 			]);
 			const fetched = (data.notes ?? []).filter((note) => !seen.has(note.id));
 			if (fetched.length === 0) {
-				loadMoreError = '新しいノートが見つかりませんでした';
+				loadMoreError = t('home.box.noMoreNotes');
 			}
 			extraNotes = [...extraNotes, ...fetched];
 		} catch (error) {
 			console.error('Failed to load more notes', error);
-			loadMoreError = '追加の読み込みに失敗しました';
+			loadMoreError = t('home.box.loadMoreFailed');
 		} finally {
 			isLoadingMore = false;
 		}
@@ -106,7 +107,7 @@
 		isCreating = true;
 		try {
 			const randomId = ulid().toLowerCase().substring(0, 8);
-			const title = `無題のメモ - ${randomId}`;
+			const title = t('home.box.untitledTitle', { id: randomId });
 
 			const response = await fetch('/api/notes', {
 				method: 'POST',
@@ -131,7 +132,7 @@
 			await goto(`/home/note/${newNote.id}`);
 		} catch (error) {
 			console.error('Error creating new note:', error);
-			alert('メモの作成に失敗しました');
+			alert(t('home.box.createFailed'));
 		} finally {
 			isCreating = false;
 		}
@@ -140,10 +141,10 @@
 
 <div class="container mx-auto px-4 pt-8 pb-24 lg:pb-8">
 	<div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-		<h1 class="text-2xl font-bold">ノート一覧</h1>
+		<h1 class="text-2xl font-bold">{t('home.box.title')}</h1>
 		<div class="flex flex-wrap gap-2">
-			<a href="/home/box/archived" class="btn btn-ghost btn-sm"> 📁 アーカイブ </a>
-			<a href="/home/box/deleted" class="btn btn-ghost btn-sm"> 🗑️ 削除済み </a>
+			<a href="/home/box/archived" class="btn btn-ghost btn-sm"> {t('home.box.archivedLink')} </a>
+			<a href="/home/box/deleted" class="btn btn-ghost btn-sm"> {t('home.box.deletedLink')} </a>
 			<button
 				onclick={createNewNote}
 				disabled={isCreating}
@@ -151,9 +152,9 @@
 				class="btn btn-primary btn-sm"
 			>
 				{#if isCreating}
-					作成中...
+					{t('home.box.creating')}
 				{:else}
-					新規ノート作成
+					{t('home.box.newNote')}
 				{/if}
 			</button>
 		</div>
@@ -164,32 +165,32 @@
 			<TagFilter {allTags} {selectedTags} on:filter={handleTagSelect} />
 		</div>
 		<div class="flex shrink-0 items-center gap-2">
-			<div class="join" role="group" aria-label="公開範囲で絞り込み">
+			<div class="join" role="group" aria-label={t('home.box.visibilityFilterLabel')}>
 				<button
 					class="btn btn-sm join-item"
 					class:btn-active={visibilityFilter === 'all'}
 					aria-pressed={visibilityFilter === 'all'}
 					onclick={() => handleVisibility('all')}
 				>
-					すべて
+					{t('home.box.visibilityAll')}
 				</button>
 				<button
 					class="btn btn-sm join-item"
 					class:btn-active={visibilityFilter === 'public'}
 					aria-pressed={visibilityFilter === 'public'}
-					title="公開ノートだけを表示"
+					title={t('home.box.visibilityPublicTitle')}
 					onclick={() => handleVisibility('public')}
 				>
-					公開
+					{t('home.box.visibilityPublic')}
 				</button>
 				<button
 					class="btn btn-sm join-item"
 					class:btn-active={visibilityFilter === 'private'}
 					aria-pressed={visibilityFilter === 'private'}
-					title="非公開ノートだけを表示"
+					title={t('home.box.visibilityPrivateTitle')}
 					onclick={() => handleVisibility('private')}
 				>
-					非公開
+					{t('home.box.visibilityPrivate')}
 				</button>
 			</div>
 			<SortSelector value={sortKey} on:sort={handleSort} />
@@ -204,14 +205,16 @@
 
 	{#if displayedNotes.length === 0}
 		<div class="py-12 text-center">
-			<p class="opacity-50">メモが見つかりません</p>
+			<p class="opacity-50">{t('home.box.empty')}</p>
 		</div>
 	{/if}
 
 	{#if total > 0}
 		<div class="mt-6 flex flex-col items-center gap-2">
 			<p class="text-base-content/50 text-xs">
-				{displayedNotes.length === total ? `全${total}件` : `${loadedCount} / ${total}件を表示`}
+				{displayedNotes.length === total
+					? t('home.box.totalAll', { total })
+					: t('home.box.showing', { loaded: loadedCount, total })}
 			</p>
 			{#if hasMore}
 				<button
@@ -222,9 +225,9 @@
 				>
 					{#if isLoadingMore}
 						<span class="loading loading-spinner loading-xs"></span>
-						読み込み中…
+						{t('home.box.loading')}
 					{:else}
-						さらに読み込む
+						{t('home.box.loadMore')}
 					{/if}
 				</button>
 			{/if}

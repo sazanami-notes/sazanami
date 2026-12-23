@@ -4,6 +4,7 @@
 	import { offlineFetch } from '$lib/offline-queue';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/stores';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let {
 		noteId = null,
@@ -199,7 +200,7 @@
 			<AutoResizeTitleTextarea
 				bind:value={title}
 				class="textarea textarea-bordered bg-base-200 mb-4 w-full text-lg font-bold"
-				placeholder="タイトル"
+				placeholder={t('core.noteModal.titlePlaceholder')}
 			/>
 		{:else}
 			<button
@@ -208,7 +209,7 @@
 					showTitleInput = true;
 				}}
 			>
-				Add title
+				{t('core.noteModal.addTitle')}
 			</button>
 		{/if}
 
@@ -226,7 +227,7 @@
 				{#if autoSaveStatus === 'saving'}
 					<span class="text-base-content/60 flex items-center gap-1">
 						<span class="loading loading-spinner loading-xs"></span>
-						保存中...
+						{t('core.noteModal.saving')}
 					</span>
 				{:else if autoSaveStatus === 'saved'}
 					<span class="text-success flex items-center gap-1">
@@ -242,7 +243,7 @@
 								clip-rule="evenodd"
 							/>
 						</svg>
-						保存しました
+						{t('core.noteModal.saved')}
 					</span>
 				{:else if autoSaveStatus === 'offline'}
 					<span class="text-warning flex items-center gap-1">
@@ -258,7 +259,7 @@
 								clip-rule="evenodd"
 							/>
 						</svg>
-						オフライン保存（未同期）
+						{t('core.noteModal.offline')}
 					</span>
 				{:else if autoSaveStatus === 'error'}
 					<span class="text-error flex items-center gap-1">
@@ -274,16 +275,16 @@
 								clip-rule="evenodd"
 							/>
 						</svg>
-						保存に失敗しました
+						{t('core.noteModal.saveError')}
 					</span>
 				{/if}
 			</div>
 			<form method="dialog">
-				<button class="btn" onclick={handleClose}>閉じる</button>
+				<button class="btn" onclick={handleClose}>{t('core.noteModal.close')}</button>
 			</form>
 		</div>
 	</div>
 	<form method="dialog" class="modal-backdrop">
-		<button>close</button>
+		<button>{t('core.noteModal.backdropClose')}</button>
 	</form>
 </dialog>

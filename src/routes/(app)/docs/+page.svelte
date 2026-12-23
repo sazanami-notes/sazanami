@@ -2,6 +2,7 @@
 <!-- Sazanami API v1 のリファレンス。Scalar（CDN）で /api/v1/openapi.json を表示する。 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { t } from '$lib/i18n/t.svelte';
 
 	type ScalarApiReference = {
 		createApiReference: (element: string | HTMLElement, options: { url: string }) => unknown;
@@ -66,8 +67,8 @@
 </script>
 
 <svelte:head>
-	<title>Sazanami API v1 ドキュメント</title>
-	<meta name="description" content="Sazanami API v1（外部クライアント向け公開API）のリファレンス" />
+	<title>{t('core.docs.title')}</title>
+	<meta name="description" content={t('core.docs.metaDescription')} />
 	<script src={CDN_URL} async></script>
 </svelte:head>
 
@@ -76,7 +77,7 @@
 		<div>
 			<h1 class="text-xl font-bold">Sazanami API v1</h1>
 			<p class="text-base-content/60 text-sm">
-				外部クライアント（MCP・スクリプト・モバイルアプリ）向け公開APIのリファレンス
+				{t('core.docs.subtitle')}
 			</p>
 		</div>
 		<a class="btn btn-outline btn-sm" href={SPEC_URL} target="_blank" rel="noopener noreferrer">
@@ -87,11 +88,11 @@
 	{#if failed}
 		<div class="alert alert-warning m-4" role="alert">
 			<div>
-				<p class="font-semibold">APIドキュメントを読み込めませんでした</p>
+				<p class="font-semibold">{t('core.docs.loadErrorTitle')}</p>
 				<p class="text-sm">
-					CDN（jsDelivr）に接続できない可能性があります。仕様JSONは
+					{t('core.docs.loadErrorPrefix')}
 					<a class="link" href={SPEC_URL}>openapi.json</a>
-					から直接取得できます。
+					{t('core.docs.loadErrorSuffix')}
 				</p>
 			</div>
 		</div>
@@ -99,16 +100,16 @@
 
 	{#if !loaded && !failed}
 		<p class="text-base-content/60 p-6 text-center text-sm" role="status">
-			APIドキュメントを読み込み中…
+			{t('core.docs.loading')}
 		</p>
 	{/if}
 
 	<noscript>
 		<div class="alert alert-info m-4">
 			<span>
-				APIドキュメントの表示にはJavaScriptが必要です。仕様JSONは
+				{t('core.docs.noscriptPrefix')}
 				<a class="link" href={SPEC_URL}>openapi.json</a>
-				から取得できます。
+				{t('core.docs.noscriptSuffix')}
 			</span>
 		</div>
 	</noscript>

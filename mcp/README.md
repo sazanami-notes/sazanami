@@ -19,14 +19,14 @@ Sazanami の **設定 → APIトークン** でトークンを発行してくだ
 
 ### 環境変数
 
-| 変数                | 必須     | 既定値                                | 説明                                                                                     |
-| ------------------- | -------- | ------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `SAZANAMI_TOKEN`    | **必須** | —                                     | 個人アクセストークン（`sznm_...`）。未設定なら起動時に stderr へエラーを出して終了します |
-| `SAZANAMI_BASE_URL` | 任意     | `https://sazanami-dev.kaedesato.work` | API のベースURL（末尾スラッシュ不要）                                                    |
+| 変数                | 必須     | 既定値                          | 説明                                                                                     |
+| ------------------- | -------- | ------------------------------- | ---------------------------------------------------------------------------------------- |
+| `SAZANAMI_TOKEN`    | **必須** | —                               | 個人アクセストークン（`sznm_...`）。未設定なら起動時に stderr へエラーを出して終了します |
+| `SAZANAMI_BASE_URL` | 任意     | `https://dev.sazanami-note.app` | API のベースURL（末尾スラッシュ不要）                                                    |
 
 ```bash
 export SAZANAMI_TOKEN="sznm_xxxxxxxxxxxx"
-export SAZANAMI_BASE_URL="https://sazanami-dev.kaedesato.work"   # 省略可
+export SAZANAMI_BASE_URL="https://dev.sazanami-note.app"   # 省略可
 
 node index.mjs        # または npm start
 ```
@@ -46,7 +46,7 @@ mcp_servers:
       - /home/mizuki/workspace/sazanami/mcp/index.mjs
     env:
       SAZANAMI_TOKEN: sznm_xxxxxxxxxxxx
-      SAZANAMI_BASE_URL: https://sazanami-dev.kaedesato.work
+      SAZANAMI_BASE_URL: https://dev.sazanami-note.app
 ```
 
 ### Claude Desktop（`claude_desktop_config.json`）
@@ -59,7 +59,7 @@ mcp_servers:
 			"args": ["/home/mizuki/workspace/sazanami/mcp/index.mjs"],
 			"env": {
 				"SAZANAMI_TOKEN": "sznm_xxxxxxxxxxxx",
-				"SAZANAMI_BASE_URL": "https://sazanami-dev.kaedesato.work"
+				"SAZANAMI_BASE_URL": "https://dev.sazanami-note.app"
 			}
 		}
 	}

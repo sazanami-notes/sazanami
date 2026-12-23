@@ -1,14 +1,43 @@
 import { fail, redirect } from '@sveltejs/kit';
+import type { Cookies } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { db } from '$lib/server/db/connection';
 import { userWebhooks } from '$lib/server/db/schema';
 import { and, desc, eq } from 'drizzle-orm';
 import { getSessionCached } from '$lib/server/auth-session';
+import { localeFromRequest } from '$lib/server/locale';
+import { translate, type Locale } from '$lib/i18n';
 import {
+	WEBHOOK_NAME_MAX_LENGTH,
 	isAllowedWebhookUrl,
 	sendTestNotification,
 	validateWebhookRegistration
 } from '$lib/server/notify-webhook';
+
+/** リクエストのロケールを解決する（Cookie → Accept-Language → 既定）。 */
+function requestLocale(cookies: Cookies | undefined, request: Request): Locale {
+	// テスト用のイベントモックは cookies を持たないことがあるためフォールバックする
+	const safeCookies = cookies ?? ({ get: () => undefined } as unknown as Cookies);
+	return localeFromRequest(safeCookies, request.headers.get('accept-language'));
+}
+
+/** 共有バリデータが返す日本語メッセージを辞書の文言に置き換える。 */
+function localizeValidationMessage(locale: Locale, message: string): string {
+	if (message === `名前は${WEBHOOK_NAME_MAX_LENGTH}文字以内で入力してください。`) {
+		return translate(locale, 'settingsTools.webhooks.errNameTooLong', {
+			max: WEBHOOK_NAME_MAX_LENGTH
+		});
+	}
+	if (message === 'Webhook URLを入力してください。') {
+		return translate(locale, 'settingsTools.webhooks.errUrlRequired');
+	}
+	if (
+		message === 'DiscordのWebhook URL（https://discord.com/api/webhooks/...）を入力してください。'
+	) {
+		return translate(locale, 'settingsTools.webhooks.errUrlInvalid');
+	}
+	return message;
+}
 
 export const load: PageServerLoad = async ({ request }) => {
 	const sessionData = await getSessionCached(request.headers);
@@ -34,25 +63,35 @@ export const load: PageServerLoad = async ({ request }) => {
 };
 
 export const actions: Actions = {
-	create: async ({ request }) => {
+	create: async ({ request, cookies }) => {
+		const locale = requestLocale(cookies, request);
 		const sessionData = await getSessionCached(request.headers);
 
 		if (!sessionData?.session) {
-			return fail(401, { success: false, message: 'ログインが必要です。' });
+			return fail(401, {
+				success: false,
+				message: translate(locale, 'settingsTools.webhooks.errUnauthorized')
+			});
 		}
 
 		const formData = await request.formData();
 		const validation = validateWebhookRegistration(formData.get('name'), formData.get('url'));
 
 		if (!validation.ok) {
-			return fail(400, { success: false, message: validation.message });
+			return fail(400, {
+				success: false,
+				message: localizeValidationMessage(locale, validation.message)
+			});
 		}
 
 		const { name, url } = validation;
 		const userId = sessionData.user.id;
 
 		if (!isAllowedWebhookUrl(url)) {
-			return fail(400, { success: false, message: 'Webhook URLが許可されていません。' });
+			return fail(400, {
+				success: false,
+				message: translate(locale, 'settingsTools.webhooks.errUrlNotAllowed')
+			});
 		}
 
 		try {
@@ -63,7 +102,10 @@ export const actions: Actions = {
 				.limit(1);
 
 			if (existing.length > 0) {
-				return fail(400, { success: false, message: 'このWebhook URLはすでに登録されています。' });
+				return fail(400, {
+					success: false,
+					message: translate(locale, 'settingsTools.webhooks.errDuplicate')
+				});
 			}
 
 			await db.insert(userWebhooks).values({
@@ -77,28 +119,37 @@ export const actions: Actions = {
 			console.error('Failed to create webhook:', e);
 			return fail(400, {
 				success: false,
-				message: 'このWebhook URLはすでに登録されているか、登録に失敗しました。'
+				message: translate(locale, 'settingsTools.webhooks.errCreateFailed')
 			});
 		}
 
 		return {
 			success: true,
-			message: name ? `Webhook「${name}」を追加しました。` : 'Webhookを追加しました。'
+			message: name
+				? translate(locale, 'settingsTools.webhooks.createdWithName', { name })
+				: translate(locale, 'settingsTools.webhooks.created')
 		};
 	},
 
-	delete: async ({ request }) => {
+	delete: async ({ request, cookies }) => {
+		const locale = requestLocale(cookies, request);
 		const sessionData = await getSessionCached(request.headers);
 
 		if (!sessionData?.session) {
-			return fail(401, { success: false, message: 'ログインが必要です。' });
+			return fail(401, {
+				success: false,
+				message: translate(locale, 'settingsTools.webhooks.errUnauthorized')
+			});
 		}
 
 		const formData = await request.formData();
 		const id = Number(formData.get('id'));
 
 		if (!Number.isInteger(id) || id <= 0) {
-			return fail(400, { success: false, message: 'Webhook IDが指定されていません。' });
+			return fail(400, {
+				success: false,
+				message: translate(locale, 'settingsTools.webhooks.errIdMissing')
+			});
 		}
 
 		try {
@@ -108,28 +159,41 @@ export const actions: Actions = {
 				.returning({ id: userWebhooks.id });
 
 			if (!deleted) {
-				return fail(404, { success: false, message: 'Webhookが見つかりません。' });
+				return fail(404, {
+					success: false,
+					message: translate(locale, 'settingsTools.webhooks.errNotFound')
+				});
 			}
 		} catch (e) {
 			console.error('Failed to delete webhook:', e);
-			return fail(500, { success: false, message: 'Webhookの削除に失敗しました。' });
+			return fail(500, {
+				success: false,
+				message: translate(locale, 'settingsTools.webhooks.errDeleteFailed')
+			});
 		}
 
-		return { success: true, message: 'Webhookを削除しました。' };
+		return { success: true, message: translate(locale, 'settingsTools.webhooks.deleted') };
 	},
 
-	toggle: async ({ request }) => {
+	toggle: async ({ request, cookies }) => {
+		const locale = requestLocale(cookies, request);
 		const sessionData = await getSessionCached(request.headers);
 
 		if (!sessionData?.session) {
-			return fail(401, { success: false, message: 'ログインが必要です。' });
+			return fail(401, {
+				success: false,
+				message: translate(locale, 'settingsTools.webhooks.errUnauthorized')
+			});
 		}
 
 		const formData = await request.formData();
 		const id = Number(formData.get('id'));
 
 		if (!Number.isInteger(id) || id <= 0) {
-			return fail(400, { success: false, message: 'Webhook IDが指定されていません。' });
+			return fail(400, {
+				success: false,
+				message: translate(locale, 'settingsTools.webhooks.errIdMissing')
+			});
 		}
 
 		try {
@@ -140,7 +204,10 @@ export const actions: Actions = {
 				.limit(1);
 
 			if (!existing) {
-				return fail(404, { success: false, message: 'Webhookが見つかりません。' });
+				return fail(404, {
+					success: false,
+					message: translate(locale, 'settingsTools.webhooks.errNotFound')
+				});
 			}
 
 			const enabled = !existing.enabled;
@@ -151,26 +218,41 @@ export const actions: Actions = {
 
 			return {
 				success: true,
-				message: enabled ? 'Webhookを有効にしました。' : 'Webhookを無効にしました。'
+				message: translate(
+					locale,
+					enabled
+						? 'settingsTools.webhooks.enabledMessage'
+						: 'settingsTools.webhooks.disabledMessage'
+				)
 			};
 		} catch (e) {
 			console.error('Failed to toggle webhook:', e);
-			return fail(500, { success: false, message: 'Webhookの切替に失敗しました。' });
+			return fail(500, {
+				success: false,
+				message: translate(locale, 'settingsTools.webhooks.errToggleFailed')
+			});
 		}
 	},
 
-	test: async ({ request }) => {
+	test: async ({ request, cookies }) => {
+		const locale = requestLocale(cookies, request);
 		const sessionData = await getSessionCached(request.headers);
 
 		if (!sessionData?.session) {
-			return fail(401, { success: false, message: 'ログインが必要です。' });
+			return fail(401, {
+				success: false,
+				message: translate(locale, 'settingsTools.webhooks.errUnauthorized')
+			});
 		}
 
 		const formData = await request.formData();
 		const id = Number(formData.get('id'));
 
 		if (!Number.isInteger(id) || id <= 0) {
-			return fail(400, { success: false, message: 'Webhook IDが指定されていません。' });
+			return fail(400, {
+				success: false,
+				message: translate(locale, 'settingsTools.webhooks.errIdMissing')
+			});
 		}
 
 		const [webhook] = await db
@@ -180,31 +262,38 @@ export const actions: Actions = {
 			.limit(1);
 
 		if (!webhook) {
-			return fail(404, { success: false, message: 'Webhookが見つかりません。' });
+			return fail(404, {
+				success: false,
+				message: translate(locale, 'settingsTools.webhooks.errNotFound')
+			});
 		}
 
 		// 保存済みURLも毎回 SSRF 検証する（https の Discord ホストのみ）
 		if (!isAllowedWebhookUrl(webhook.url)) {
 			return fail(400, {
 				success: false,
-				message: '登録されているWebhook URLが許可されたDiscordのURLではありません。'
+				message: translate(locale, 'settingsTools.webhooks.errUrlNotAllowedSaved')
 			});
 		}
 
 		const result = await sendTestNotification(webhook.url);
 		if (!result.ok) {
-			const detail = result.status ? `（HTTP ${result.status}）` : '';
+			const detail = result.status
+				? locale === 'en'
+					? ` (HTTP ${result.status})`
+					: `（HTTP ${result.status}）`
+				: '';
 			return fail(502, {
 				success: false,
-				message: `テスト通知の送信に失敗しました${detail}。URLを確認してください。`
+				message: translate(locale, 'settingsTools.webhooks.errTestFailed', { detail })
 			});
 		}
 
 		return {
 			success: true,
 			message: webhook.name
-				? `Webhook「${webhook.name}」にテスト通知を送信しました。`
-				: 'Webhookにテスト通知を送信しました。'
+				? translate(locale, 'settingsTools.webhooks.testSentWithName', { name: webhook.name })
+				: translate(locale, 'settingsTools.webhooks.testSent')
 		};
 	}
 };

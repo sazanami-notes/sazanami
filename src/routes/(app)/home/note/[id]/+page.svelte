@@ -11,7 +11,8 @@
 	import { offlineFetch } from '$lib/offline-queue';
 	import { BOX_LIST_PATH, getBoxListReturnUrl } from '$lib/utils/box-list-return';
 	import { format } from 'date-fns';
-	import { ja } from 'date-fns/locale';
+	import { enUS, ja } from 'date-fns/locale';
+	import { currentLocale, t } from '$lib/i18n/t.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -194,7 +195,7 @@
 					isOfflineQueued = true;
 				} else if (response.status === 409) {
 					const err = (await response.json()) as { message?: string };
-					titleError = err.message || '同じタイトルのノートが既に存在します';
+					titleError = err.message || t('note.error.duplicateTitle');
 				} else if (response.ok) {
 					titleError = '';
 					isOfflineQueued = false;
@@ -253,7 +254,11 @@
 
 	const formattedUpdatedAt = $derived(
 		data.note.updatedAt
-			? format(new Date(data.note.updatedAt), 'yyyy年M月d日 HH:mm', { locale: ja })
+			? format(
+					new Date(data.note.updatedAt),
+					currentLocale() === 'en' ? 'MMM d, yyyy HH:mm' : 'yyyy年M月d日 HH:mm',
+					{ locale: currentLocale() === 'en' ? enUS : ja }
+				)
 			: ''
 	);
 
@@ -282,7 +287,7 @@
 			await goto(getBoxListReturnUrl());
 		} catch (error) {
 			console.error('Error updating note status:', error);
-			alert('ステータスの更新に失敗しました');
+			alert(t('note.error.statusUpdate'));
 		} finally {
 			isUpdatingStatus = false;
 		}
@@ -306,7 +311,7 @@
 			isPublic = next;
 		} catch (error) {
 			console.error('Error updating note visibility:', error);
-			alert('公開設定の更新に失敗しました');
+			alert(t('note.error.visibilityUpdate'));
 		} finally {
 			isUpdatingPublic = false;
 		}
@@ -345,7 +350,7 @@
 			});
 			if (!response.ok) {
 				const err = (await response.json().catch(() => ({}))) as { message?: string };
-				throw new Error(err.message || 'タグを保存できませんでした');
+				throw new Error(err.message || t('note.error.tagSave'));
 			}
 			const updated = (await response.json()) as { tags?: string[] };
 			tagList = updated.tags ?? next;
@@ -353,7 +358,7 @@
 		} catch (error) {
 			console.error('Error saving tags:', error);
 			tagList = previous;
-			tagError = error instanceof Error ? error.message : 'タグを保存できませんでした';
+			tagError = error instanceof Error ? error.message : t('note.error.tagSave');
 		} finally {
 			isSavingTags = false;
 		}
@@ -370,8 +375,8 @@
 				goto(getBoxListReturnUrl());
 			}}
 			class="btn btn-ghost btn-sm btn-square"
-			title="一覧に戻る"
-			aria-label="一覧に戻る"
+			title={t('note.detail.backToList')}
+			aria-label={t('note.detail.backToList')}
 		>
 			<svg
 				xmlns="http://www.w3.org/2000/svg"
@@ -394,8 +399,8 @@
 		<!-- ピン留めトグル -->
 		<button
 			class="btn btn-ghost btn-sm btn-square {isPinned ? 'text-primary' : 'text-base-content/40'}"
-			title={isPinned ? 'ピン留め中（クリックで外す）' : 'ピン留め（一覧の先頭に固定）'}
-			aria-label={isPinned ? 'ピンを外す' : 'ピン留め'}
+			title={isPinned ? t('note.detail.unpinTitle') : t('note.detail.pinTitle')}
+			aria-label={isPinned ? t('note.detail.unpinAria') : t('note.detail.pinAria')}
 			aria-pressed={isPinned}
 			disabled={isUpdatingPin}
 			onclick={() => togglePin()}
@@ -414,10 +419,8 @@
 		<!-- 公開/非公開トグル -->
 		<button
 			class="btn btn-ghost btn-sm btn-square {isPublic ? 'text-primary' : 'text-base-content/40'}"
-			title={isPublic
-				? '公開中（Boxに入れるとプロフィールに表示されます）'
-				: '非公開（クリックで公開）'}
-			aria-label={isPublic ? '公開中' : '非公開'}
+			title={isPublic ? t('note.detail.publicTitle') : t('note.detail.privateTitle')}
+			aria-label={isPublic ? t('note.detail.publicAria') : t('note.detail.privateAria')}
 			aria-pressed={isPublic}
 			disabled={isUpdatingPublic}
 			onclick={() => togglePublic()}
@@ -465,8 +468,8 @@
 
 		<button
 			class="btn btn-ghost btn-sm btn-square {copySuccess ? 'text-success' : ''}"
-			title={copySuccess ? 'コピーしました' : 'Markdownコピー'}
-			aria-label="Markdownコピー"
+			title={copySuccess ? t('note.detail.copied') : t('note.detail.copyMarkdown')}
+			aria-label={t('note.detail.copyMarkdown')}
 			onclick={() => copyAsMarkdown()}
 		>
 			<svg
@@ -501,7 +504,7 @@
 							disabled={isCopying}
 							type="button"
 						>
-							{isCopying ? 'コピー中...' : '引用を展開してコピー'}
+							{isCopying ? t('note.detail.copying') : t('note.detail.copyExpanded')}
 						</button>
 					</li>
 					{#if data.note.status === 'box'}
@@ -511,7 +514,7 @@
 								disabled={isUpdatingStatus}
 								type="button"
 							>
-								📁 アーカイブ
+								📁 {t('note.detail.archive')}
 							</button>
 						</li>
 						<li>
@@ -520,7 +523,7 @@
 								disabled={isUpdatingStatus}
 								type="button"
 							>
-								🗑️ 削除
+								🗑️ {t('note.detail.delete')}
 							</button>
 						</li>
 					{:else if data.note.status === 'box-archived'}
@@ -530,7 +533,7 @@
 								disabled={isUpdatingStatus}
 								type="button"
 							>
-								↩️ Box に戻す
+								↩️ {t('note.detail.restoreToBox')}
 							</button>
 						</li>
 						<li>
@@ -539,7 +542,7 @@
 								disabled={isUpdatingStatus}
 								type="button"
 							>
-								🗑️ 削除
+								🗑️ {t('note.detail.delete')}
 							</button>
 						</li>
 					{:else if data.note.status === 'box-deleted'}
@@ -549,7 +552,7 @@
 								disabled={isUpdatingStatus}
 								type="button"
 							>
-								↩️ Box に戻す
+								↩️ {t('note.detail.restoreToBox')}
 							</button>
 						</li>
 					{/if}
@@ -564,8 +567,8 @@
 		<button
 			type="button"
 			class="btn btn-ghost btn-xs text-primary gap-1"
-			title="公開ページのリンクをコピー"
-			aria-label="公開ページのリンクをコピー"
+			title={t('note.detail.copyPublicLink')}
+			aria-label={t('note.detail.copyPublicLink')}
 			onclick={copyPublicLink}
 		>
 			<svg
@@ -583,14 +586,14 @@
 					d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z"
 				/>
 			</svg>
-			{publicLinkCopied ? 'コピーしました' : 'リンクをコピー'}
+			{publicLinkCopied ? t('note.detail.copied') : t('note.detail.copyLink')}
 		</button>
 		<a
 			href={`/p/${data.note.id}`}
 			target="_blank"
 			rel="noopener noreferrer"
 			class="btn btn-ghost btn-xs text-primary gap-1"
-			title="公開ページを別タブで開く"
+			title={t('note.detail.openPublicInNewTab')}
 		>
 			<svg
 				xmlns="http://www.w3.org/2000/svg"
@@ -607,7 +610,7 @@
 					d="M13.5 6H5.25A2.25 2.25 0 003 8.25v10.5A2.25 2.25 0 005.25 21h10.5A2.25 2.25 0 0018 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"
 				/>
 			</svg>
-			公開ページを見る
+			{t('note.detail.viewPublicPage')}
 		</a>
 	</div>
 {/if}
@@ -620,7 +623,7 @@
 			bind:value={title}
 			oninput={handleTitleInput}
 			class="w-full bg-transparent px-1 py-1 text-2xl font-bold focus:outline-none"
-			placeholder="タイトル"
+			placeholder={t('note.detail.titlePlaceholder')}
 		/>
 		{#if titleError}
 			<p class="text-error px-3 text-sm">{titleError}</p>
@@ -628,7 +631,9 @@
 		<div class="mt-2 flex flex-wrap items-center gap-2 px-1">
 			<TagInput
 				tags={tagList}
-				suggestions={((data.allTags ?? []) as { name: string; count: number }[]).map((t) => t.name)}
+				suggestions={((data.allTags ?? []) as { name: string; count: number }[]).map(
+					(tag) => tag.name
+				)}
 				onchange={saveTags}
 				disabled={isSavingTags}
 			/>
@@ -663,9 +668,9 @@
 	{#if isSaving || isOfflineQueued}
 		<div class="flex items-center justify-end">
 			{#if isSaving}
-				<span class="text-base-content/60 text-sm">保存中...</span>
+				<span class="text-base-content/60 text-sm">{t('note.detail.saving')}</span>
 			{:else}
-				<span class="text-warning text-sm">オフライン保存（未同期）</span>
+				<span class="text-warning text-sm">{t('note.detail.offlineQueued')}</span>
 			{/if}
 		</div>
 	{/if}

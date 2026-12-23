@@ -5,6 +5,7 @@
 	import hljs from 'highlight.js/lib/common';
 	import { sanitizeHtml, escapeHtml } from '$lib/utils/sanitize';
 	import { customMarked, renderNoteHtml } from '$lib/utils/markdown-renderer';
+	import { t } from '$lib/i18n/t.svelte';
 
 	export let note: Note;
 	export let linkToDetail = false; // Default to false for modal behavior
@@ -61,7 +62,7 @@
 							'<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-success"><polyline points="20 6 9 17 4 12"></polyline></svg>';
 
 						button.innerHTML = copyIcon;
-						button.title = 'コードをコピー';
+						button.title = t('home.card.copyCode');
 
 						button.onclick = async (e) => {
 							e.stopPropagation();
@@ -94,7 +95,7 @@
 					<div class="text-xs text-base-content/50 mb-2 font-semibold flex items-center justify-between">
 						<div class="flex items-center gap-1">
 							<span>🔗</span>
-							<span>埋め込み: ${escapeHtml(title)}</span>
+							<span>${escapeHtml(t('home.card.embed', { title }))}</span>
 						</div>
 					</div>
 					<div class="note-embed-content prose prose-sm max-w-none opacity-80">
@@ -117,7 +118,7 @@
 						content.innerHTML = sanitizeHtml(parsed);
 					})
 					.catch(() => {
-						content.textContent = `ノート「${title}」が見つかりませんでした。`;
+						content.textContent = t('home.card.embedNotFound', { title });
 						content.className = 'text-error text-sm mt-2 block';
 					});
 			});
@@ -146,8 +147,8 @@
 		{#if showPin && note.isPinned}
 			<span
 				class="text-primary pointer-events-none absolute top-1.5 right-1.5 z-10"
-				title="ピン留め中"
-				aria-label="ピン留め中"
+				title={t('home.card.pinned')}
+				aria-label={t('home.card.pinned')}
 			>
 				<svg
 					xmlns="http://www.w3.org/2000/svg"
@@ -186,13 +187,13 @@
 		role="button"
 		tabindex="0"
 		onkeydown={(e) => e.key === 'Enter' && handleClick()}
-		aria-label="メモを編集"
+		aria-label={t('home.card.editAria')}
 	>
 		{#if showPin && note.isPinned}
 			<span
 				class="text-primary pointer-events-none absolute top-1.5 right-1.5 z-10"
-				title="ピン留め中"
-				aria-label="ピン留め中"
+				title={t('home.card.pinned')}
+				aria-label={t('home.card.pinned')}
 			>
 				<svg
 					xmlns="http://www.w3.org/2000/svg"

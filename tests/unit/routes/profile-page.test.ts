@@ -22,15 +22,17 @@ const notes = [
 		id: 'note-1',
 		title: '公開ノート',
 		isPublic: true,
+		isPinned: true,
 		updatedAt: new Date('2026-02-01T00:00:00Z'),
 		excerpt: '公開ノートの抜粋'
 	},
 	{
 		id: 'note-2',
-		title: '非公開ノート',
-		isPublic: false,
+		title: 'もう一つの公開ノート',
+		isPublic: true,
+		isPinned: false,
 		updatedAt: new Date('2026-02-02T00:00:00Z'),
-		excerpt: '非公開ノートの抜粋'
+		excerpt: 'もう一つの公開ノートの抜粋'
 	}
 ];
 
@@ -63,11 +65,27 @@ describe('プロフィールページ /[username]', () => {
 		expect(html).toContain('md:grid-cols-3');
 	});
 
-	it('公開ノートは /p/ へ、本人の非公開ノートは /home/note/ へリンクする', () => {
+	it('カードは公開ノート /p/<id> へリンクする', () => {
 		const html = ssr({ isOwner: true });
 
 		expect(html).toContain('href="/p/note-1"');
-		expect(html).toContain('href="/home/note/note-2"');
+		expect(html).toContain('href="/p/note-2"');
+		expect(html).not.toContain('/home/note/');
+	});
+
+	it('ピン留めされたカードにはピンバッジを出す', () => {
+		const html = ssr({});
+
+		// 1件だけピン留めしているのでバッジも1つ
+		expect(html.match(/title="ピン留め中"/g)).toHaveLength(1);
+		expect(html).toContain('pr-6');
+	});
+
+	it('所有者でも見出しは「公開ノート」にする（全メモを出していると誤解させない）', () => {
+		const html = ssr({ isOwner: true });
+
+		expect(html).toContain('公開ノート');
+		expect(html).not.toContain('あなたのノート');
 	});
 
 	it('訪問者にはプロフィール編集リンクを出さない', () => {

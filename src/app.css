@@ -47,10 +47,10 @@
 	default: false;
 	prefersdark: false;
 	color-scheme: 'dark';
-	--color-base-100: oklch(30% 0.056 229.695);
-	--color-base-200: oklch(39% 0.07 227.392);
-	--color-base-300: oklch(45% 0.085 224.283);
-	--color-base-content: oklch(98% 0.019 200.873);
+	--color-base-100: oklch(21% 0.03 240);
+	--color-base-200: oklch(26% 0.032 238);
+	--color-base-300: oklch(33% 0.035 236);
+	--color-base-content: oklch(96% 0.012 200);
 	--color-primary: oklch(51% 0.096 186.391);
 	--color-primary-content: oklch(98% 0.014 180.72);
 	--color-secondary: oklch(50% 0.134 242.749);

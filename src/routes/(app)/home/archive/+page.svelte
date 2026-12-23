@@ -4,6 +4,7 @@
 	import type { Note } from '$lib/types';
 	import SortSelector from '$lib/components/SortSelector.svelte';
 	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let { data } = $props();
 
@@ -39,7 +40,7 @@
 <div class="container mx-auto px-4 pt-8 pb-24 lg:pb-8">
 	<div class="mx-auto max-w-2xl">
 		<div class="mb-4 flex items-center justify-between">
-			<h1 class="text-2xl font-bold">アーカイブ</h1>
+			<h1 class="text-2xl font-bold">{t('home.archive.title')}</h1>
 			<SortSelector bind:value={sortKey} on:sort={handleSort} />
 		</div>
 		<div class="flex flex-col space-y-4">
@@ -47,7 +48,7 @@
 				<TimelinePost {note} mode="archive" on:edit={handleEdit} />
 			{:else}
 				<p class="text-base-content text-opacity-60 text-center">
-					アーカイブされたノートはありません。
+					{t('home.archive.empty')}
 				</p>
 			{/each}
 		</div>

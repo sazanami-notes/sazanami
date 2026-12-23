@@ -13,6 +13,8 @@ declare global {
 				TURSO_AUTH_TOKEN: string;
 				BETTER_AUTH_SECRET: string;
 				BETTER_AUTH_URL?: string;
+				/** 招待制ベータ: 'true' の時だけ新規登録に招待コードが必要。 */
+				INVITE_REQUIRED?: string;
 				GOOGLE_CLIENT_ID?: string;
 				GOOGLE_CLIENT_SECRET?: string;
 				DISCORD_CLIENT_ID?: string;
@@ -32,6 +34,11 @@ declare global {
 				S3_PUBLIC_URL?: string;
 				/** OpenRouter の API キー（埋め込み生成用）。未設定の環境ではベクトル検索は無効。 */
 				OPENROUTER_API_KEY?: string;
+				/** 想定外エラー（500）の Discord 通知先。未設定なら通知しない。 */
+				ERROR_WEBHOOK_URL?: string;
+				/** Cloudflare Turnstile（任意）。両方設定された時だけ人間確認を有効にする。 */
+				TURNSTILE_SITE_KEY?: string;
+				TURNSTILE_SECRET_KEY?: string;
 			};
 		}
 	}

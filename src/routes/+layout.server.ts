@@ -1,12 +1,14 @@
 import { getSessionCached } from '$lib/server/auth-session';
+import { localeFromRequest } from '$lib/server/locale';
 import type { LayoutServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import { db } from '$lib/server/db/connection';
 import { userSettings, themes } from '$lib/server/db/schema';
 import { eq } from 'drizzle-orm';
 
-export const load: LayoutServerLoad = async ({ request, url }) => {
+export const load: LayoutServerLoad = async ({ request, url, cookies }) => {
 	const queryParams = url.searchParams.toString();
+	const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
 	const sessionData = await getSessionCached(request.headers);
 
 	const allowedPaths = ['/login', '/login/two-factor', '/'];
@@ -43,6 +45,7 @@ export const load: LayoutServerLoad = async ({ request, url }) => {
 	}
 
 	return {
+		locale,
 		session: sessionData?.session || null,
 		user: sessionData?.user || null,
 		userThemes,

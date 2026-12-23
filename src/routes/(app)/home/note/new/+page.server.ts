@@ -6,6 +6,8 @@ import { generateSlug } from '$lib/utils/slug';
 import { ulid } from 'ulid';
 import type { Actions, PageServerLoad } from './$types';
 import { resolveNotificationKind, scheduleNoteNotification } from '$lib/server/notify-webhook';
+import { localeFromRequest } from '$lib/server/locale';
+import { translate } from '$lib/i18n';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	if (!locals.user) {
@@ -18,9 +20,11 @@ export const actions: Actions = {
 	// JS無効時に直接POSTされた場合のフォールバック。
 	// 画面の作成経路は +page.svelte の createNote()（POST /api/notes）に一本化しており、
 	// 通常の操作ではこのアクションは呼ばれない（フォームは method="post" を持たない）。
-	default: async ({ request, locals, platform, url }) => {
+	default: async ({ request, locals, platform, url, cookies }) => {
+		const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
+
 		if (!locals.user) {
-			throw error(401, 'Unauthorized');
+			throw error(401, translate(locale, 'note.server.unauthorized'));
 		}
 
 		try {
@@ -90,7 +94,7 @@ export const actions: Actions = {
 				throw err;
 			}
 			console.error('Error creating note:', err);
-			throw error(500, 'Failed to create note');
+			throw error(500, translate(locale, 'note.server.createFailed'));
 		}
 	}
 };

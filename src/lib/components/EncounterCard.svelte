@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { t, currentLocale } from '$lib/i18n/t.svelte';
 
 	export interface EncounterNote {
 		id: string;
@@ -26,7 +27,7 @@
 	}
 
 	function formatDate(dateStr: string): string {
-		return new Date(dateStr).toLocaleDateString('ja-JP', {
+		return new Date(dateStr).toLocaleDateString(currentLocale() === 'en' ? 'en-US' : 'ja-JP', {
 			year: 'numeric',
 			month: 'short',
 			day: 'numeric'
@@ -68,16 +69,18 @@
 <div class="card bg-base-200 shadow-sm">
 	<div class="card-body p-4">
 		<div class="mb-1 flex items-center justify-between">
-			<span class="badge badge-primary badge-sm">🔮 出会い</span>
+			<span class="badge badge-primary badge-sm">🔮 {t('browse.encounters.title')}</span>
 			{#if encounter && encounter.encounterCount > 0}
-				<span class="text-xs opacity-60">{encounter.encounterCount}回目の出会い</span>
+				<span class="text-xs opacity-60"
+					>{t('browse.encounter.count', { count: encounter.encounterCount })}</span
+				>
 			{/if}
 		</div>
 
 		{#if encounter}
 			{@const e = encounter}
 			<button class="text-left" onclick={() => goto(`/home/note/${e.id}`)} disabled={busy}>
-				<h3 class="text-lg font-bold">{e.title || '無題'}</h3>
+				<h3 class="text-lg font-bold">{e.title || t('browse.encounter.untitled')}</h3>
 				{#if excerpt(e.content)}
 					<p class="mt-1 line-clamp-2 text-sm opacity-80">{excerpt(e.content)}</p>
 				{/if}
@@ -86,17 +89,17 @@
 
 			<div class="card-actions mt-3 justify-end">
 				<button class="btn btn-ghost btn-xs" onclick={() => sendFeedback('skip')} disabled={busy}>
-					スルー
+					{t('browse.encounter.skip')}
 				</button>
 				<button class="btn btn-primary btn-xs" onclick={() => sendFeedback('like')} disabled={busy}>
-					また会いたい
+					{t('browse.encounter.like')}
 				</button>
 				<button class="btn btn-outline btn-xs" onclick={fetchNext} disabled={busy}>
-					次の出会い
+					{t('browse.encounter.next')}
 				</button>
 			</div>
 		{:else}
-			<p class="text-sm opacity-60">今日の出会いはおしまい。また明日、古いメモに会いに行こう。</p>
+			<p class="text-sm opacity-60">{t('browse.encounter.done')}</p>
 		{/if}
 	</div>
 </div>

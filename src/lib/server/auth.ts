@@ -1,6 +1,7 @@
 // src/lib/server/auth.ts
 
 import { betterAuth } from 'better-auth';
+import { APIError } from 'better-auth/api';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { magicLink, twoFactor, username } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
@@ -11,6 +12,21 @@ import { db } from './db/connection';
 import * as schema from './db/auth-schema';
 import { getRequestEvent } from '$app/server';
 import { building } from '$app/environment';
+import {
+	consumeInviteCode,
+	isInviteRequired,
+	readInviteCookie,
+	recordInviteUsedBy,
+	verifyInviteToken
+} from './invite';
+
+/** 実メールアドレスを持たない仮想アカウント（ゲスト・ユーザーID登録）のドメイン */
+const VIRTUAL_EMAIL_DOMAIN = '@sazanami.local';
+
+function isVirtualEmail(email: string | undefined | null): boolean {
+	return Boolean(email && email.toLowerCase().endsWith(VIRTUAL_EMAIL_DOMAIN));
+}
+import { humanCookieSecretFrom, isTurnstileConfigured, verifyTurnstileGate } from './turnstile';
 
 export function createAuth(platformEnv?: Record<string, string>) {
 	// During build, env vars are unavailable - return a minimal placeholder.
@@ -25,6 +41,30 @@ export function createAuth(platformEnv?: Record<string, string>) {
 	const googleClientSecret = platformEnv?.GOOGLE_CLIENT_SECRET || env.GOOGLE_CLIENT_SECRET;
 	const discordClientId = platformEnv?.DISCORD_CLIENT_ID || env.DISCORD_CLIENT_ID;
 	const discordClientSecret = platformEnv?.DISCORD_CLIENT_SECRET || env.DISCORD_CLIENT_SECRET;
+	const turnstileEnv = {
+		TURNSTILE_SITE_KEY: platformEnv?.TURNSTILE_SITE_KEY || env.TURNSTILE_SITE_KEY,
+		TURNSTILE_SECRET_KEY: platformEnv?.TURNSTILE_SECRET_KEY || env.TURNSTILE_SECRET_KEY
+	};
+	const turnstileConfigured = isTurnstileConfigured(turnstileEnv);
+
+	/**
+	 * Turnstile が設定されている時だけ、人間確認Cookie（sznm_human）を検証する。
+	 * 未設定なら即 return（no-op）。設定時に無効・期限切れなら 403 を投げる。
+	 */
+	const requireHumanVerification = async (headers: Headers | null | undefined) => {
+		if (!turnstileConfigured) return;
+		const passed = await verifyTurnstileGate({
+			env: turnstileEnv,
+			headers,
+			secret: humanCookieSecretFrom(authSecret)
+		});
+		if (!passed) {
+			throw new APIError('BAD_REQUEST', {
+				message: 'Human verification required',
+				code: 'HUMAN_VERIFICATION_REQUIRED'
+			});
+		}
+	};
 
 	return betterAuth({
 		appName: 'Sazanami',
@@ -51,7 +91,9 @@ export function createAuth(platformEnv?: Record<string, string>) {
 		},
 		emailAndPassword: {
 			enabled: true,
-			requireEmailVerification: false,
+			// 自動登録を開放する代わりに、メール/パスワード登録はメールアドレス確認を必須にする。
+			// ゲスト・ユーザーID登録（@sazanami.local）は databaseHooks で確認済み扱いにして救済する。
+			requireEmailVerification: true,
 			sendResetPassword: async ({ user, url }) => {
 				try {
 					await sendResetPasswordEmail(user, url);
@@ -62,12 +104,16 @@ export function createAuth(platformEnv?: Record<string, string>) {
 		},
 		emailVerification: {
 			sendVerificationEmail: async ({ user, url }) => {
+				// ゲスト・ユーザーID登録の仮想アドレス（@sazanami.local）には実際のメールが
+				// 届かないため送信しない（作成時に emailVerified=true として扱う）。
+				if (isVirtualEmail(user.email)) return;
 				try {
 					await sendVerificationEmail(user, url);
 				} catch (e) {
 					console.error('Failed to send verification email:', e);
 				}
 			},
+			sendOnSignUp: true,
 			sendOnSignIn: true,
 			autoSignInAfterVerification: true
 		},
@@ -100,6 +146,31 @@ export function createAuth(platformEnv?: Record<string, string>) {
 		cookie: {
 			path: '/'
 		},
+		// 悪用対策のレート制限（better-auth標準のメモリストレージ）。
+		// ⚠️ メモリは Worker isolate ごとに独立しているため、上限は「1 isolate あたり」。
+		//    複数 isolate・別リージョン・コールドスタートを跨いだ厳密な共有制限ではなく、
+		//    ベストエフォートの抑止。実効上限は isolate 数に比例して緩くなる。
+		//    詳細と限界は docs/abuse-protection.md を参照。
+		rateLimit: {
+			enabled: true,
+			window: 60,
+			max: 100,
+			storage: 'memory',
+			// path は basePath（/api/auth）を除いた正規化パスで照合される。
+			// magic-link は `/sign-in/magic-link` なので、ワイルドカードより先に書く。
+			customRules: {
+				'/sign-up/*': { window: 60, max: 5 },
+				'/sign-in/magic-link': { window: 60, max: 5 },
+				'/sign-in/*': { window: 60, max: 10 }
+			}
+		},
+		advanced: {
+			// Cloudflare Workers は cf-connecting-ip を必ず付与する（クライアント偽装不可）。
+			// ローカル開発などヘッダーが無い場合は x-forwarded-for にフォールバックする。
+			ipAddress: {
+				ipAddressHeaders: ['cf-connecting-ip', 'x-forwarded-for']
+			}
+		},
 		// 複数オリジン対応: Sazanami はカスタムドメイン（sznm.f5.si）と workers.dev の
 		// 両方のURLでアクセスされる。hooks.server.ts で /api/auth/* をオリジンに依らず
 		// better-auth に委譲するため、許可するオリジンをここで明示する。
@@ -124,7 +195,10 @@ export function createAuth(platformEnv?: Record<string, string>) {
 				issuer: 'Sazanami'
 			}),
 			magicLink({
-				sendMagicLink: async ({ email, url }) => {
+				sendMagicLink: async ({ email, url }, ctx) => {
+					// メール送信前に人間確認を要求する（Turnstile 未設定なら no-op）。
+					// ここでの例外は catch せず 403 としてクライアントへ返す。
+					await requireHumanVerification(ctx?.headers ?? ctx?.request?.headers ?? null);
 					try {
 						await sendMagicLink({ email, url });
 					} catch (e) {
@@ -136,6 +210,64 @@ export function createAuth(platformEnv?: Record<string, string>) {
 			// better-auth 1.6+ の警告対応: cookie統合プラグインは必ず最後に置く
 			sveltekitCookies(getRequestEvent)
 		],
+		// ユーザー作成フック（Turnstile・招待コード・仮想メールアドレスを1つに統合）:
+		// ⚠️ 拒否は 403 ではなく 400 で投げる: requireEmailVerification=true の時、better-auth は
+		//    user.create.before の 403 を「重複登録の generic 応答（200）」に握り潰す（sign-up.mjs の
+		//    shouldReturnGenericDuplicateResponse 経路）ため、403 にすると拒否が成功に見える。
+		// - Turnstile が設定されている時だけ人間確認Cookie（sznm_human）を要求（未設定なら no-op）
+		// - INVITE_REQUIRED === 'true' の時だけ /api/invite/redeem の署名Cookie（sznm_invite）を検証・消費
+		// - ゲスト（guest_*@sazanami.local）とユーザーID登録（ID@sazanami.local）はメールを持たないため確認済み扱い
+		databaseHooks: {
+			user: {
+				create: {
+					before: async (userData, context) => {
+						await requireHumanVerification(
+							context?.headers ?? context?.request?.headers ?? null
+						);
+						if (isInviteRequired(platformEnv)) {
+							if (!authSecret) {
+								throw new APIError('BAD_REQUEST', {
+									code: 'INVITE_NOT_CONFIGURED',
+									message: 'Invite verification is not configured.'
+								});
+							}
+							const token = readInviteCookie(context);
+							if (!token) {
+								throw new APIError('BAD_REQUEST', {
+									code: 'INVITE_REQUIRED',
+									message: 'An invite code is required to sign up.'
+								});
+							}
+							const payload = await verifyInviteToken(token, authSecret);
+							if (!payload) {
+								throw new APIError('BAD_REQUEST', {
+									code: 'INVITE_INVALID',
+									message: 'The invite code is invalid or has expired.'
+								});
+							}
+							const consumed = await consumeInviteCode(payload.code);
+							if (!consumed) {
+								throw new APIError('BAD_REQUEST', {
+									code: 'INVITE_EXHAUSTED',
+									message: 'The invite code is invalid or has reached its usage limit.'
+								});
+							}
+						}
+						if (isVirtualEmail(userData.email)) {
+							return { data: { emailVerified: true } };
+						}
+					},
+					after: async (createdUser, context) => {
+						if (!isInviteRequired(platformEnv) || !authSecret) return;
+						const token = readInviteCookie(context);
+						if (!token) return;
+						const payload = await verifyInviteToken(token, authSecret);
+						if (!payload) return;
+						await recordInviteUsedBy(payload.code, createdUser.id);
+					}
+				}
+			}
+		},
 		database: drizzleAdapter(db, {
 			provider: 'sqlite',
 			schema: schema

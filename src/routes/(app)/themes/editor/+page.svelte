@@ -8,6 +8,7 @@
 		type ThemeColorKey,
 		type ThemeColors
 	} from '$lib/utils/theme-json';
+	import { t } from '$lib/i18n/t.svelte';
 
 	// 初期値は Sazanami Days 相当の色
 	const DAYS_COLORS: Record<ThemeColorKey, string> = {
@@ -35,10 +36,10 @@
 
 	// Sazanami Night 相当の色（プリセット）
 	const NIGHT_COLORS: Record<ThemeColorKey, string> = {
-		base100: '#1f2e3d',
-		base200: '#2f4254',
-		base300: '#3d566b',
-		baseContent: '#d8f3ef',
+		base100: '#0a1a25',
+		base200: '#142632',
+		base300: '#233845',
+		baseContent: '#e9f4f5',
 		primary: '#1f8f89',
 		primaryContent: '#e6fffb',
 		secondary: '#2f6fa8',
@@ -58,11 +59,13 @@
 	};
 
 	const COLOR_GROUPS: Array<{
+		id: string;
 		label: string;
 		keys: Array<{ key: ThemeColorKey; label: string }>;
-	}> = [
+	}> = $derived([
 		{
-			label: 'ベース（背景・文字）',
+			id: 'base',
+			label: t('settingsTools.themeEditor.groupBase'),
 			keys: [
 				{ key: 'base100', label: 'base100' },
 				{ key: 'base200', label: 'base200' },
@@ -71,7 +74,8 @@
 			]
 		},
 		{
-			label: 'プライマリー / セカンダリー / アクセント',
+			id: 'primary',
+			label: t('settingsTools.themeEditor.groupPrimary'),
 			keys: [
 				{ key: 'primary', label: 'primary' },
 				{ key: 'primaryContent', label: 'primaryContent' },
@@ -82,14 +86,16 @@
 			]
 		},
 		{
-			label: 'ニュートラル',
+			id: 'neutral',
+			label: t('settingsTools.themeEditor.groupNeutral'),
 			keys: [
 				{ key: 'neutral', label: 'neutral' },
 				{ key: 'neutralContent', label: 'neutralContent' }
 			]
 		},
 		{
-			label: 'ステータス',
+			id: 'status',
+			label: t('settingsTools.themeEditor.groupStatus'),
 			keys: [
 				{ key: 'info', label: 'info' },
 				{ key: 'infoContent', label: 'infoContent' },
@@ -101,12 +107,12 @@
 				{ key: 'errorContent', label: 'errorContent' }
 			]
 		}
-	];
+	]);
 
-	let themeName = $state('マイテーマ');
+	let themeName = $state(t('settingsTools.themeEditor.defaultThemeName'));
 	let colors = $state<Record<ThemeColorKey, string>>({ ...DAYS_COLORS });
 	let jsonOutput = $state<HTMLTextAreaElement>();
-	let copyMessage = $state('');
+	let copyStatus = $state<'' | 'success' | 'error'>('');
 	let copyTimer: ReturnType<typeof setTimeout> | undefined;
 
 	// 不正な値はプレビュー・JSONから除外する（取り込み側でも同じ検証をする）
@@ -124,7 +130,10 @@
 	const previewStyle = $derived(themeColorsToCssDeclarations(validColors));
 
 	const themeJson = $derived(
-		stringifyThemeJson({ name: themeName.trim() || 'マイテーマ', colors: validColors })
+		stringifyThemeJson({
+			name: themeName.trim() || t('settingsTools.themeEditor.defaultThemeName'),
+			colors: validColors
+		})
 	);
 
 	const fileName = $derived(themeJsonFileName(themeName));
@@ -161,13 +170,13 @@
 				const ok = document.execCommand('copy');
 				if (!ok) throw new Error('copy failed');
 			}
-			copyMessage = 'コピーしました';
+			copyStatus = 'success';
 		} catch {
-			copyMessage = 'コピーに失敗しました。JSON欄を選択してコピーしてください。';
+			copyStatus = 'error';
 		}
 		clearTimeout(copyTimer);
 		copyTimer = setTimeout(() => {
-			copyMessage = '';
+			copyStatus = '';
 		}, 3000);
 	}
 
@@ -185,18 +194,18 @@
 </script>
 
 <svelte:head>
-	<title>テーマエディタ | Sazanami</title>
+	<title>{t('settingsTools.themeEditor.pageTitle')}</title>
 </svelte:head>
 
 <div class="p-4 pb-24 lg:pb-8">
 	<div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 		<div>
 			<a class="link link-hover text-base-content/60 text-sm" href="/settings/appearance">
-				← 外観設定に戻る
+				{t('settingsTools.themeEditor.back')}
 			</a>
-			<h1 class="mt-1 text-2xl font-bold">テーマエディタ</h1>
+			<h1 class="mt-1 text-2xl font-bold">{t('settingsTools.themeEditor.heading')}</h1>
 			<p class="text-base-content/70 mt-1 text-sm">
-				色を選ぶと右のプレビューが即時に変わります。完了したらテーマJSONをコピーまたはダウンロードして、外観設定の「テーマをJSONで追加」から保存できます。
+				{t('settingsTools.themeEditor.description')}
 			</p>
 		</div>
 	</div>
@@ -207,14 +216,16 @@
 			<div class="card-body gap-4 p-4 sm:p-6">
 				<div class="form-control w-full">
 					<label class="label" for="theme-name">
-						<span class="label-text font-medium">テーマ名</span>
+						<span class="label-text font-medium"
+							>{t('settingsTools.themeEditor.themeNameLabel')}</span
+						>
 					</label>
 					<input
 						id="theme-name"
 						type="text"
 						bind:value={themeName}
 						maxlength="100"
-						placeholder="例: マイテーマ"
+						placeholder={t('settingsTools.themeEditor.themeNamePlaceholder')}
 						class="input input-bordered w-full"
 					/>
 				</div>
@@ -225,21 +236,21 @@
 						class="btn btn-outline btn-xs"
 						onclick={() => applyPreset(DAYS_COLORS)}
 					>
-						Sazanami Days を読み込む
+						{t('settingsTools.themeEditor.loadDays')}
 					</button>
 					<button
 						type="button"
 						class="btn btn-outline btn-xs"
 						onclick={() => applyPreset(NIGHT_COLORS)}
 					>
-						Sazanami Night を読み込む
+						{t('settingsTools.themeEditor.loadNight')}
 					</button>
 					<button type="button" class="btn btn-ghost btn-xs" onclick={resetColors}>
-						初期値に戻す
+						{t('settingsTools.themeEditor.resetDefaults')}
 					</button>
 				</div>
 
-				{#each COLOR_GROUPS as group (group.label)}
+				{#each COLOR_GROUPS as group (group.id)}
 					<div class="space-y-2">
 						<h2 class="text-base-content/70 text-sm font-semibold">{group.label}</h2>
 						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -250,7 +261,7 @@
 										value={toPickerColor(colors[field.key])}
 										oninput={(e) => (colors[field.key] = e.currentTarget.value)}
 										class="h-6 w-6 shrink-0 cursor-pointer border-0 bg-transparent p-0"
-										aria-label="{field.label} のカラーピッカー"
+										aria-label={t('settingsTools.themeEditor.pickerAria', { label: field.label })}
 									/>
 									<span class="w-24 shrink-0 truncate font-mono text-xs">{field.label}</span>
 									<input
@@ -259,7 +270,7 @@
 										oninput={(e) => (colors[field.key] = e.currentTarget.value)}
 										class="min-w-0 flex-1 bg-transparent font-mono text-xs outline-none"
 										spellcheck="false"
-										aria-label="{field.label} の色の値"
+										aria-label={t('settingsTools.themeEditor.valueAria', { label: field.label })}
 									/>
 								</div>
 							{/each}
@@ -269,7 +280,7 @@
 
 				{#if invalidKeys.length > 0}
 					<p class="text-error text-xs" role="alert">
-						色の形式が正しくない項目はプレビューとJSONから除外されます: {invalidKeys.join(', ')}
+						{t('settingsTools.themeEditor.invalidColors', { keys: invalidKeys.join(', ') })}
 					</p>
 				{/if}
 			</div>
@@ -279,7 +290,7 @@
 		<div class="space-y-6">
 			<section class="card bg-base-100 border-base-200/70 rounded-box border shadow">
 				<div class="card-body gap-3 p-4 sm:p-6">
-					<h2 class="font-bold">プレビュー</h2>
+					<h2 class="font-bold">{t('settingsTools.themeEditor.preview')}</h2>
 					<div class="rounded-box border-base-300 border p-4" style={previewStyle}>
 						<div class="bg-base-200 rounded-lg p-4">
 							<div class="flex items-center justify-between gap-2">
@@ -288,9 +299,11 @@
 							</div>
 							<div class="card bg-base-100 border-base-300 mt-3 border shadow">
 								<div class="card-body gap-3 p-4">
-									<h3 class="card-title text-base">サンプルカード</h3>
+									<h3 class="card-title text-base">
+										{t('settingsTools.themeEditor.sampleCardTitle')}
+									</h3>
 									<p class="text-sm opacity-80">
-										base-100 のカードに base-content の本文が表示されます。
+										{t('settingsTools.themeEditor.sampleCardBody')}
 									</p>
 									<div class="flex flex-wrap gap-2">
 										<button type="button" class="btn btn-primary btn-sm">Primary</button>
@@ -305,19 +318,19 @@
 										<span class="badge badge-error">Error</span>
 									</div>
 									<div class="alert alert-info text-sm">
-										<span>info アラートの例</span>
+										<span>{t('settingsTools.themeEditor.alertInfo')}</span>
 									</div>
 									<div class="alert alert-success text-sm">
-										<span>success アラートの例</span>
+										<span>{t('settingsTools.themeEditor.alertSuccess')}</span>
 									</div>
 									<div class="alert alert-warning text-sm">
-										<span>warning アラートの例</span>
+										<span>{t('settingsTools.themeEditor.alertWarning')}</span>
 									</div>
 									<div class="alert alert-error text-sm">
-										<span>error アラートの例</span>
+										<span>{t('settingsTools.themeEditor.alertError')}</span>
 									</div>
 									<div class="input input-bordered input-sm flex items-center text-sm">
-										入力欄の例
+										{t('settingsTools.themeEditor.exampleInput')}
 									</div>
 								</div>
 							</div>
@@ -329,22 +342,24 @@
 			<section class="card bg-base-100 border-base-200/70 rounded-box border shadow">
 				<div class="card-body gap-3 p-4 sm:p-6">
 					<div class="flex flex-wrap items-center justify-between gap-2">
-						<h2 class="font-bold">テーマJSON</h2>
+						<h2 class="font-bold">{t('settingsTools.themeEditor.themeJsonTitle')}</h2>
 						<div class="flex flex-wrap gap-2">
 							<button type="button" class="btn btn-primary btn-sm" onclick={copyJson}>
-								コピー
+								{t('settingsTools.themeEditor.copy')}
 							</button>
 							<button type="button" class="btn btn-outline btn-sm" onclick={downloadJson}>
-								ダウンロード
+								{t('settingsTools.themeEditor.download')}
 							</button>
 						</div>
 					</div>
-					{#if copyMessage}
+					{#if copyStatus}
 						<p
-							class="text-xs {copyMessage === 'コピーしました' ? 'text-success' : 'text-error'}"
+							class="text-xs {copyStatus === 'success' ? 'text-success' : 'text-error'}"
 							role="status"
 						>
-							{copyMessage}
+							{copyStatus === 'success'
+								? t('settingsTools.themeEditor.copied')
+								: t('settingsTools.themeEditor.copyFailed')}
 						</p>
 					{/if}
 					<textarea
@@ -353,10 +368,10 @@
 						value={themeJson}
 						rows="18"
 						class="textarea textarea-bordered w-full font-mono text-xs"
-						aria-label="生成されたテーマJSON"
+						aria-label={t('settingsTools.themeEditor.jsonAria')}
 					></textarea>
 					<p class="text-base-content/50 text-xs">
-						ファイル名: {fileName} ／ 外観設定の「テーマをJSONで追加」に貼り付けるか、このファイルを選択して保存してください。
+						{t('settingsTools.themeEditor.fileNameHint', { name: fileName })}
 					</p>
 				</div>
 			</section>

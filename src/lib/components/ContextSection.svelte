@@ -1,5 +1,7 @@
 <script lang="ts">
 	// Layer 1: 人間が後から追記するコンテキスト（生メモ content とは分離・不変の原則）
+	import { t } from '$lib/i18n/t.svelte';
+
 	let { noteId, initialContext }: { noteId: string; initialContext: string | null } = $props();
 
 	let contextText = $state(initialContext ?? '');
@@ -19,7 +21,7 @@
 			setTimeout(() => (saved = false), 2000);
 		} catch (e) {
 			console.error('Context save error:', e);
-			alert('コンテキストの保存に失敗しました');
+			alert(t('note.context.saveFailed'));
 		} finally {
 			busy = false;
 		}
@@ -29,23 +31,23 @@
 <div class="card bg-base-100 border-base-200/70 rounded-box mt-4 border shadow">
 	<div class="card-body p-4">
 		<div class="mb-2 flex flex-wrap items-center gap-2">
-			<span class="badge badge-secondary badge-sm whitespace-nowrap">🧠 コンテキスト</span>
-			<span class="text-base-content/50 text-xs"
-				>後から気づいたことを追記（生メモは書き換えない）</span
+			<span class="badge badge-secondary badge-sm whitespace-nowrap"
+				>🧠 {t('note.context.badge')}</span
 			>
+			<span class="text-base-content/50 text-xs">{t('note.context.hint')}</span>
 		</div>
 		<textarea
 			class="textarea textarea-bordered w-full text-sm"
 			rows={3}
 			bind:value={contextText}
-			placeholder="例: これは通勤中に思いついた。あとでXXの動画と関連付けて見直したい。"
+			placeholder={t('note.context.placeholder')}
 		></textarea>
 		<div class="card-actions justify-end">
 			{#if saved}
-				<span class="text-base-content/60 text-xs">保存しました</span>
+				<span class="text-base-content/60 text-xs">{t('note.context.saved')}</span>
 			{/if}
 			<button class="btn btn-outline btn-sm" onclick={save} disabled={busy}>
-				{busy ? '保存中...' : '保存'}
+				{busy ? t('note.context.saving') : t('note.context.save')}
 			</button>
 		</div>
 	</div>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import JSZip from 'jszip';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let selectedFiles = $state<File[]>([]);
 	let isDragging = $state(false);
@@ -100,7 +101,7 @@
 
 	async function handleImport() {
 		if (!hasAnyFiles) {
-			errorMessage = 'ファイルを選択またはドロップしてください。';
+			errorMessage = t('settingsTools.import.errSelectFiles');
 			return;
 		}
 
@@ -113,7 +114,7 @@
 			// 1. ブラウザ内でZIPを展開してMarkdownを集める
 			const mdFiles = await collectMarkdownFiles(selectedFiles);
 			if (mdFiles.length === 0) {
-				errorMessage = 'Markdownファイルが見つかりませんでした。';
+				errorMessage = t('settingsTools.import.errNoMarkdown');
 				return;
 			}
 
@@ -147,7 +148,10 @@
 					allErrors.push(...(data.errors ?? []));
 				} else {
 					allErrors.push(
-						`バッチ ${Math.floor(i / BATCH_SIZE) + 1} の処理に失敗: ${data.message || '不明なエラー'}`
+						t('settingsTools.import.batchFailed', {
+							batch: Math.floor(i / BATCH_SIZE) + 1,
+							message: data.message || t('settingsTools.import.unknownError')
+						})
 					);
 				}
 
@@ -162,7 +166,7 @@
 			selectedFiles = [];
 			if (fileInputEl) fileInputEl.value = '';
 		} catch (e) {
-			errorMessage = 'インポート処理中にエラーが発生しました。';
+			errorMessage = t('settingsTools.import.errImportFailed');
 			console.error('Import error:', e);
 		} finally {
 			isLoading = false;
@@ -185,30 +189,30 @@
 <div class="mx-auto max-w-2xl space-y-6">
 	<!-- ヘッダー -->
 	<div>
-		<h2 class="text-xl font-bold">Obsidianからインポート</h2>
+		<h2 class="text-xl font-bold">{t('settingsTools.import.title')}</h2>
 		<p class="text-base-content/70 mt-1 text-sm">
-			ObsidianのVaultをZIPでエクスポートしてインポートできます。<br />
-			Markdownファイル（.md）または ZIPファイルに対応しています。<br />
-			Frontmatterのタグ・更新日時も取り込み、[[リンク]]は自動で解決されます。<br />
-			インポートされたノートは
-			<span class="badge badge-sm badge-outline">BOX</span> に保存されます。
+			{t('settingsTools.import.descVault')}<br />
+			{t('settingsTools.import.descFormats')}<br />
+			{t('settingsTools.import.descFrontmatter')}<br />
+			{t('settingsTools.import.intoBoxPrefix')}
+			<span class="badge badge-sm badge-outline">BOX</span>{t('settingsTools.import.intoBoxSuffix')}
 		</p>
 	</div>
 
 	<!-- インポート手順 -->
 	<div class="collapse-arrow bg-base-200 rounded-box collapse">
 		<input type="checkbox" />
-		<div class="collapse-title font-medium">Obsidianからのエクスポート手順</div>
+		<div class="collapse-title font-medium">{t('settingsTools.import.howToTitle')}</div>
 		<div class="collapse-content space-y-1 text-sm">
 			<ol class="list-inside list-decimal space-y-1">
-				<li>ObsidianのVaultフォルダを開く</li>
-				<li>フォルダ全体（または必要なフォルダ）を選択してZIPに圧縮</li>
-				<li>できあがったZIPファイルをここにドロップするかファイル選択してインポート</li>
+				<li>{t('settingsTools.import.step1')}</li>
+				<li>{t('settingsTools.import.step2')}</li>
+				<li>{t('settingsTools.import.step3')}</li>
 			</ol>
 			<p class="text-base-content/60 mt-2">
-				※ フォルダ構造は無視されます。すべてのMarkdownファイルがBOXにインポートされます。<br />
-				※ 同じタイトルのノートが既にある場合はスキップされます。<br />
-				※ 大量のファイルは自動で分割して処理されます（進捗が表示されます）。
+				{t('settingsTools.import.noteFolderStructure')}<br />
+				{t('settingsTools.import.noteSameTitle')}<br />
+				{t('settingsTools.import.noteLargeFiles')}
 			</p>
 		</div>
 	</div>
@@ -216,7 +220,7 @@
 	<!-- ドロップゾーン -->
 	<div
 		role="button"
-		aria-label="ファイルドロップエリア"
+		aria-label={t('settingsTools.import.dropzoneAria')}
 		class="border-base-content/20 rounded-box flex min-h-40 cursor-pointer flex-col items-center justify-center gap-3 border-2 border-dashed p-8 transition-colors {isDragging
 			? 'border-primary bg-primary/10'
 			: 'hover:border-primary/50 hover:bg-base-200'}"
@@ -229,8 +233,8 @@
 	>
 		<div class="text-4xl">{isDragging ? '📂' : '📤'}</div>
 		<div class="text-center">
-			<p class="font-medium">ここにファイルをドロップ</p>
-			<p class="text-base-content/60 text-sm">または クリックして選択</p>
+			<p class="font-medium">{t('settingsTools.import.dropHere')}</p>
+			<p class="text-base-content/60 text-sm">{t('settingsTools.import.orClick')}</p>
 		</div>
 		<div class="text-base-content/40 flex gap-2 text-xs">
 			<span class="badge badge-xs badge-outline">.zip</span>
@@ -254,9 +258,11 @@
 	{#if hasAnyFiles}
 		<div class="space-y-2">
 			<div class="flex items-center justify-between">
-				<h3 class="text-sm font-medium">選択されたファイル（{selectedFiles.length}件）</h3>
+				<h3 class="text-sm font-medium">
+					{t('settingsTools.import.selectedFiles', { count: selectedFiles.length })}
+				</h3>
 				<button class="btn btn-ghost btn-xs" onclick={clearAll} disabled={isLoading}>
-					クリア
+					{t('settingsTools.import.clear')}
 				</button>
 			</div>
 			<ul class="bg-base-200 rounded-box divide-base-300 max-h-48 divide-y overflow-y-auto">
@@ -269,7 +275,7 @@
 							class="btn btn-ghost btn-xs"
 							onclick={() => removeFile(i)}
 							disabled={isLoading}
-							aria-label="削除"
+							aria-label={t('settingsTools.import.removeAria')}
 						>
 							✕
 						</button>
@@ -287,9 +293,9 @@
 	>
 		{#if isLoading}
 			<span class="loading loading-spinner loading-sm"></span>
-			インポート中...
+			{t('settingsTools.import.importing')}
 		{:else}
-			📥 インポート開始
+			{t('settingsTools.import.startButton')}
 		{/if}
 	</button>
 
@@ -297,8 +303,13 @@
 	{#if isLoading && progress.total > 0}
 		<div class="space-y-1">
 			<div class="text-base-content/60 flex justify-between text-xs">
-				<span>処理中...</span>
-				<span>{progress.current} / {progress.total} ノート</span>
+				<span>{t('settingsTools.import.processing')}</span>
+				<span
+					>{t('settingsTools.import.progressCount', {
+						current: progress.current,
+						total: progress.total
+					})}</span
+				>
 			</div>
 			<progress
 				class="progress progress-primary w-full"
@@ -318,37 +329,45 @@
 	<!-- インポート結果 -->
 	{#if result}
 		<div class="rounded-box border-success space-y-3 border p-4">
-			<h3 class="text-success flex items-center gap-2 font-bold">✅ インポート完了</h3>
+			<h3 class="text-success flex items-center gap-2 font-bold">
+				{t('settingsTools.import.resultTitle')}
+			</h3>
 			<div class="grid grid-cols-2 gap-3">
 				<div class="bg-base-200 rounded-box p-3 text-center">
 					<div class="text-2xl font-bold">{result.importedCount}</div>
-					<div class="text-base-content/60 text-xs">インポート成功</div>
+					<div class="text-base-content/60 text-xs">
+						{t('settingsTools.import.importedSuccess')}
+					</div>
 				</div>
 				{#if result.skippedCount > 0}
 					<div class="bg-base-200 rounded-box p-3 text-center">
 						<div class="text-2xl font-bold">{result.skippedCount}</div>
-						<div class="text-base-content/60 text-xs">スキップ</div>
+						<div class="text-base-content/60 text-xs">{t('settingsTools.import.skipped')}</div>
 					</div>
 				{/if}
 			</div>
 			{#if result.errors.length > 0}
 				<div class="alert alert-warning">
 					<div class="w-full">
-						<p class="text-sm font-medium">一部のファイルのインポートに失敗しました:</p>
+						<p class="text-sm font-medium">{t('settingsTools.import.someFailed')}</p>
 						<ul class="mt-1 list-inside list-disc space-y-0.5 text-xs">
 							{#each result.errors.slice(0, 10) as err (err)}
 								<li>{err}</li>
 							{/each}
 							{#if result.errors.length > 10}
-								<li>…ほか {result.errors.length - 10} 件</li>
+								<li>
+									{t('settingsTools.import.moreErrors', { count: result.errors.length - 10 })}
+								</li>
 							{/if}
 						</ul>
 					</div>
 				</div>
 			{/if}
 			<p class="text-base-content/60 text-sm">
-				インポートされたノートは
-				<a href="/home/box" class="link link-primary">BOX</a> で確認できます。
+				{t('settingsTools.import.resultBoxPrefix')}
+				<a href="/home/box" class="link link-primary">BOX</a>{t(
+					'settingsTools.import.resultBoxSuffix'
+				)}
 			</p>
 		</div>
 	{/if}

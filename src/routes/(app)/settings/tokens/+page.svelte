@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { PageData, ActionData, SubmitFunction } from './$types';
+	import { t, currentLocale } from '$lib/i18n/t.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
@@ -10,14 +11,16 @@
 	let generatedToken = $derived(form && 'token' in form ? form.token : null);
 	let errorMessage = $derived(form && form.success === false ? form.message : null);
 
-	const dateFormatter = new Intl.DateTimeFormat('ja-JP', {
-		year: 'numeric',
-		month: '2-digit',
-		day: '2-digit',
-		hour: '2-digit',
-		minute: '2-digit',
-		timeZone: 'Asia/Tokyo'
-	});
+	const dateFormatter = $derived(
+		new Intl.DateTimeFormat(currentLocale() === 'en' ? 'en-US' : 'ja-JP', {
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit',
+			timeZone: 'Asia/Tokyo'
+		})
+	);
 
 	function formatDateTime(value: Date | string | null): string {
 		if (!value) return '—';
@@ -45,16 +48,17 @@
 			copied = true;
 			setTimeout(() => (copied = false), 2000);
 		} catch {
-			alert('コピーに失敗しました。トークンを選択して手動でコピーしてください。');
+			alert(t('settings.tokens.copyFailed'));
 		}
 	}
 </script>
 
-<h1 class="text-2xl font-bold">APIトークン</h1>
+<h1 class="text-2xl font-bold">{t('settings.tokens.title')}</h1>
 <p class="text-base-content/60 mt-2 text-sm">
-	MCPサーバーや外部スクリプトからSazanamiのAPIを利用するための個人アクセストークンです。<code
-		class="bg-base-200 rounded px-1">Authorization: Bearer sznm_...</code
-	> の形式で送信します。
+	{t('settings.tokens.intro')}<code class="bg-base-200 rounded px-1"
+		>Authorization: Bearer sznm_...</code
+	>
+	{t('settings.tokens.introSuffix')}
 </p>
 
 {#if errorMessage}
@@ -73,9 +77,9 @@
 		class="card bg-warning/10 border-warning/50 rounded-box mt-6 border shadow"
 	>
 		<div class="card-body gap-3">
-			<h2 class="card-title text-lg">トークンを発行しました</h2>
+			<h2 class="card-title text-lg">{t('settings.tokens.issuedTitle')}</h2>
 			<p class="text-sm font-semibold">
-				この画面を閉じると二度と表示されません。今すぐ安全な場所にコピーしてください。
+				{t('settings.tokens.issuedWarning')}
 			</p>
 			<div class="flex flex-col gap-2 sm:flex-row sm:items-start">
 				<code
@@ -83,7 +87,7 @@
 					>{generatedToken}</code
 				>
 				<button type="button" class="btn btn-sm btn-outline shrink-0" onclick={copyToken}>
-					{copied ? 'コピーしました' : 'コピー'}
+					{copied ? t('settings.tokens.copied') : t('settings.tokens.copy')}
 				</button>
 			</div>
 		</div>
@@ -92,7 +96,7 @@
 
 <div class="card bg-base-100 border-base-200/70 rounded-box mt-6 border shadow">
 	<div class="card-body">
-		<h2 class="card-title text-lg">新しいトークンを発行</h2>
+		<h2 class="card-title text-lg">{t('settings.tokens.createTitle')}</h2>
 
 		<form
 			method="POST"
@@ -102,28 +106,33 @@
 		>
 			<div class="form-control">
 				<label class="label" for="name">
-					<span class="label-text font-medium">トークン名 <span class="text-error">*</span></span>
+					<span class="label-text font-medium"
+						>{t('settings.tokens.nameLabel')} <span class="text-error">*</span></span
+					>
 				</label>
 				<input
 					id="name"
 					name="name"
 					type="text"
 					class="input input-bordered w-full max-w-md"
-					placeholder="例: MCPサーバー用"
+					placeholder={t('settings.tokens.namePlaceholder')}
 					maxlength="60"
 					required
 				/>
 				<p class="text-base-content/50 mt-1 text-xs">
-					用途が分かる名前を付けてください（60文字以内）
+					{t('settings.tokens.nameHint')}
 				</p>
 			</div>
 
 			<fieldset class="form-control">
-				<legend class="label-text font-medium">スコープ</legend>
+				<legend class="label-text font-medium">{t('settings.tokens.scopesLabel')}</legend>
 				<div class="mt-1 flex flex-col gap-2">
 					<label class="flex items-center gap-2 text-sm">
 						<input type="checkbox" class="checkbox checkbox-primary checkbox-sm" checked disabled />
-						<span>read <span class="text-base-content/50">（読み取り・常に付与）</span></span>
+						<span
+							>read <span class="text-base-content/50">{t('settings.tokens.scopeReadHint')}</span
+							></span
+						>
 					</label>
 					<label class="flex cursor-pointer items-center gap-2 text-sm">
 						<input
@@ -132,29 +141,32 @@
 							value="write"
 							class="checkbox checkbox-primary checkbox-sm"
 						/>
-						<span>write <span class="text-base-content/50">（書き込み）</span></span>
+						<span
+							>write <span class="text-base-content/50">{t('settings.tokens.scopeWriteHint')}</span
+							></span
+						>
 					</label>
 				</div>
 			</fieldset>
 
 			<div class="form-control">
 				<label class="label" for="expiresInDays">
-					<span class="label-text font-medium">有効期限</span>
+					<span class="label-text font-medium">{t('settings.tokens.expiryLabel')}</span>
 				</label>
 				<select
 					id="expiresInDays"
 					name="expiresInDays"
 					class="select select-bordered w-full max-w-xs"
 				>
-					<option value="30">30日</option>
-					<option value="90" selected>90日</option>
-					<option value="365">1年</option>
-					<option value="">無期限</option>
+					<option value="30">{t('settings.tokens.expiry30')}</option>
+					<option value="90" selected>{t('settings.tokens.expiry90')}</option>
+					<option value="365">{t('settings.tokens.expiry1y')}</option>
+					<option value="">{t('settings.tokens.expiryNever')}</option>
 				</select>
 			</div>
 
 			<div>
-				<button type="submit" class="btn btn-primary">発行する</button>
+				<button type="submit" class="btn btn-primary">{t('settings.tokens.issue')}</button>
 			</div>
 		</form>
 	</div>
@@ -162,22 +174,22 @@
 
 <div class="card bg-base-100 border-base-200/70 rounded-box mt-8 border shadow">
 	<div class="card-body">
-		<h2 class="card-title text-lg">発行済みトークン</h2>
+		<h2 class="card-title text-lg">{t('settings.tokens.issuedListTitle')}</h2>
 
 		{#if data.tokens.length === 0}
-			<p class="text-base-content/60 text-sm">まだトークンはありません。</p>
+			<p class="text-base-content/60 text-sm">{t('settings.tokens.empty')}</p>
 		{:else}
 			<div class="overflow-x-auto">
 				<table class="table-sm table">
 					<thead>
 						<tr>
-							<th>名前</th>
-							<th>プレフィックス</th>
-							<th>スコープ</th>
-							<th>最終使用</th>
-							<th>有効期限</th>
-							<th>状態</th>
-							<th class="text-right">操作</th>
+							<th>{t('settings.tokens.colName')}</th>
+							<th>{t('settings.tokens.colPrefix')}</th>
+							<th>{t('settings.tokens.colScopes')}</th>
+							<th>{t('settings.tokens.colLastUsed')}</th>
+							<th>{t('settings.tokens.colExpires')}</th>
+							<th>{t('settings.tokens.colStatus')}</th>
+							<th class="text-right">{t('settings.tokens.colActions')}</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -193,18 +205,28 @@
 									</div>
 								</td>
 								<td class="text-xs">
-									{token.lastUsedAt ? formatDateTime(token.lastUsedAt) : '未使用'}
+									{token.lastUsedAt
+										? formatDateTime(token.lastUsedAt)
+										: t('settings.tokens.lastUsedNever')}
 								</td>
 								<td class="text-xs">
-									{token.expiresAt ? formatDateTime(token.expiresAt) : '無期限'}
+									{token.expiresAt
+										? formatDateTime(token.expiresAt)
+										: t('settings.tokens.expiryNever')}
 								</td>
 								<td>
 									{#if token.status === 'revoked'}
-										<span class="badge badge-error badge-sm">失効</span>
+										<span class="badge badge-error badge-sm"
+											>{t('settings.tokens.statusRevoked')}</span
+										>
 									{:else if token.status === 'expired'}
-										<span class="badge badge-warning badge-sm">期限切れ</span>
+										<span class="badge badge-warning badge-sm"
+											>{t('settings.tokens.statusExpired')}</span
+										>
 									{:else}
-										<span class="badge badge-success badge-sm">有効</span>
+										<span class="badge badge-success badge-sm"
+											>{t('settings.tokens.statusActive')}</span
+										>
 									{/if}
 								</td>
 								<td class="text-right">
@@ -215,16 +237,12 @@
 												type="submit"
 												class="btn btn-ghost text-error btn-xs"
 												onclick={(e) => {
-													if (
-														!confirm(
-															`「${token.name}」を失効させますか？この操作は取り消せません。`
-														)
-													) {
+													if (!confirm(t('settings.tokens.revokeConfirm', { name: token.name }))) {
 														e.preventDefault();
 													}
 												}}
 											>
-												失効
+												{t('settings.tokens.revoke')}
 											</button>
 										</form>
 									{/if}

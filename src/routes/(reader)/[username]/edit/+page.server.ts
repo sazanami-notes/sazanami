@@ -7,6 +7,8 @@ import { createAuth } from '$lib/server/auth';
 const auth = createAuth();
 import { ulid } from 'ulid';
 import { getStorageDriver } from '$lib/server/storage';
+import { translate } from '$lib/i18n';
+import { localeFromRequest } from '$lib/server/locale';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const identifier = params.username;
@@ -50,6 +52,7 @@ export const actions: Actions = {
 		if (!sessionUser) {
 			throw error(401, 'Unauthorized');
 		}
+		const locale = localeFromRequest(event.cookies, event.request.headers.get('accept-language'));
 
 		const formData = await event.request.formData();
 		const name = formData.get('name')?.toString().trim();
@@ -58,7 +61,13 @@ export const actions: Actions = {
 		const imageFile = formData.get('image') as File | null;
 
 		if (!name) {
-			return fail(400, { name, username, bio, error: '名前は必須です' });
+			return fail(400, {
+				name,
+				username,
+				bio,
+				error: translate(locale, 'auth.profileEdit.errorNameRequired'),
+				errorField: 'name'
+			});
 		}
 
 		if (username !== null && !/^[a-zA-Z0-9_-]+$/.test(username)) {
@@ -66,7 +75,8 @@ export const actions: Actions = {
 				name,
 				username,
 				bio,
-				error: 'ユーザー名は半角英数字と_-のみ使用できます'
+				error: translate(locale, 'auth.profileEdit.errorUsernameInvalid'),
+				errorField: 'username'
 			});
 		}
 
@@ -121,9 +131,20 @@ export const actions: Actions = {
 				(err as Error).message?.includes('UNIQUE constraint failed') ||
 				(err as Error).message?.includes('already exists')
 			) {
-				return fail(400, { name, username, bio, error: 'このユーザー名は既に使用されています' });
+				return fail(400, {
+					name,
+					username,
+					bio,
+					error: translate(locale, 'auth.profileEdit.errorUsernameTaken'),
+					errorField: 'username'
+				});
 			}
-			return fail(500, { name, username, bio, error: 'プロフィールの更新に失敗しました' });
+			return fail(500, {
+				name,
+				username,
+				bio,
+				error: translate(locale, 'auth.profileEdit.errorUpdateFailed')
+			});
 		}
 
 		// ユーザー名が変更された場合は新しいURLへリダイレクト

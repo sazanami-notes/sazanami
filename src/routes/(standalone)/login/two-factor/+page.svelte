@@ -3,6 +3,7 @@
 	import { goto, invalidateAll } from '$app/navigation';
 
 	import { page } from '$app/state';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let mode = $state<'totp' | 'backup'>('totp');
 	let code = $state('');
@@ -28,7 +29,7 @@
 			}
 
 			if (result.error) {
-				error = result.error.message || '認証に失敗しました。';
+				error = result.error.message || t('auth.twoFactor.failed');
 			} else {
 				// 認証成功
 				await invalidateAll();
@@ -39,7 +40,7 @@
 			}
 		} catch (e) {
 			console.error('2FA verification error:', e);
-			error = '予期せぬエラーが発生しました。';
+			error = t('auth.common.unexpectedError');
 		} finally {
 			isLoading = false;
 		}
@@ -55,14 +56,14 @@
 <div class="container" style="max-width: 400px; margin: 4rem auto;">
 	<div class="card bg-base-100 border-base-200 border shadow-xl">
 		<div class="card-body">
-			<h2 class="card-title mb-2 text-2xl font-bold">2要素認証</h2>
+			<h2 class="card-title mb-2 text-2xl font-bold">{t('auth.twoFactor.title')}</h2>
 
 			{#if mode === 'totp'}
 				<p class="mb-6 text-sm opacity-70">
-					認証アプリ（Google Authenticator等）に表示されている6桁のコードを入力してください。
+					{t('auth.twoFactor.totpDescription')}
 				</p>
 			{:else}
-				<p class="mb-6 text-sm opacity-70">保存しておいたバックアップコードを入力してください。</p>
+				<p class="mb-6 text-sm opacity-70">{t('auth.twoFactor.backupDescription')}</p>
 			{/if}
 
 			<form onsubmit={handleSubmit} class="space-y-4">
@@ -87,7 +88,9 @@
 				<div class="form-control">
 					<label class="label" for="code">
 						<span class="label-text font-medium">
-							{mode === 'totp' ? '認証コード' : 'バックアップコード'}
+							{mode === 'totp'
+								? t('auth.twoFactor.codeLabel')
+								: t('auth.twoFactor.backupCodeLabel')}
 						</span>
 					</label>
 					<input
@@ -95,7 +98,7 @@
 						name="code"
 						type="text"
 						inputmode={mode === 'totp' ? 'numeric' : 'text'}
-						placeholder={mode === 'totp' ? '123456' : 'バックアップコードを入力'}
+						placeholder={mode === 'totp' ? '123456' : t('auth.twoFactor.backupPlaceholder')}
 						class="input input-bordered h-16 text-center font-mono text-2xl"
 						class:tracking-[0.5em]={mode === 'totp'}
 						bind:value={code}
@@ -117,21 +120,23 @@
 						{#if isLoading}
 							<span class="loading loading-spinner"></span>
 						{/if}
-						認証してログイン
+						{t('auth.twoFactor.submit')}
 					</button>
 				</div>
 			</form>
 
 			<div class="mt-4 text-center">
 				<button type="button" class="btn btn-ghost btn-sm text-sm opacity-70" onclick={toggleMode}>
-					{mode === 'totp' ? 'バックアップコードを使用する' : '認証アプリを使用する'}
+					{mode === 'totp' ? t('auth.twoFactor.useBackup') : t('auth.twoFactor.useTotp')}
 				</button>
 			</div>
 
 			<div class="divider"></div>
 
 			<div class="text-center">
-				<a href="/login" class="link link-hover text-sm opacity-70">ログインに戻る</a>
+				<a href="/login" class="link link-hover text-sm opacity-70"
+					>{t('auth.twoFactor.backToLogin')}</a
+				>
 			</div>
 		</div>
 	</div>

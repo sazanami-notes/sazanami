@@ -5,6 +5,8 @@ import { apiTokens } from '$lib/server/db/schema';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { generateRawToken, sha256Hex, parseScopes, type ApiScope } from '$lib/server/api-auth';
 import { getSessionCached } from '$lib/server/auth-session';
+import { translate } from '$lib/i18n';
+import { localeFromRequest } from '$lib/server/locale';
 
 const MAX_NAME_LENGTH = 60;
 const MIN_EXPIRY_DAYS = 1;
@@ -49,23 +51,30 @@ export const load: PageServerLoad = async ({ request }) => {
 };
 
 export const actions: Actions = {
-	create: async ({ request }) => {
+	create: async ({ request, cookies }) => {
 		const sessionData = await getSessionCached(request.headers);
+		const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
 
 		if (!sessionData?.session) {
-			return fail(401, { success: false, message: 'ログインが必要です。' });
+			return fail(401, {
+				success: false,
+				message: translate(locale, 'settings.tokens.errLoginRequired')
+			});
 		}
 
 		const formData = await request.formData();
 		const name = String(formData.get('name') ?? '').trim();
 
 		if (!name) {
-			return fail(400, { success: false, message: 'トークン名を入力してください。' });
+			return fail(400, {
+				success: false,
+				message: translate(locale, 'settings.tokens.errNameRequired')
+			});
 		}
 		if (name.length > MAX_NAME_LENGTH) {
 			return fail(400, {
 				success: false,
-				message: `トークン名は${MAX_NAME_LENGTH}文字以内にしてください。`
+				message: translate(locale, 'settings.tokens.errNameTooLong', { max: MAX_NAME_LENGTH })
 			});
 		}
 
@@ -85,7 +94,10 @@ export const actions: Actions = {
 			if (!Number.isInteger(days) || days < MIN_EXPIRY_DAYS || days > MAX_EXPIRY_DAYS) {
 				return fail(400, {
 					success: false,
-					message: `有効期限は${MIN_EXPIRY_DAYS}〜${MAX_EXPIRY_DAYS}日の範囲で指定してください。`
+					message: translate(locale, 'settings.tokens.errExpiryRange', {
+						min: MIN_EXPIRY_DAYS,
+						max: MAX_EXPIRY_DAYS
+					})
 				});
 			}
 			expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
@@ -107,29 +119,39 @@ export const actions: Actions = {
 			});
 		} catch (e) {
 			console.error('Failed to create API token:', e);
-			return fail(500, { success: false, message: 'トークンの発行に失敗しました。' });
+			return fail(500, {
+				success: false,
+				message: translate(locale, 'settings.tokens.errCreateFailed')
+			});
 		}
 
 		return {
 			success: true,
 			// 平文トークンはこの戻り値でのみ返す。DBにはSHA-256ハッシュしか保存しない。
 			token: raw,
-			message: `「${name}」のトークンを発行しました。`
+			message: translate(locale, 'settings.tokens.created', { name })
 		};
 	},
 
-	revoke: async ({ request }) => {
+	revoke: async ({ request, cookies }) => {
 		const sessionData = await getSessionCached(request.headers);
+		const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
 
 		if (!sessionData?.session) {
-			return fail(401, { success: false, message: 'ログインが必要です。' });
+			return fail(401, {
+				success: false,
+				message: translate(locale, 'settings.tokens.errLoginRequired')
+			});
 		}
 
 		const formData = await request.formData();
 		const id = String(formData.get('id') ?? '').trim();
 
 		if (!id) {
-			return fail(400, { success: false, message: 'トークンIDが指定されていません。' });
+			return fail(400, {
+				success: false,
+				message: translate(locale, 'settings.tokens.errIdRequired')
+			});
 		}
 
 		try {
@@ -148,14 +170,17 @@ export const actions: Actions = {
 			if (!updated) {
 				return fail(404, {
 					success: false,
-					message: 'トークンが見つかりません（すでに失効している可能性があります）。'
+					message: translate(locale, 'settings.tokens.errNotFound')
 				});
 			}
 		} catch (e) {
 			console.error('Failed to revoke API token:', e);
-			return fail(500, { success: false, message: 'トークンの失効に失敗しました。' });
+			return fail(500, {
+				success: false,
+				message: translate(locale, 'settings.tokens.errRevokeFailed')
+			});
 		}
 
-		return { success: true, message: 'トークンを失効させました。' };
+		return { success: true, message: translate(locale, 'settings.tokens.revoked') };
 	}
 };

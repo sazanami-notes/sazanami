@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { emailPassword } from '$lib/auth-client';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let {
 		email = $bindable(''),
@@ -18,7 +19,7 @@
 	const forgotPassword = async () => {
 		if (isLoading) return;
 		if (!email) {
-			error = 'メールアドレスを入力してください。';
+			error = t('auth.common.emailRequired');
 			return;
 		}
 
@@ -33,14 +34,14 @@
 			});
 
 			if (forgotError) {
-				error = forgotError.message || 'パスワード再設定メールの送信に失敗しました。';
+				error = forgotError.message || t('auth.forgot.failed');
 			} else {
-				message = 'パスワード再設定用のメールを送信しました。';
+				message = t('auth.forgot.sent');
 				onclose?.();
 			}
 		} catch (e) {
 			console.error('Forgot password error:', e);
-			error = '予期せぬエラーが発生しました。';
+			error = t('auth.common.unexpectedError');
 		} finally {
 			isLoading = false;
 		}
@@ -54,7 +55,7 @@
 				>✕</button
 			>
 		</form>
-		<h3 class="mb-4 text-lg font-bold">パスワードを忘れた場合</h3>
+		<h3 class="mb-4 text-lg font-bold">{t('auth.forgot.title')}</h3>
 		{#if error}
 			<div role="alert" class="alert alert-error mb-4">
 				<span class="text-sm">{error}</span>
@@ -67,7 +68,9 @@
 			}}
 		>
 			<div class="form-control mb-6">
-				<label class="label" for="email_forgot"><span class="label-text">Email</span></label>
+				<label class="label" for="email_forgot"
+					><span class="label-text">{t('auth.forgot.emailLabel')}</span></label
+				>
 				<input
 					id="email_forgot"
 					name="email"
@@ -81,7 +84,7 @@
 			<div class="modal-action">
 				<button type="submit" class="btn btn-primary w-full" disabled={isLoading}>
 					{#if isLoading}<span class="loading loading-spinner"></span>{/if}
-					再設定メールを送信
+					{t('auth.forgot.submit')}
 				</button>
 			</div>
 		</form>

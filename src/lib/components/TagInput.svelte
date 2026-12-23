@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/t.svelte';
+
 	/**
 	 * タグ入力UI。
 	 * - チップ表示 + 入力欄 + 既存タグのサジェスト
@@ -8,7 +10,7 @@
 	let {
 		tags = [],
 		suggestions = [],
-		placeholder = 'タグを追加',
+		placeholder,
 		disabled = false,
 		onchange
 	}: {
@@ -82,7 +84,7 @@
 			<button
 				type="button"
 				class="hover:bg-base-300 rounded-full p-0.5 leading-none"
-				aria-label="{tag} を外す"
+				aria-label={t('editor.tag.remove', { tag })}
 				{disabled}
 				onclick={() => remove(tag)}
 			>
@@ -99,7 +101,7 @@
 		<input
 			type="text"
 			bind:value={inputValue}
-			{placeholder}
+			placeholder={placeholder ?? t('editor.tag.placeholder')}
 			{disabled}
 			class="input input-ghost input-xs w-28 focus:w-40"
 			onkeydown={handleKeydown}
@@ -121,7 +123,7 @@
 				{#if canCreate}
 					<li>
 						<button type="button" onclick={() => commit(trimmedInput)} class="text-xs">
-							新規タグ「{trimmedInput}」を作成
+							{t('editor.tag.create', { name: trimmedInput })}
 						</button>
 					</li>
 				{/if}

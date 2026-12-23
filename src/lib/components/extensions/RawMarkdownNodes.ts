@@ -1,4 +1,15 @@
 import { Node, mergeAttributes } from '@tiptap/core';
+import { t } from '$lib/i18n/t.svelte';
+import { translate } from '$lib/i18n';
+
+/** UI文言を現在のロケールで返す（Svelte の文脈外では ja にフォールバック）。 */
+function ui(key: string, params?: Record<string, string | number>): string {
+	try {
+		return t(key, params);
+	} catch {
+		return translate('ja', key, params);
+	}
+}
 import {
 	BLOCK_PLACEHOLDER_RE,
 	BLOCK_PLACEHOLDER_START,
@@ -36,7 +47,7 @@ export const RawMarkdownBlock = Node.create({
 			mergeAttributes(HTMLAttributes, {
 				class: 'raw-markdown-block',
 				'data-raw-markdown': 'true',
-				title: 'この部分は原文のまま保持されます（Markdownとして未対応の記法）'
+				title: ui('editor.rawMarkdown.title')
 			}),
 			node.attrs.raw ?? ''
 		];

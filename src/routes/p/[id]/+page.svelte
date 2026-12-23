@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { format } from 'date-fns';
-	import { ja } from 'date-fns/locale';
+	import { enUS, ja } from 'date-fns/locale';
+	import { currentLocale, t } from '$lib/i18n/t.svelte';
 	import { customMarked } from '$lib/utils/markdown-renderer';
 	import { sanitizeHtml } from '$lib/utils/sanitize';
 
@@ -9,8 +10,13 @@
 
 	const profileHref = $derived(`/${data.author.username || data.author.id}`);
 	const handle = $derived(data.author.username || data.author.id);
+	const dateLocale = $derived(currentLocale() === 'en' ? enUS : ja);
 	const updatedAt = $derived(
-		format(new Date(data.note.updatedAt), 'yyyy年M月d日 HH:mm', { locale: ja })
+		format(
+			new Date(data.note.updatedAt),
+			currentLocale() === 'en' ? 'MMM d, yyyy HH:mm' : 'yyyy年M月d日 HH:mm',
+			{ locale: dateLocale }
+		)
 	);
 	const renderedContent = $derived(
 		sanitizeHtml(customMarked.parse(data.note.content || '', { breaks: true }) as string)
@@ -24,7 +30,7 @@
 	<!-- OGP: SNSでカード表示させるためのメタ情報（公開ノートのみ到達できる） -->
 	<meta property="og:type" content={data.ogp.type} />
 	<meta property="og:site_name" content={data.ogp.siteName} />
-	<meta property="og:locale" content="ja_JP" />
+	<meta property="og:locale" content={currentLocale() === 'en' ? 'en_US' : 'ja_JP'} />
 	<meta property="og:title" content={data.ogp.title} />
 	<meta property="og:description" content={data.ogp.description} />
 	<meta property="og:url" content={data.ogp.url} />
@@ -47,10 +53,11 @@
 <article>
 	<header class="mb-5">
 		<h1 class="text-2xl leading-tight font-bold break-words md:text-3xl">
-			{data.note.title || '無題のノート'}
+			{data.note.title || t('auth.common.untitled')}
 		</h1>
 		<p class="text-base-content/50 mt-2 text-xs">
-			更新: <time datetime={new Date(data.note.updatedAt).toISOString()}>{updatedAt}</time>
+			{t('auth.publicNote.updated')}
+			<time datetime={new Date(data.note.updatedAt).toISOString()}>{updatedAt}</time>
 		</p>
 	</header>
 
@@ -60,7 +67,7 @@
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
 				{@html renderedContent}
 			{:else}
-				<p class="text-base-content/50">本文はありません。</p>
+				<p class="text-base-content/50">{t('auth.common.emptyBody')}</p>
 			{/if}
 		</div>
 	</div>
@@ -70,7 +77,9 @@
 			href={`/p/${item.id}`}
 			class="card bg-base-100 border-base-200/70 rounded-box block border p-3 shadow transition-shadow hover:shadow-md"
 		>
-			<h3 class="line-clamp-2 text-sm font-bold">{item.title || '無題のノート'}</h3>
+			<h3 class="line-clamp-2 text-sm font-bold">
+				{item.title || t('auth.common.untitled')}
+			</h3>
 			{#if item.excerpt}
 				<p class="text-base-content/60 mt-1 line-clamp-2 text-xs">{item.excerpt}</p>
 			{/if}
@@ -79,7 +88,9 @@
 					<span class="truncate">@{item.authorUsername || item.authorName}</span>
 				{/if}
 				<span class="ml-auto shrink-0">
-					{format(new Date(item.updatedAt), 'yyyy/M/d', { locale: ja })}
+					{format(new Date(item.updatedAt), currentLocale() === 'en' ? 'M/d/yyyy' : 'yyyy/M/d', {
+						locale: dateLocale
+					})}
 				</span>
 			</div>
 		</a>
@@ -88,7 +99,7 @@
 	{#if data.related.linked.length > 0}
 		<section class="mt-8">
 			<h2 class="text-base-content/60 mb-3 text-sm font-semibold">
-				🔗 このノートからのリンク
+				🔗 {t('auth.publicNote.linkedNotes')}
 				<span class="text-base-content/40 font-normal">{data.related.linked.length}</span>
 			</h2>
 			<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
@@ -102,7 +113,7 @@
 	{#if data.related.sameAuthor.length > 0}
 		<section class="mt-8">
 			<h2 class="text-base-content/60 mb-3 text-sm font-semibold">
-				🧭 この人の関連ノート
+				🧭 {t('auth.publicNote.sameAuthor')}
 				<span class="text-base-content/40 font-normal">{data.related.sameAuthor.length}</span>
 			</h2>
 			<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
@@ -116,7 +127,7 @@
 	{#if data.related.otherAuthors.length > 0}
 		<section class="mt-8">
 			<h2 class="text-base-content/60 mb-3 text-sm font-semibold">
-				🌐 ほかの人の関連ノート
+				🌐 {t('auth.publicNote.otherAuthors')}
 				<span class="text-base-content/40 font-normal">{data.related.otherAuthors.length}</span>
 			</h2>
 			<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
@@ -146,7 +157,9 @@
 				</span>
 			{/if}
 			<span class="min-w-0 flex-1">
-				<span class="text-base-content/50 block text-[11px]">このノートを書いた人</span>
+				<span class="text-base-content/50 block text-[11px]"
+					>{t('auth.publicNote.authorHeading')}</span
+				>
 				<span class="block truncate text-sm font-bold">
 					{data.author.name}
 					<span class="text-base-content/50 font-mono font-normal">@{handle}</span>

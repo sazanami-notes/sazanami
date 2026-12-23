@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { t } from '$lib/i18n/t.svelte';
 	import type { PageServerData, ActionData } from './$types';
 
 	export let data: PageServerData;
@@ -22,13 +23,14 @@
 </script>
 
 <svelte:head>
-	<title>プロフィール編集 - Sazanami</title>
+	<title>{t('auth.profileEdit.title')}</title>
 </svelte:head>
 
 <div class="mx-auto w-full max-w-2xl">
 	<div class="mb-6 flex items-center justify-between">
-		<h1 class="text-3xl font-bold">プロフィールの編集</h1>
-		<a href="/{data.profile.username || data.profile.id}" class="btn btn-ghost btn-sm">キャンセル</a
+		<h1 class="text-3xl font-bold">{t('auth.profileEdit.heading')}</h1>
+		<a href="/{data.profile.username || data.profile.id}" class="btn btn-ghost btn-sm"
+			>{t('auth.profileEdit.cancel')}</a
 		>
 	</div>
 
@@ -68,13 +70,13 @@
 				<!-- Profile Image -->
 				<div class="form-control w-full">
 					<label class="label" for="image">
-						<span class="label-text font-semibold">プロフィール画像</span>
+						<span class="label-text font-semibold">{t('auth.profileEdit.imageLabel')}</span>
 					</label>
 					<div class="flex items-center gap-4">
 						<div class="avatar">
 							<div class="ring-primary ring-offset-base-100 w-24 rounded-full ring ring-offset-2">
 								{#if imagePreview}
-									<img src={imagePreview} alt="プロフィールプレビュー" />
+									<img src={imagePreview} alt={t('auth.profileEdit.imageAlt')} />
 								{:else}
 									<div
 										class="bg-neutral text-neutral-content flex h-full w-full items-center justify-center text-2xl font-bold"
@@ -98,15 +100,15 @@
 				<!-- 表示名 -->
 				<div class="form-control w-full">
 					<label class="label" for="name">
-						<span class="label-text font-semibold">表示名</span>
+						<span class="label-text font-semibold">{t('auth.profileEdit.displayNameLabel')}</span>
 					</label>
 					<input
 						type="text"
 						id="name"
 						name="name"
-						placeholder="表示名を入力"
+						placeholder={t('auth.profileEdit.displayNamePlaceholder')}
 						class="input input-bordered w-full"
-						class:input-error={form?.error?.includes('名前')}
+						class:input-error={(form as { errorField?: string } | null)?.errorField === 'name'}
 						value={form?.name ?? data.profile.name}
 						required
 					/>
@@ -115,8 +117,10 @@
 				<!-- ユーザー名 (ID) -->
 				<div class="form-control w-full">
 					<label class="label" for="username">
-						<span class="label-text font-semibold">ユーザー名 (@)</span>
-						<span class="label-text-alt text-base-content/60">URLになります</span>
+						<span class="label-text font-semibold">{t('auth.profileEdit.usernameLabel')}</span>
+						<span class="label-text-alt text-base-content/60"
+							>{t('auth.profileEdit.usernameHint')}</span
+						>
 					</label>
 					<div class="relative">
 						<span
@@ -130,15 +134,16 @@
 							name="username"
 							placeholder="username"
 							class="input input-bordered w-full pl-8 font-mono"
-							class:input-error={form?.error?.includes('ユーザー名')}
+							class:input-error={(form as { errorField?: string } | null)?.errorField ===
+								'username'}
 							value={form?.username ?? data.profile.username ?? ''}
 							pattern="^[a-zA-Z0-9_-]*$"
-							title="半角英数字と_-のみ使用できます"
+							title={t('auth.profileEdit.usernamePatternTitle')}
 						/>
 					</div>
 					<div class="label pb-0">
 						<span class="label-text-alt text-base-content/60">
-							※未設定の場合はシステムIDのURLになります
+							{t('auth.profileEdit.usernameNote')}
 						</span>
 					</div>
 				</div>
@@ -146,13 +151,13 @@
 				<!-- 自己紹介 (Bio) -->
 				<div class="form-control w-full">
 					<label class="label" for="bio">
-						<span class="label-text font-semibold">自己紹介</span>
+						<span class="label-text font-semibold">{t('auth.profileEdit.bioLabel')}</span>
 					</label>
 					<textarea
 						id="bio"
 						name="bio"
 						class="textarea textarea-bordered h-32 w-full"
-						placeholder="自己紹介を書いてみましょう..."
+						placeholder={t('auth.profileEdit.bioPlaceholder')}
 						>{form?.bio ?? data.profile.bio ?? ''}</textarea
 					>
 				</div>
@@ -160,13 +165,15 @@
 				<div class="divider"></div>
 
 				<div class="flex justify-end gap-2">
-					<a href="/{data.profile.username || data.profile.id}" class="btn btn-ghost">キャンセル</a>
+					<a href="/{data.profile.username || data.profile.id}" class="btn btn-ghost"
+						>{t('auth.profileEdit.cancel')}</a
+					>
 					<button type="submit" class="btn btn-primary" disabled={submitting}>
 						{#if submitting}
 							<span class="loading loading-spinner loading-sm"></span>
-							保存中...
+							{t('auth.profileEdit.saving')}
 						{:else}
-							保存する
+							{t('auth.profileEdit.save')}
 						{/if}
 					</button>
 				</div>

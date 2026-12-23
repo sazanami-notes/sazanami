@@ -6,10 +6,14 @@ import { desc, eq, sql } from 'drizzle-orm';
 import { error, redirect, isRedirect } from '@sveltejs/kit';
 import { scheduleNoteViewed } from '$lib/server/viewed';
 import { emptyNoteLinks, getNoteLinks } from '$lib/server/note-links';
+import { localeFromRequest } from '$lib/server/locale';
+import { translate } from '$lib/i18n';
 
-export const load: PageServerLoad = async ({ params, locals, platform }) => {
+export const load: PageServerLoad = async ({ params, locals, platform, cookies, request }) => {
+	const locale = localeFromRequest(cookies, request?.headers?.get('accept-language') ?? null);
+
 	if (!locals.user) {
-		throw error(401, 'Unauthorized');
+		throw error(401, translate(locale, 'note.server.unauthorized'));
 	}
 
 	const userId = locals.user.id;
@@ -60,7 +64,7 @@ export const load: PageServerLoad = async ({ params, locals, platform }) => {
 			linksPromise
 		]);
 		if (!note) {
-			throw error(404, 'Note not found');
+			throw error(404, translate(locale, 'note.server.noteNotFound'));
 		}
 
 		// 閲覧履歴を記録（一覧の「閲覧日（新しい順）」ソート用）。
@@ -78,14 +82,16 @@ export const load: PageServerLoad = async ({ params, locals, platform }) => {
 	} catch (err) {
 		// If the note itself fails to load, we should still throw an error
 		console.error('Failed to load note or links:', err);
-		throw error(500, 'Failed to load note');
+		throw error(500, translate(locale, 'note.server.loadFailed'));
 	}
 };
 
 export const actions: Actions = {
-	default: async ({ request, params, locals }) => {
+	default: async ({ request, params, locals, cookies }) => {
+		const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
+
 		if (!locals.user) {
-			throw error(401, 'Unauthorized');
+			throw error(401, translate(locale, 'note.server.unauthorized'));
 		}
 
 		try {
@@ -97,7 +103,7 @@ export const actions: Actions = {
 			// Get existing note
 			const existingNote = await getNoteById(locals.user.id, params.id);
 			if (!existingNote) {
-				throw error(404, 'Note not found');
+				throw error(404, translate(locale, 'note.server.noteNotFound'));
 			}
 
 			// Update note
@@ -121,7 +127,7 @@ export const actions: Actions = {
 				throw err; // Re-throw redirects
 			}
 			console.error('Error updating note:', err);
-			throw error(500, 'Failed to update note');
+			throw error(500, translate(locale, 'note.server.updateFailed'));
 		}
 	}
 };

@@ -2,6 +2,7 @@
 	import { emailPassword } from '$lib/auth-client';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let password = $state('');
 	let confirmPassword = $state('');
@@ -16,12 +17,12 @@
 		if (isLoading) return;
 
 		if (password !== confirmPassword) {
-			error = 'パスワードが一致しません。';
+			error = t('auth.reset.passwordMismatch');
 			return;
 		}
 
 		if (!token) {
-			error = '無効なトークンです。';
+			error = t('auth.reset.invalidToken');
 			return;
 		}
 
@@ -36,16 +37,16 @@
 			});
 
 			if (resetError) {
-				error = resetError.message || 'パスワードのリセットに失敗しました。';
+				error = resetError.message || t('auth.reset.failed');
 			} else {
-				message = 'パスワードが正常にリセットされました。5秒後にログインページに移動します。';
+				message = t('auth.reset.success');
 				setTimeout(() => {
 					goto('/login');
 				}, 5000);
 			}
 		} catch (e) {
 			console.error('Reset password error:', e);
-			error = '予期せぬエラーが発生しました。';
+			error = t('auth.common.unexpectedError');
 		} finally {
 			isLoading = false;
 		}
@@ -53,13 +54,13 @@
 </script>
 
 <svelte:head>
-	<title>パスワード再設定 - Sazanami</title>
+	<title>{t('auth.reset.title')}</title>
 </svelte:head>
 
 <div class="container" style="max-width: 400px; margin: 2rem auto;">
 	<div class="card bg-base-100 shadow-xl">
 		<div class="card-body">
-			<h2 class="card-title">パスワードの再設定</h2>
+			<h2 class="card-title">{t('auth.reset.heading')}</h2>
 
 			{#if error}
 				<div role="alert" class="alert alert-error mt-4 mb-4">
@@ -73,13 +74,13 @@
 				</div>
 			{:else if !token}
 				<div role="alert" class="alert alert-error mt-4 mb-4">
-					<span>無効なアクセスです。トークンが見つかりません。</span>
+					<span>{t('auth.reset.invalidAccess')}</span>
 				</div>
 			{:else}
 				<form onsubmit={handleSubmit} class="mt-4 space-y-4">
 					<div class="form-control">
 						<label class="label" for="password">
-							<span class="label-text">新しいパスワード</span>
+							<span class="label-text">{t('auth.reset.newPassword')}</span>
 						</label>
 						<input
 							id="password"
@@ -93,7 +94,7 @@
 
 					<div class="form-control">
 						<label class="label" for="confirmPassword">
-							<span class="label-text">新しいパスワード（確認）</span>
+							<span class="label-text">{t('auth.reset.confirmPassword')}</span>
 						</label>
 						<input
 							id="confirmPassword"
@@ -108,7 +109,7 @@
 					<div class="card-actions mt-6">
 						<button type="submit" class="btn btn-primary w-full" disabled={isLoading}>
 							{#if isLoading}<span class="loading loading-spinner"></span>{/if}
-							パスワードを更新する
+							{t('auth.reset.submit')}
 						</button>
 					</div>
 				</form>

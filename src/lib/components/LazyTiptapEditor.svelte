@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
+	import { t } from '$lib/i18n/t.svelte';
 
 	type EditorChange = { markdown: string; html: string; doc: string };
 
@@ -24,15 +25,19 @@
 		content = $bindable(''),
 		doc = null,
 		editable = true,
-		placeholder = 'Write something...',
+		placeholder,
 		showBlockHandle = true,
 		minHeightClass = 'min-h-[96px]',
 		autofocus = true,
 		onsubmit,
 		onchange,
 		disabled = false,
-		hint = 'Enterで改行・Ctrl+Enterで保存'
+		hint
 	}: Props = $props();
+
+	// 未指定時は現在ロケールの既定文言を使う（言語切替に追従させるため $derived）
+	const resolvedPlaceholder = $derived(placeholder ?? t('core.lazyEditor.placeholder'));
+	const resolvedHint = $derived(hint ?? t('core.lazyEditor.hint'));
 
 	// 初期表示は素のtextareaのまま（軽量）。クリック/フォーカス時にTiptapEditorを動的importする
 	let EditorComponent = $state<Component<EditorProps, Record<string, unknown>, ''> | null>(null);
@@ -76,7 +81,7 @@
 		{content}
 		{doc}
 		editable={editable && !disabled}
-		{placeholder}
+		placeholder={resolvedPlaceholder}
 		{showBlockHandle}
 		{minHeightClass}
 		{autofocus}
@@ -87,7 +92,7 @@
 	<textarea
 		class="textarea textarea-bordered bg-base-100 w-full resize-none text-sm leading-relaxed"
 		rows="2"
-		{placeholder}
+		placeholder={resolvedPlaceholder}
 		bind:value={content}
 		{disabled}
 		onfocus={() => void loadEditor()}
@@ -96,6 +101,6 @@
 	></textarea>
 {/if}
 
-{#if hint}
-	<p class="text-base-content/50 mt-1 text-[11px]">{hint}</p>
+{#if resolvedHint}
+	<p class="text-base-content/50 mt-1 text-[11px]">{resolvedHint}</p>
 {/if}

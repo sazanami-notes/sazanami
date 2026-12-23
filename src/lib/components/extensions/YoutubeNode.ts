@@ -1,4 +1,15 @@
 import { Node, mergeAttributes, nodeInputRule } from '@tiptap/core';
+import { t } from '$lib/i18n/t.svelte';
+import { translate } from '$lib/i18n';
+
+/** UI文言を現在のロケールで返す（Svelte の文脈外では ja にフォールバック）。 */
+function ui(key: string, params?: Record<string, string | number>): string {
+	try {
+		return t(key, params);
+	} catch {
+		return translate('ja', key, params);
+	}
+}
 
 /** YouTubeのURLから動画IDを取り出す（watch / youtu.be / shorts / embed） */
 export function getYoutubeId(url: string): string | null {
@@ -67,7 +78,7 @@ export const YoutubeNode = Node.create({
 			const button = document.createElement('button');
 			button.type = 'button';
 			button.className = 'youtube-thumb';
-			button.setAttribute('aria-label', 'YouTube動画を再生');
+			button.setAttribute('aria-label', ui('editor.youtube.play'));
 			button.style.cssText =
 				'position:relative;display:block;width:100%;max-width:640px;aspect-ratio:16/9;' +
 				'border-radius:0.75rem;overflow:hidden;border:1px solid var(--color-base-300);' +

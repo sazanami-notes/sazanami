@@ -9,6 +9,11 @@
 	import LoginForm from '$lib/components/auth/LoginForm.svelte';
 	import MagicLinkModal from '$lib/components/auth/MagicLinkModal.svelte';
 	import ForgotPasswordModal from '$lib/components/auth/ForgotPasswordModal.svelte';
+	import ResendVerificationButton from '$lib/components/auth/ResendVerificationButton.svelte';
+	import TurnstileWidget from '$lib/components/auth/TurnstileWidget.svelte';
+	import LocaleSwitcher from '$lib/components/LocaleSwitcher.svelte';
+	import { t } from '$lib/i18n/t.svelte';
+	import { verifyTurnstileTokenClient } from '$lib/utils/turnstile-client';
 	import type { PageData } from './$types';
 
 	// ソーシャルログインは、サーバー側に認証情報が設定されているプロバイダだけ表示する
@@ -22,18 +27,41 @@
 	let name = $state('');
 	let email = $state('');
 	let password = $state('');
+	let inviteCode = $state('');
 	let error: string | null = $state(null);
 	let message: string | null = $state(null);
+	let verificationEmail: string | null = $state(null);
 	let isLoading = $state(false);
 	let showPasswordModal = $state(false);
 	let showMagicLinkModal = $state(false);
 	let showForgotPasswordModal = $state(false);
+	let turnstileToken = $state('');
+	let turnstileWidgetKey = $state(0);
+
+	// ゲスト登録・ソーシャル初回登録はサーバー側でユーザー作成を伴うため、
+	// Turnstile 有効時はページ上のウィジェットで人間確認を通してから進む。
+	async function verifyHuman(): Promise<boolean> {
+		const siteKey = data.turnstileSiteKey;
+		if (!siteKey) return true;
+		if (!turnstileToken) {
+			error = t('auth.turnstile.required');
+			return false;
+		}
+		const passed = await verifyTurnstileTokenClient(turnstileToken);
+		turnstileToken = '';
+		turnstileWidgetKey += 1;
+		if (!passed) {
+			error = t('auth.turnstile.failed');
+			return false;
+		}
+		return true;
+	}
 
 	onMount(() => {
 		if (queryParams.get('error') === 'invalid_token') {
-			error = '無効なリンクです。';
+			error = t('auth.login.invalidLink');
 		} else if (queryParams.get('error') === 'INVALID_TOKEN') {
-			error = '無効なリンクです。';
+			error = t('auth.login.invalidLink');
 		}
 	});
 
@@ -41,6 +69,7 @@
 		mode = newMode;
 		error = null;
 		message = null;
+		verificationEmail = null;
 		showPasswordModal = false;
 		showMagicLinkModal = false;
 		showForgotPasswordModal = false;
@@ -53,6 +82,7 @@
 		message = null;
 
 		try {
+			if (!(await verifyHuman())) return;
 			const { data, error: signInError } = await signIn.social({
 				provider: 'google',
 				callbackURL: '/home'
@@ -60,7 +90,7 @@
 
 			if (signInError) {
 				console.error('Signin error:', signInError);
-				error = signInError.message || 'ログイン出来ませんでした。';
+				error = signInError.message || t('auth.login.signInFailed');
 			} else if ((data as { twoFactorRedirect?: boolean }).twoFactorRedirect) {
 				await goto(
 					'/login/two-factor' + (queryParams.toString() ? '?' + queryParams.toString() : '')
@@ -68,7 +98,7 @@
 			}
 		} catch (e) {
 			console.error('Signin error', e);
-			error = '予期せぬエラーが発生しました。';
+			error = t('auth.common.unexpectedError');
 		} finally {
 			isLoading = false;
 		}
@@ -81,6 +111,7 @@
 		message = null;
 
 		try {
+			if (!(await verifyHuman())) return;
 			const { data, error: signInError } = await signIn.social({
 				provider: 'discord',
 				callbackURL: '/home'
@@ -88,7 +119,7 @@
 
 			if (signInError) {
 				console.error('Signin error:', signInError);
-				error = signInError.message || 'ログイン出来ませんでした。';
+				error = signInError.message || t('auth.login.signInFailed');
 			} else if ((data as { twoFactorRedirect?: boolean }).twoFactorRedirect) {
 				await goto(
 					'/login/two-factor' + (queryParams.toString() ? '?' + queryParams.toString() : '')
@@ -96,7 +127,7 @@
 			}
 		} catch (e) {
 			console.error('Signin error', e);
-			error = '予期せぬエラーが発生しました。';
+			error = t('auth.common.unexpectedError');
 		} finally {
 			isLoading = false;
 		}
@@ -117,7 +148,7 @@
 				error =
 					typeof signInError === 'string'
 						? signInError
-						: signInError?.message || 'パスキーによるログインに失敗しました。';
+						: signInError?.message || t('auth.login.passkeyFailed');
 			} else if (data?.twoFactorRedirect) {
 				await goto(
 					'/login/two-factor' + (queryParams.toString() ? '?' + queryParams.toString() : '')
@@ -128,7 +159,7 @@
 			}
 		} catch (e: unknown) {
 			console.error('Passkey login error:', e);
-			error = '予期せぬエラーが発生しました。';
+			error = t('auth.common.unexpectedError');
 		} finally {
 			isLoading = false;
 		}
@@ -139,15 +170,17 @@
 		isLoading = true;
 		error = null;
 		message = null;
+		verificationEmail = null;
 
 		try {
+			if (!(await verifyHuman())) return;
 			const guestId = 'guest_' + ulid().toLowerCase();
 			const guestPassword = ulid() + ulid(); // 十分に長くユニークなパスワード
 			const guestEmail = `${guestId}@sazanami.local`;
 
 			console.log('Registering guest user:', guestId);
 			const { error: signUpError } = await signUp.email({
-				name: `ゲスト (${guestId.slice(6, 12)})`,
+				name: t('auth.login.guestName', { id: guestId.slice(6, 12) }),
 				email: guestEmail,
 				password: guestPassword,
 				callbackURL: '/home'
@@ -155,7 +188,7 @@
 
 			if (signUpError) {
 				console.error('Guest registration error:', signUpError);
-				error = signUpError.message || 'ゲストログインに失敗しました。';
+				error = signUpError.message || t('auth.login.guestFailed');
 			} else {
 				console.log('Guest registration successful, signing in...');
 				const { error: signInError } = await signIn.email({
@@ -166,7 +199,7 @@
 
 				if (signInError) {
 					console.error('Guest login error:', signInError);
-					error = signInError.message || 'ゲストログインに失敗しました。';
+					error = signInError.message || t('auth.login.guestFailed');
 				} else {
 					await invalidateAll();
 					await goto('/home');
@@ -177,7 +210,7 @@
 			if (e instanceof Error) {
 				error = e.message;
 			} else {
-				error = '予期せぬエラーが発生しました。';
+				error = t('auth.common.unexpectedError');
 			}
 		} finally {
 			isLoading = false;
@@ -186,20 +219,28 @@
 </script>
 
 <svelte:head>
-	<title>ログイン - Sazanami</title>
-	<meta name="description" content="Sazanamiにログイン、または新規登録する。" />
+	<title>{t('auth.login.title')}</title>
+	<meta name="description" content={t('auth.login.description')} />
 </svelte:head>
 
 <div class="container" style="max-width: 400px; margin: 2rem auto;">
+	<div class="mb-2 flex justify-end">
+		<LocaleSwitcher size="xs" />
+	</div>
+
 	<LoginForm
 		bind:mode
 		bind:name
 		bind:email
 		bind:password
+		bind:inviteCode
+		inviteRequired={data.inviteRequired}
 		bind:error
 		bind:message
 		bind:isLoading
+		bind:verificationEmail
 		{showPasswordModal}
+		turnstileSiteKey={data.turnstileSiteKey}
 		onModeChange={changeMode}
 		onclose={() => (showPasswordModal = false)}
 		onForgotPassword={() => {
@@ -211,7 +252,7 @@
 	<div class="card bg-base-100 mt-4 shadow-xl">
 		<div class="card-body">
 			<h2 class="card-title">
-				{mode === 'login' ? 'ログイン' : '新規登録'}
+				{mode === 'login' ? t('auth.common.login') : t('auth.common.register')}
 			</h2>
 
 			{#if error}
@@ -250,17 +291,38 @@
 				</div>
 			{/if}
 
-			{#if mode === 'login'}
-				<div class="card-actions mt-4">
-					<button
-						type="button"
-						class="btn btn-secondary btn-outline w-full font-bold"
-						disabled={isLoading}
-						onclick={startAsGuest}
-					>
-						アカウント不要で始める (ゲスト)
-					</button>
+			{#if verificationEmail}
+				<div class="mt-4">
+					<ResendVerificationButton email={verificationEmail} bind:error bind:message />
 				</div>
+			{/if}
+
+			{#if data.turnstileSiteKey}
+				<div class="mt-4">
+					{#key turnstileWidgetKey}
+						<TurnstileWidget
+							siteKey={data.turnstileSiteKey}
+							onToken={(token) => (turnstileToken = token)}
+							onExpire={() => (turnstileToken = '')}
+							onError={() => (turnstileToken = '')}
+						/>
+					{/key}
+				</div>
+			{/if}
+
+			{#if mode === 'login'}
+				{#if !data.inviteRequired}
+					<div class="card-actions mt-4">
+						<button
+							type="button"
+							class="btn btn-secondary btn-outline w-full font-bold"
+							disabled={isLoading || (!!data.turnstileSiteKey && !turnstileToken)}
+							onclick={startAsGuest}
+						>
+							{t('auth.login.guestStart')}
+						</button>
+					</div>
+				{/if}
 
 				<div class="card-actions mt-4">
 					<button
@@ -269,18 +331,18 @@
 						disabled={isLoading}
 						onclick={signInWithPasskey}
 					>
-						パスキーでログイン
+						{t('auth.login.passkeyLogin')}
 					</button>
 				</div>
-			{:else}
+			{:else if !data.inviteRequired}
 				<div class="card-actions mt-4">
 					<button
 						type="button"
 						class="btn btn-secondary btn-outline w-full font-bold"
-						disabled={isLoading}
+						disabled={isLoading || (!!data.turnstileSiteKey && !turnstileToken)}
 						onclick={startAsGuest}
 					>
-						アカウント不要で始める (ゲスト)
+						{t('auth.login.guestStart')}
 					</button>
 				</div>
 			{/if}
@@ -292,7 +354,7 @@
 					disabled={isLoading}
 					onclick={() => (showMagicLinkModal = true)}
 				>
-					{mode === 'login' ? 'マジックリンクでログイン' : 'マジックリンクで登録'}
+					{mode === 'login' ? t('auth.login.magicLinkLogin') : t('auth.login.magicLinkRegister')}
 				</button>
 			</div>
 
@@ -301,10 +363,10 @@
 					<button
 						type="button"
 						class="btn w-full font-bold"
-						disabled={isLoading}
+						disabled={isLoading || (!!data.turnstileSiteKey && !turnstileToken)}
 						onclick={signInWithGoogle}
 					>
-						Googleで{mode === 'login' ? 'ログイン' : '登録'}
+						{mode === 'login' ? t('auth.login.googleLogin') : t('auth.login.googleRegister')}
 					</button>
 				</div>
 			{/if}
@@ -314,7 +376,7 @@
 					<button
 						type="button"
 						class="btn w-full border-none bg-[#5865F2] font-bold text-white hover:bg-[#4752C4]"
-						disabled={isLoading}
+						disabled={isLoading || (!!data.turnstileSiteKey && !turnstileToken)}
 						onclick={signInWithDiscord}
 					>
 						<svg
@@ -327,7 +389,7 @@
 								d="M107.7,8.07A105.15,105.15,0,0,0,81.47,0a72.06,72.06,0,0,0-3.36,6.83A97.68,97.68,0,0,0,49,6.83,72.37,72.37,0,0,0,45.64,0,105.89,105.89,0,0,0,19.39,8.09C2.79,32.65-1.71,56.6.54,80.21h0A105.73,105.73,0,0,0,32.71,96.36,77.7,77.7,0,0,0,39.6,85.25a68.42,68.42,0,0,1-10.85-5.18c.91-.66,1.8-1.34,2.66-2a75.57,75.57,0,0,0,64.32,0c.87.71,1.76,1.39,2.66,2a68.68,68.68,0,0,1-10.87,5.19,77,77,0,0,0,6.89,11.1A105.25,105.25,0,0,0,126.6,80.22h0C129.24,52.84,122.09,29.11,107.7,8.07ZM42.45,65.69C36.18,65.69,31,60,31,53s5-12.74,11.43-12.74S54,46,53.89,53,48.84,65.69,42.45,65.69Zm42.24,0C78.41,65.69,73.25,60,73.25,53s5-12.74,11.44-12.74S96.23,46,96.12,53,91.08,65.69,84.69,65.69Z"
 							/>
 						</svg>
-						Discordで{mode === 'login' ? 'ログイン' : '登録'}
+						{mode === 'login' ? t('auth.login.discordLogin') : t('auth.login.discordRegister')}
 					</button>
 				</div>
 			{/if}
@@ -339,7 +401,7 @@
 					disabled={isLoading}
 					onclick={() => (showPasswordModal = true)}
 				>
-					{mode === 'login' ? 'IDとパスワードでログイン' : 'IDとパスワードで登録'}
+					{mode === 'login' ? t('auth.login.passwordLogin') : t('auth.login.passwordRegister')}
 				</button>
 			</div>
 		</div>
@@ -350,9 +412,12 @@
 			{mode}
 			bind:name
 			bind:email
+			bind:inviteCode
+			inviteRequired={data.inviteRequired}
 			bind:error
 			bind:message
 			bind:isLoading
+			turnstileSiteKey={data.turnstileSiteKey}
 			onclose={() => (showMagicLinkModal = false)}
 		/>
 	{/if}
@@ -366,4 +431,15 @@
 			onclose={() => (showForgotPasswordModal = false)}
 		/>
 	{/if}
+
+	<footer class="text-base-content/60 mt-6 pb-6 text-center text-xs">
+		<p class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+			<a href="/about" class="link link-hover">{t('auth.landing.aboutLink')}</a>
+			<span aria-hidden="true">·</span>
+			<a href="/terms" class="link link-hover">{t('auth.terms.heading')}</a>
+			<span aria-hidden="true">·</span>
+			<a href="/privacy" class="link link-hover">{t('auth.privacy.heading')}</a>
+		</p>
+		<p class="mt-2">{t('auth.consent.notice')}</p>
+	</footer>
 </div>

@@ -1,11 +1,14 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { format } from 'date-fns';
-	import { ja } from 'date-fns/locale';
+	import { enUS, ja } from 'date-fns/locale';
+	import { currentLocale, t } from '$lib/i18n/t.svelte';
 
 	let { data }: { data: PageData } = $props();
 
 	const handle = $derived(data.profile.username || data.profile.id);
+	const dateLocale = $derived(currentLocale() === 'en' ? enUS : ja);
+	const PIN_ICON = 'M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z';
 </script>
 
 <svelte:head>
@@ -15,7 +18,7 @@
 	<!-- OGP: プロフィールをSNSでカード表示させる -->
 	<meta property="og:type" content={data.ogp.type} />
 	<meta property="og:site_name" content={data.ogp.siteName} />
-	<meta property="og:locale" content="ja_JP" />
+	<meta property="og:locale" content={currentLocale() === 'en' ? 'en_US' : 'ja_JP'} />
 	<meta property="og:title" content={data.ogp.title} />
 	<meta property="og:description" content={data.ogp.description} />
 	<meta property="og:url" content={data.ogp.url} />
@@ -71,13 +74,13 @@
 									d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"
 								></path></svg
 							>
-							プロフィールを編集
+							{t('auth.profile.editProfile')}
 						</a>
 					{/if}
 				</div>
 
 				<p class="text-base-content/70 text-sm whitespace-pre-wrap">
-					{data.profile.bio || '自己紹介はまだありません。'}
+					{data.profile.bio || t('auth.profile.noBio')}
 				</p>
 			</div>
 		</div>
@@ -87,9 +90,11 @@
 	<section class="mt-8">
 		<div class="mb-4 flex items-end justify-between gap-3">
 			<h2 class="text-xl font-bold">
-				{data.isOwner ? 'あなたのノート' : '公開ノート'}
+				{t('auth.profile.publicNotes')}
 			</h2>
-			<span class="text-base-content/50 text-xs">{data.notes.length}件</span>
+			<span class="text-base-content/50 text-xs"
+				>{t('auth.profile.noteCount', { count: data.notes.length })}</span
+			>
 		</div>
 
 		{#if data.notes.length === 0}
@@ -112,44 +117,62 @@
 					</svg>
 					<p class="font-bold">
 						{#if data.isOwner}
-							まだ公開しているノートがありません
+							{t('auth.profile.noPublicNotesOwner')}
 						{:else}
-							公開されているノートがありません
+							{t('auth.profile.noPublicNotesVisitor')}
 						{/if}
 					</p>
 					<p class="text-base-content/60 text-sm">
 						{#if data.isOwner}
-							ノートをBoxに移動して「公開」にすると、ここに並びます。
+							{t('auth.profile.noPublicNotesOwnerHint')}
 						{:else}
-							このユーザーが公開したノートはまだありません。
+							{t('auth.profile.noPublicNotesVisitorHint')}
 						{/if}
 					</p>
 					{#if data.isOwner}
-						<a href="/home/box" class="btn btn-primary btn-sm mt-2">Boxを開く</a>
+						<a href="/home/box" class="btn btn-primary btn-sm mt-2">{t('auth.profile.openBox')}</a>
 					{/if}
 				</div>
 			</div>
 		{:else}
 			<ul class="grid grid-cols-2 gap-3 md:grid-cols-3">
 				{#each data.notes as note (note.id)}
-					{@const href = note.isPublic ? `/p/${note.id}` : `/home/note/${note.id}`}
 					<li class="min-w-0">
 						<a
-							{href}
-							class="card bg-base-100 border-base-200/70 rounded-box focus-visible:ring-primary h-full border p-3 shadow transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:outline-none md:p-4"
-							aria-label={note.title || '無題のノート'}
+							href={`/p/${note.id}`}
+							class="card bg-base-100 border-base-200/70 rounded-box focus-visible:ring-primary relative h-full border p-3 shadow transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:outline-none md:p-4"
+							aria-label={note.title || t('auth.common.untitled')}
 						>
-							<h3 class="line-clamp-2 text-sm leading-snug font-bold break-words">
-								{note.title || '無題のノート'}
+							{#if note.isPinned}
+								<span
+									class="text-primary pointer-events-none absolute top-1.5 right-1.5 z-10"
+									title={t('home.card.pinned')}
+									aria-label={t('home.card.pinned')}
+								>
+									<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-4 w-4" fill="currentColor">
+										<path d={PIN_ICON} />
+									</svg>
+								</span>
+							{/if}
+							<h3
+								class="line-clamp-2 text-sm leading-snug font-bold break-words {note.isPinned
+									? 'pr-6'
+									: ''}"
+							>
+								{note.title || t('auth.common.untitled')}
 							</h3>
 							<p class="text-base-content/70 mt-2 line-clamp-4 flex-1 text-xs leading-relaxed">
-								{note.excerpt || '本文はありません。'}
+								{note.excerpt || t('auth.common.emptyBody')}
 							</p>
 							<time
 								class="text-base-content/60 mt-3 block text-xs"
 								datetime={new Date(note.updatedAt).toISOString()}
 							>
-								{format(new Date(note.updatedAt), 'yyyy年M月d日', { locale: ja })}
+								{format(
+									new Date(note.updatedAt),
+									currentLocale() === 'en' ? 'MMM d, yyyy' : 'yyyy年M月d日',
+									{ locale: dateLocale }
+								)}
 							</time>
 						</a>
 					</li>

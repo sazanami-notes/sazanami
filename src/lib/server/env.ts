@@ -15,6 +15,7 @@ export interface AppEnv {
 	TURSO_AUTH_TOKEN: string;
 	BETTER_AUTH_SECRET: string;
 	BETTER_AUTH_URL: string;
+	INVITE_REQUIRED?: string;
 	GOOGLE_CLIENT_ID?: string;
 	GOOGLE_CLIENT_SECRET?: string;
 	DISCORD_CLIENT_ID?: string;

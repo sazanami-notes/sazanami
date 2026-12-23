@@ -14,13 +14,28 @@ const config = {
 			mode: 'auto',
 			directives: {
 				'default-src': ['self'],
-				'script-src': ['self', 'wasm-unsafe-eval', 'https://cdn.jsdelivr.net'], // /docs の Scalar
+				'script-src': [
+					'self',
+					'wasm-unsafe-eval',
+					'https://cdn.jsdelivr.net',
+					'https://challenges.cloudflare.com',
+					'https://www.googletagmanager.com'
+				], // /docs の Scalar / Turnstile / GA4
 				'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
 				'img-src': ['self', 'data:', 'blob:', 'https:'],
 				'font-src': ['self', 'data:', 'https://fonts.gstatic.com'],
-				'connect-src': ['self'],
+				'connect-src': [
+					'self',
+					'https://*.google-analytics.com',
+					'https://*.analytics.google.com',
+					'https://*.googletagmanager.com'
+				], // GA4 計測ビーコン
 				'media-src': ['self', 'https:'],
-				'frame-src': ['https://www.youtube-nocookie.com', 'https://www.youtube.com'],
+				'frame-src': [
+					'https://www.youtube-nocookie.com',
+					'https://www.youtube.com',
+					'https://challenges.cloudflare.com'
+				],
 				'worker-src': ['self', 'blob:'],
 				'object-src': ['none'],
 				'base-uri': ['self'],

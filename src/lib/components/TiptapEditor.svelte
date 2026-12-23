@@ -57,6 +57,8 @@
 		type SlashCommand
 	} from '$lib/utils/slash-command';
 	import { matchNoteLinkTrigger } from '$lib/utils/note-link-trigger';
+	import { syncEditorEditable } from '$lib/utils/editor-editable-sync';
+	import { t } from '$lib/i18n/t.svelte';
 
 	const lowlight = createLowlight(all);
 
@@ -83,7 +85,7 @@
 		content = '',
 		doc = null,
 		editable = true,
-		placeholder = '「/」でコマンド、または入力…',
+		placeholder,
 		showBlockHandle = true,
 		minHeightClass = 'min-h-[200px]',
 		autofocus = false,
@@ -222,7 +224,7 @@
 		if (isUploading) return null;
 		if (!file.type.startsWith('image/')) return null;
 		if (file.size > 10 * 1024 * 1024) {
-			alert('画像ファイルのサイズは10MB以下にしてください。');
+			alert(t('editor.image.tooLarge'));
 			return null;
 		}
 
@@ -232,7 +234,7 @@
 			// JPEG/PNG/WebPはブラウザ側でAVIFに変換してから送る（失敗時は元ファイル）
 			const uploadFile = await toAvifOrOriginal(file);
 			if (uploadFile.size > 10 * 1024 * 1024) {
-				alert('画像ファイルのサイズは10MB以下にしてください。');
+				alert(t('editor.image.tooLarge'));
 				return null;
 			}
 
@@ -249,7 +251,7 @@
 						resolve(data.url);
 					} else {
 						// 413（容量上限）等はサーバーの message をそのまま見せる
-						let message = '画像のアップロードに失敗しました。';
+						let message = t('editor.image.uploadFailed');
 						try {
 							const data = JSON.parse(xhr.responseText) as { message?: string };
 							if (data?.message) message = data.message;
@@ -259,14 +261,14 @@
 						reject(new Error(message));
 					}
 				};
-				xhr.onerror = () => reject(new Error('ネットワークエラーが発生しました。'));
+				xhr.onerror = () => reject(new Error(t('editor.image.networkError')));
 				xhr.send(formData);
 			});
 
 			return url;
 		} catch (err) {
 			console.error('Image upload error:', err);
-			showToast(err instanceof Error ? err.message : '画像のアップロードに失敗しました。', 'error');
+			showToast(err instanceof Error ? err.message : t('editor.image.uploadFailed'), 'error');
 			return null;
 		} finally {
 			isUploading = false;
@@ -306,9 +308,28 @@
 
 	// --- 選択バブルツールバー ---
 
+	/** タッチ端末か（pointer: coarse）。タッチ端末では編集画面で常時表示の下部バーにする */
+	function isTouchPointer() {
+		return typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+	}
+
+	/** 選択範囲（テキスト）が空でないか。リンク・切り出しは選択が必要 */
+	function hasTextSelection(ed: Editor | null) {
+		if (!ed) return false;
+		const sel = ed.state.selection;
+		return sel instanceof TextSelection && !sel.empty;
+	}
+
 	function syncSelectionToolbar(ed: Editor) {
+		selectionTick++;
 		if (!editable || !ed.isEditable) {
 			selectionToolbar = null;
+			return;
+		}
+		// タッチ端末（Android等）は OS の選択メニューが選択範囲の上に出るため、
+		// 自前ツールバーは画面下部に固定し、編集画面では常時表示する（選択の有無に依らない）
+		if (isTouchPointer()) {
+			selectionToolbar = { top: 0, left: 0, docked: true };
 			return;
 		}
 		const selection = ed.state.selection;
@@ -322,12 +343,6 @@
 			selectionToolbar = null;
 			return;
 		}
-		// タッチ端末（Android等）は OS の選択メニューが選択範囲の上に出るため、
-		// 自前ツールバーは画面下部に固定して重ならないようにする
-		if (window.matchMedia('(pointer: coarse)').matches) {
-			selectionToolbar = { top: 0, left: 0, docked: true };
-			return;
-		}
 		let startCoords: { top: number; left: number };
 		let endCoords: { top: number; right: number };
 		try {
@@ -338,7 +353,7 @@
 			return;
 		}
 		const toolbarHeight = 36;
-		const toolbarWidth = 244;
+		const toolbarWidth = 320;
 		const top = Math.min(startCoords.top, endCoords.top) - toolbarHeight - 8;
 		const center = (startCoords.left + endCoords.right) / 2;
 		selectionToolbar = {
@@ -346,6 +361,34 @@
 			left: Math.max(8, Math.min(center - toolbarWidth / 2, window.innerWidth - toolbarWidth - 8)),
 			docked: false
 		};
+	}
+
+	/** 箇条書き・番号付き・チェックリストのインデント操作 */
+	function listItemType(ed: Editor): 'taskItem' | 'listItem' | null {
+		if (ed.isActive('taskItem')) return 'taskItem';
+		if (ed.isActive('listItem')) return 'listItem';
+		return null;
+	}
+
+	/** 入れ子のリスト項目か（トップレベルの lift はリスト解除になるので「インデントを減らす」には使わない） */
+	function isNestedListItem(ed: Editor, type: 'taskItem' | 'listItem') {
+		const sel = ed.state.selection.$from;
+		for (let d = sel.depth; d > 0; d--) {
+			if (sel.node(d).type.name === type) {
+				const grand = d - 2 >= 0 ? sel.node(d - 2) : null;
+				return !!grand && (grand.type.name === 'listItem' || grand.type.name === 'taskItem');
+			}
+		}
+		return false;
+	}
+
+	function indentList(dir: 'in' | 'out') {
+		const ed = editor;
+		if (!ed) return;
+		const type = listItemType(ed);
+		if (!type) return;
+		if (dir === 'in') ed.chain().focus().sinkListItem(type).run();
+		else if (isNestedListItem(ed, type)) ed.chain().focus().liftListItem(type).run();
 	}
 
 	function runInline(format: 'bold' | 'italic' | 'strike' | 'code') {
@@ -556,7 +599,7 @@
 			.then((data) => {
 				if (data && data.id) goto(`/home/note/${data.id}`);
 			})
-			.catch(() => showToast('リンク先のノートが見つかりませんでした', 'error'));
+			.catch(() => showToast(t('editor.link.notFound'), 'error'));
 	}
 
 	// ポップオーバー外のクリックで閉じる
@@ -663,6 +706,35 @@
 
 	// --- 表の操作バー（カーソルが表のセル内にあるときだけ表示） ---
 	let selectionToolbar = $state<{ top: number; left: number; docked: boolean } | null>(null);
+	/** ツールバーのボタン状態を再評価するためのカウンタ（エディタは$stateではないので明示的に依存を作る） */
+	let selectionTick = $state(0);
+	const toolbarState = $derived.by(() => {
+		void selectionTick;
+		const ed = editor;
+		if (!ed) {
+			return {
+				bold: false,
+				italic: false,
+				strike: false,
+				code: false,
+				link: false,
+				hasSelection: false,
+				canIndent: false,
+				canOutdent: false
+			};
+		}
+		const type = listItemType(ed);
+		return {
+			bold: ed.isActive('bold'),
+			italic: ed.isActive('italic'),
+			strike: ed.isActive('strike'),
+			code: ed.isActive('code'),
+			link: ed.isActive('link'),
+			hasSelection: hasTextSelection(ed),
+			canIndent: type ? ed.can().sinkListItem(type) : false,
+			canOutdent: type ? isNestedListItem(ed, type) && ed.can().liftListItem(type) : false
+		};
+	});
 	let slashMenu = $state<{
 		query: string;
 		items: SlashCommand[];
@@ -681,7 +753,13 @@
 	let linkValue = $state('');
 	let linkInputEl = $state<HTMLInputElement>();
 
-	type TableOp = { id: TableOperationId; label: string; paths: string[]; divider?: boolean };
+	type TableOp = {
+		id: TableOperationId;
+		label: string;
+		labelKey: string;
+		paths: string[];
+		divider?: boolean;
+	};
 
 	type TableBarState = { top: number; left: number; rows: number; cols: number };
 
@@ -690,37 +768,44 @@
 		{
 			id: 'addRowBefore',
 			label: '行を上に追加',
+			labelKey: 'editor.table.addRowBefore',
 			paths: ['M3.75 3.75h16.5', 'M12 20.25V9.75', 'M8.25 13.5 12 9.75l3.75 3.75']
 		},
 		{
 			id: 'addRowAfter',
 			label: '行を下に追加',
+			labelKey: 'editor.table.addRowAfter',
 			paths: ['M3.75 20.25h16.5', 'M12 3.75v10.5', 'M8.25 10.5 12 14.25l3.75-3.75']
 		},
 		{
 			id: 'addColumnBefore',
 			label: '列を左に追加',
+			labelKey: 'editor.table.addColumnBefore',
 			paths: ['M3.75 3.75v16.5', 'M20.25 12H9.75', 'M13.5 8.25 9.75 12l3.75 3.75']
 		},
 		{
 			id: 'addColumnAfter',
 			label: '列を右に追加',
+			labelKey: 'editor.table.addColumnAfter',
 			paths: ['M20.25 3.75v16.5', 'M3.75 12h10.5', 'M10.5 8.25 14.25 12l-3.75 3.75']
 		},
 		{
 			id: 'deleteRow',
 			label: '行を削除',
+			labelKey: 'editor.table.deleteRow',
 			paths: ['M4.5 8.25h15v7.5h-15z', 'M9.75 10.75l4.5 4.5', 'M14.25 10.75l-4.5 4.5'],
 			divider: true
 		},
 		{
 			id: 'deleteColumn',
 			label: '列を削除',
+			labelKey: 'editor.table.deleteColumn',
 			paths: ['M8.25 4.5h7.5v15h-7.5z', 'M10.2 10.2l3.6 3.6', 'M13.8 10.2l-3.6 3.6']
 		},
 		{
 			id: 'deleteTable',
 			label: '表を削除',
+			labelKey: 'editor.table.deleteTable',
 			paths: [
 				'M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0'
 			]
@@ -836,16 +921,16 @@
 	let activeBlockDepth = 0;
 
 	const blockTypes = [
-		{ id: 'paragraph', label: 'テキスト' },
-		{ id: 'h1', label: '見出し1' },
-		{ id: 'h2', label: '見出し2' },
-		{ id: 'h3', label: '見出し3' },
-		{ id: 'bulletList', label: '箇条書き' },
-		{ id: 'orderedList', label: '番号付きリスト' },
-		{ id: 'taskList', label: 'チェックリスト' },
-		{ id: 'blockquote', label: '引用' },
-		{ id: 'codeBlock', label: 'コード' },
-		{ id: 'table', label: '表' }
+		{ id: 'paragraph', label: 'テキスト', labelKey: 'editor.slash.paragraph' },
+		{ id: 'h1', label: '見出し1', labelKey: 'editor.slash.h1' },
+		{ id: 'h2', label: '見出し2', labelKey: 'editor.slash.h2' },
+		{ id: 'h3', label: '見出し3', labelKey: 'editor.slash.h3' },
+		{ id: 'bulletList', label: '箇条書き', labelKey: 'editor.slash.bulletList' },
+		{ id: 'orderedList', label: '番号付きリスト', labelKey: 'editor.slash.orderedList' },
+		{ id: 'taskList', label: 'チェックリスト', labelKey: 'editor.slash.taskList' },
+		{ id: 'blockquote', label: '引用', labelKey: 'editor.slash.blockquote' },
+		{ id: 'codeBlock', label: 'コード', labelKey: 'editor.slash.codeBlock' },
+		{ id: 'table', label: '表', labelKey: 'editor.slash.table' }
 	];
 
 	function openBlockMenu(handleEl: HTMLElement) {
@@ -1070,13 +1155,13 @@
 				.trim();
 			if (line) return line.slice(0, 60);
 		}
-		return '無題のノート';
+		return t('editor.extract.defaultTitle');
 	}
 
 	/** ![[...]] を壊す文字を除き、空なら既定タイトルにする */
 	function sanitizeTitle(raw: string) {
 		const cleaned = raw.replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
-		return cleaned || '無題のノート';
+		return cleaned || t('editor.extract.defaultTitle');
 	}
 
 	/** 本文中で一意に特定できる場合だけ、そのテキストの範囲を返す */
@@ -1186,7 +1271,7 @@
 			});
 			const data = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
 			if (!res.ok) {
-				extractError = data?.message ?? `ノートの作成に失敗しました（${res.status}）`;
+				extractError = data?.message ?? t('editor.extract.errorStatus', { status: res.status });
 				return;
 			}
 
@@ -1195,12 +1280,12 @@
 			extractSnapshot = null;
 			showToast(
 				inserted
-					? `「${title}」を切り出しました`
-					: `「${title}」を作成しました。本文が変わったため埋め込みは挿入していません`
+					? t('editor.extract.toastExtracted', { title })
+					: t('editor.extract.toastCreated', { title })
 			);
 		} catch (err) {
 			console.error('Extract note error:', err);
-			extractError = '通信エラーが発生しました。本文は変更していません。';
+			extractError = t('editor.extract.errorNetwork');
 		} finally {
 			extracting = false;
 		}
@@ -1275,6 +1360,21 @@
 	function handleKeyDown(e: KeyboardEvent): boolean {
 		// IME変換中のEnter等はメニュー確定に使わない（日本語入力の邪魔をしない）
 		if (e.isComposing) return false;
+		// リスト内の Tab / Shift+Tab: インデントの増減
+		if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey && editor) {
+			const type = listItemType(editor);
+			if (type) {
+				const cmd = e.shiftKey ? 'lift' : 'sink';
+				const canRun =
+					cmd === 'sink' ? editor.can().sinkListItem(type) : editor.can().liftListItem(type);
+				if (canRun) {
+					e.preventDefault();
+					if (cmd === 'sink') editor.chain().focus().sinkListItem(type).run();
+					else editor.chain().focus().liftListItem(type).run();
+					return true;
+				}
+			}
+		}
 		// スラッシュコマンドのメニュー操作を最優先で消費する
 		if (slashMenu && slashMenu.items.length > 0) {
 			if (e.key === 'ArrowDown') {
@@ -1331,7 +1431,7 @@
 					link: false
 				}),
 				Placeholder.configure({
-					placeholder: placeholder
+					placeholder: () => placeholder ?? t('editor.placeholder')
 				}),
 				Link.configure({
 					openOnClick: false,
@@ -1383,7 +1483,7 @@
 						render: () => {
 							const el = document.createElement('div');
 							el.className = 'block-drag-handle';
-							el.setAttribute('title', 'ドラッグで移動 / クリックで種類変更');
+							el.setAttribute('title', t('editor.blockHandle.title'));
 							el.innerHTML =
 								'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
 							el.addEventListener('click', (e) => {
@@ -1546,6 +1646,8 @@
 					tableBar = null;
 					setTimeout(() => {
 						if (typeof document === 'undefined') return;
+						// タッチ端末は常時表示の下部バーなので、フォーカスが外れても消さない
+						if (isTouchPointer()) return;
 						const active = document.activeElement as HTMLElement | null;
 						if (active?.closest('.link-popover') || active?.closest('.selection-toolbar')) return;
 						selectionToolbar = null;
@@ -1613,12 +1715,14 @@
 				(editor.storage as unknown as { markdown?: { manager?: unknown } }).markdown?.manager
 			);
 			lastSyncedMarkdown = toStoredMarkdown(editor.getMarkdown());
+			// タッチ端末では常時表示の下部バーを最初から出す（PCは選択時のみ）
+			syncSelectionToolbar(editor);
 			if (autofocus) {
 				editor?.commands.focus('end');
 			}
 		} catch (error) {
 			console.error('Editor init error:', error);
-			alert('エディタの読み込みに失敗しました: ' + (error as Error).message);
+			alert(t('editor.loadFailed', { message: (error as Error).message }));
 		}
 	});
 
@@ -1640,9 +1744,9 @@
 	});
 
 	$effect(() => {
-		if (editor && editable !== editor.isEditable) {
-			editor.setEditable(editable);
-		}
+		// 編集可否の切替だけで onUpdate → onchange が発火して親の入力欄が
+		// 古い本文で上書きされないよう、emitUpdate=false で反映する（詳細はutils側）。
+		syncEditorEditable(editor, editable);
 	});
 
 	let isUpdatingInternal = false;
@@ -1706,7 +1810,7 @@
 			class="slash-menu border-base-300 bg-base-100 fixed z-[100] w-[260px] overflow-hidden rounded-lg border py-1 shadow-lg"
 			style="top: {slashMenu.top}px; left: {slashMenu.left}px;"
 			role="listbox"
-			aria-label="ブロックを挿入"
+			aria-label={t('editor.slash.ariaLabel')}
 			data-testid="slash-menu"
 		>
 			{#each slashMenu.items as item, i (item.id)}
@@ -1737,30 +1841,32 @@
 							<path {d} />
 						{/each}
 					</svg>
-					<span>{item.label}</span>
+					<span>{t(item.labelKey)}</span>
 				</button>
 			{/each}
 		</div>
 	{/if}
 
-	<!-- 選択バブルツールバー（テキスト選択時に出る） -->
+	<!-- 選択バブルツールバー（PC=選択時に出る / タッチ端末=編集画面で常時表示の画面幅バー） -->
 	{#if editable && selectionToolbar}
 		<div
-			class="selection-toolbar border-base-300 bg-base-100 fixed z-[95] flex items-center gap-0.5 rounded-lg border px-1 py-0.5 shadow-lg"
+			class="selection-toolbar border-base-300 bg-base-100 fixed z-[95] flex items-center gap-0.5 border py-0.5 shadow-lg {selectionToolbar.docked
+				? 'inset-x-0 bottom-0 w-full justify-around rounded-none border-x-0 px-2'
+				: 'rounded-lg px-1'}"
 			style={selectionToolbar.docked
 				? keyboardInset > 0
-					? `bottom: calc(0.5rem + ${keyboardInset}px); left: 50%; transform: translateX(-50%);`
-					: 'bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%);'
+					? `bottom: calc(0.5rem + ${keyboardInset}px);`
+					: 'bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));'
 				: `top: ${selectionToolbar.top}px; left: ${selectionToolbar.left}px;`}
 			role="toolbar"
-			aria-label="文字の書式"
+			aria-label={t('editor.toolbar.ariaLabel')}
 			data-testid="selection-toolbar"
 		>
 			<button
 				type="button"
-				class="btn btn-ghost btn-xs h-7 w-7 p-0 {editor?.isActive('bold') ? 'text-primary' : ''}"
-				title="太字 (Ctrl+B)"
-				aria-label="太字"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0 {toolbarState.bold ? 'text-primary' : ''}"
+				title={t('editor.toolbar.boldTitle')}
+				aria-label={t('editor.toolbar.bold')}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={() => runInline('bold')}
 			>
@@ -1768,9 +1874,9 @@
 			</button>
 			<button
 				type="button"
-				class="btn btn-ghost btn-xs h-7 w-7 p-0 {editor?.isActive('italic') ? 'text-primary' : ''}"
-				title="斜体 (Ctrl+I)"
-				aria-label="斜体"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0 {toolbarState.italic ? 'text-primary' : ''}"
+				title={t('editor.toolbar.italicTitle')}
+				aria-label={t('editor.toolbar.italic')}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={() => runInline('italic')}
 			>
@@ -1778,9 +1884,9 @@
 			</button>
 			<button
 				type="button"
-				class="btn btn-ghost btn-xs h-7 w-7 p-0 {editor?.isActive('strike') ? 'text-primary' : ''}"
-				title="打ち消し線"
-				aria-label="打ち消し線"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0 {toolbarState.strike ? 'text-primary' : ''}"
+				title={t('editor.toolbar.strike')}
+				aria-label={t('editor.toolbar.strike')}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={() => runInline('strike')}
 			>
@@ -1788,9 +1894,9 @@
 			</button>
 			<button
 				type="button"
-				class="btn btn-ghost btn-xs h-7 w-7 p-0 {editor?.isActive('code') ? 'text-primary' : ''}"
-				title="インラインコード"
-				aria-label="インラインコード"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0 {toolbarState.code ? 'text-primary' : ''}"
+				title={t('editor.toolbar.code')}
+				aria-label={t('editor.toolbar.code')}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={() => runInline('code')}
 			>
@@ -1808,13 +1914,62 @@
 					<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13 5l-2 14" />
 				</svg>
 			</button>
+			<button
+				type="button"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0"
+				title={t('editor.toolbar.outdentTitle')}
+				aria-label={t('editor.toolbar.outdent')}
+				data-testid="selection-toolbar-outdent"
+				disabled={!toolbarState.canOutdent}
+				onmousedown={(e) => e.preventDefault()}
+				onclick={() => indentList('out')}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="h-4 w-4"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke="currentColor"
+					stroke-width="1.6"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M11 6h9M11 12h9M11 18h9M4 9l-2 3 2 3M2 12h5" />
+				</svg>
+			</button>
+			<button
+				type="button"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0"
+				title={t('editor.toolbar.indentTitle')}
+				aria-label={t('editor.toolbar.indent')}
+				data-testid="selection-toolbar-indent"
+				disabled={!toolbarState.canIndent}
+				onmousedown={(e) => e.preventDefault()}
+				onclick={() => indentList('in')}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="h-4 w-4"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke="currentColor"
+					stroke-width="1.6"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M11 6h9M11 12h9M11 18h9M3 9l2 3-2 3M5 12h5" />
+				</svg>
+			</button>
 			<span class="bg-base-300 mx-0.5 h-4 w-px" aria-hidden="true"></span>
 			<button
 				type="button"
-				class="btn btn-ghost btn-xs h-7 w-7 p-0 {editor?.isActive('link') ? 'text-primary' : ''}"
-				title="リンク"
-				aria-label="リンク"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0 {toolbarState.link ? 'text-primary' : ''}"
+				title={t('editor.toolbar.link')}
+				aria-label={t('editor.toolbar.link')}
 				data-testid="selection-toolbar-link"
+				disabled={!toolbarState.hasSelection}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={openLinkPopoverForSelection}
 			>
@@ -1837,9 +1992,10 @@
 			<button
 				type="button"
 				class="btn btn-ghost btn-xs h-7 gap-1 px-1.5"
-				title="選択範囲を新しいノートに切り出す (Ctrl+Shift+X)"
-				aria-label="選択範囲を新しいノートに切り出す"
+				title={t('editor.toolbar.extractTitle')}
+				aria-label={t('editor.toolbar.extract')}
 				data-testid="selection-toolbar-extract"
+				disabled={!toolbarState.hasSelection}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={openExtractDialog}
 			>
@@ -1856,7 +2012,7 @@
 				>
 					<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
 				</svg>
-				<span class="text-xs">切り出し</span>
+				<span class="text-xs">{t('editor.toolbar.extractButton')}</span>
 			</button>
 		</div>
 	{/if}
@@ -1876,8 +2032,12 @@
 				bind:this={linkInputEl}
 				bind:value={linkValue}
 				class="input input-bordered input-xs w-52 text-sm"
-				placeholder={linkPopover.kind === 'wiki' ? 'ノートのタイトル' : 'https://example.com'}
-				aria-label={linkPopover.kind === 'wiki' ? 'リンク先のノート' : 'リンク先のURL'}
+				placeholder={linkPopover.kind === 'wiki'
+					? t('editor.link.notePlaceholder')
+					: 'https://example.com'}
+				aria-label={linkPopover.kind === 'wiki'
+					? t('editor.link.noteAria')
+					: t('editor.link.urlAria')}
 				onkeydown={(e) => {
 					if (e.isComposing) return;
 					if (e.key === 'Enter') {
@@ -1894,21 +2054,21 @@
 				<button
 					type="button"
 					class="btn btn-ghost btn-xs"
-					title="リンク先を開く"
+					title={t('editor.link.openTitle')}
 					onclick={openLinkFromPopover}
 				>
-					開く
+					{t('editor.link.open')}
 				</button>
 				<button
 					type="button"
 					class="btn btn-ghost btn-xs"
-					title="リンクを解除"
+					title={t('editor.link.removeTitle')}
 					onclick={removeLinkFromPopover}
 				>
-					解除
+					{t('editor.link.remove')}
 				</button>
 			{/if}
-			<button type="submit" class="btn btn-primary btn-xs">適用</button>
+			<button type="submit" class="btn btn-primary btn-xs">{t('editor.link.apply')}</button>
 		</form>
 	{/if}
 
@@ -1922,8 +2082,8 @@
 			<button
 				type="button"
 				class="btn btn-ghost btn-xs gap-1"
-				title="ブックマークとして貼り付ける"
-				aria-label="ブックマークとして貼り付ける"
+				title={t('editor.bookmark.title')}
+				aria-label={t('editor.bookmark.title')}
 				onmousedown={(e) => e.preventDefault()}
 				onclick={convertChipToCard}
 			>
@@ -1942,7 +2102,7 @@
 						d="M6 4h12a1 1 0 011 1v15l-7-4-7 4V5a1 1 0 011-1z"
 					/>
 				</svg>
-				<span class="text-xs">カードにする</span>
+				<span class="text-xs">{t('editor.bookmark.action')}</span>
 			</button>
 		</div>
 	{/if}
@@ -1953,7 +2113,7 @@
 			class="table-ops-bar border-base-300 bg-base-100 fixed z-[90] flex items-center gap-0.5 rounded-lg border px-1 py-0.5 shadow-md"
 			style="top: {tableBar.top}px; left: {tableBar.left}px;"
 			role="toolbar"
-			aria-label="表の操作"
+			aria-label={t('editor.table.barAria')}
 			data-testid="table-ops-bar"
 			data-rows={tableBar.rows}
 			data-cols={tableBar.cols}
@@ -1965,8 +2125,8 @@
 				<button
 					type="button"
 					class="btn btn-ghost btn-xs h-7 w-7 p-0"
-					title={op.label}
-					aria-label={op.label}
+					title={t(op.labelKey)}
+					aria-label={t(op.labelKey)}
 					data-table-op={op.id}
 					disabled={isTableOperationDisabled(op.id, tableBar)}
 					onmousedown={(e) => e.preventDefault()}
@@ -2006,7 +2166,7 @@
 						convertBlock(bt.id);
 					}}
 				>
-					{bt.label}
+					{t(bt.labelKey)}
 				</button>
 			{/each}
 		</div>
@@ -2062,9 +2222,9 @@
 					void confirmExtract();
 				}}
 			>
-				<h3 id="extract-dialog-title" class="text-base font-bold">選択範囲をノートに切り出す</h3>
+				<h3 id="extract-dialog-title" class="text-base font-bold">{t('editor.extract.heading')}</h3>
 				<p class="text-base-content/60 mt-1 text-xs">
-					新しいノートを作り、元の場所に埋め込み（![[タイトル]]）を差し込みます。
+					{t('editor.extract.description')}
 				</p>
 				{#if extractPreview}
 					<p
@@ -2074,14 +2234,14 @@
 					</p>
 				{/if}
 				<label class="mt-3 block">
-					<span class="label-text text-xs">ノートのタイトル</span>
+					<span class="label-text text-xs">{t('editor.extract.titleLabel')}</span>
 					<input
 						bind:this={extractInputEl}
 						bind:value={extractTitle}
 						class="input input-bordered input-sm mt-1 w-full"
 						maxlength="60"
-						placeholder="例: ツェッテルカステンの原則"
-						aria-label="新しいノートのタイトル"
+						placeholder={t('editor.extract.titlePlaceholder')}
+						aria-label={t('editor.extract.titleAria')}
 						disabled={extracting}
 						oninput={() => (extractError = '')}
 					/>
@@ -2096,15 +2256,20 @@
 						onclick={closeExtractDialog}
 						disabled={extracting}
 					>
-						キャンセル
+						{t('editor.common.cancel')}
 					</button>
 					<button type="submit" class="btn btn-primary btn-sm" disabled={extracting}>
 						{#if extracting}<span class="loading loading-spinner loading-xs"></span>{/if}
-						切り出す
+						{t('editor.extract.submit')}
 					</button>
 				</div>
 			</form>
-			<button type="button" class="modal-backdrop" onclick={closeExtractDialog} aria-label="閉じる">
+			<button
+				type="button"
+				class="modal-backdrop"
+				onclick={closeExtractDialog}
+				aria-label={t('editor.common.close')}
+			>
 				close
 			</button>
 		</div>
@@ -2127,12 +2292,14 @@
 				}}
 			>
 				<h3 id="math-dialog-title" class="text-base font-bold">
-					{mathEdit.kind === 'inline' ? 'インライン数式を編集' : 'ブロック数式を編集'}
+					{mathEdit.kind === 'inline'
+						? t('editor.math.inlineHeading')
+						: t('editor.math.blockHeading')}
 				</h3>
 				<p class="text-base-content/60 mt-1 text-xs">
-					TeX（LaTeX）で入力します。{mathEdit.kind === 'inline'
-						? 'インラインは $...$、ブロックは $$...$$ として保存されます。'
-						: 'ブロック数式は複数行の TeX を書けます。'}
+					{mathEdit.kind === 'inline'
+						? t('editor.math.inlineDescription')
+						: t('editor.math.blockDescription')}
 				</p>
 				<label class="mt-3 block">
 					<span class="label-text text-xs">TeX</span>
@@ -2148,14 +2315,19 @@
 				</label>
 				<div class="modal-action">
 					<button type="button" class="btn btn-ghost btn-sm" onclick={closeMathEdit}>
-						キャンセル
+						{t('editor.common.cancel')}
 					</button>
 					<button type="submit" class="btn btn-primary btn-sm" disabled={!mathEditLatex.trim()}>
-						保存
+						{t('editor.common.save')}
 					</button>
 				</div>
 			</form>
-			<button type="button" class="modal-backdrop" onclick={closeMathEdit} aria-label="閉じる">
+			<button
+				type="button"
+				class="modal-backdrop"
+				onclick={closeMathEdit}
+				aria-label={t('editor.common.close')}
+			>
 				close
 			</button>
 		</div>
