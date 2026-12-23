@@ -2,13 +2,14 @@
 	import type { Note } from '$lib/types';
 	import { invalidateAll } from '$app/navigation';
 	import { formatDistanceToNow } from 'date-fns';
-	import { ja } from 'date-fns/locale';
+	import { enUS, ja } from 'date-fns/locale';
 	import { createEventDispatcher } from 'svelte';
 	import hljs from 'highlight.js/lib/common';
 	import { sanitizeHtml, escapeHtml } from '$lib/utils/sanitize';
 	import { customMarked, renderNoteHtml } from '$lib/utils/markdown-renderer';
 	import { offlineFetch } from '$lib/offline-queue';
 	import LazyTiptapEditor from '$lib/components/LazyTiptapEditor.svelte';
+	import { currentLocale, t } from '$lib/i18n/t.svelte';
 
 	export let note: Note & { tags: string[] };
 	export let mode: 'timeline' | 'archive' | 'trash' = 'timeline';
@@ -66,7 +67,7 @@
 							'<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-success"><polyline points="20 6 9 17 4 12"></polyline></svg>';
 
 						button.innerHTML = copyIcon;
-						button.title = 'コードをコピー';
+						button.title = t('home.card.copyCode');
 
 						button.onclick = async (e) => {
 							e.stopPropagation();
@@ -116,7 +117,7 @@
 					<div class="text-xs text-base-content/50 mb-2 font-semibold flex items-center justify-between">
 						<div class="flex items-center gap-1">
 							<span>🔗</span>
-							<span>埋め込み: ${escapeHtml(title)}</span>
+							<span>${escapeHtml(t('home.card.embed', { title }))}</span>
 						</div>
 					</div>
 					<div class="note-embed-content prose prose-sm max-w-none opacity-80">
@@ -139,7 +140,7 @@
 						content.innerHTML = sanitizeHtml(parsed);
 					})
 					.catch(() => {
-						content.textContent = `ノート「${title}」が見つかりませんでした。`;
+						content.textContent = t('home.card.embedNotFound', { title });
 						content.className = 'text-error text-sm mt-2 block';
 					});
 			});
@@ -416,10 +417,13 @@
 		trash: 'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z'
 	};
 
-	const formattedDate = formatDistanceToNow(new Date(note.updatedAt), {
-		addSuffix: true,
-		locale: ja
-	});
+	// 相対時刻は表示言語に合わせて整形する
+	function formatDate(value: string | Date) {
+		return formatDistanceToNow(new Date(value), {
+			addSuffix: true,
+			locale: currentLocale() === 'en' ? enUS : ja
+		});
+	}
 </script>
 
 <div
@@ -429,7 +433,7 @@
 	ontouchmove={handleTouchMove}
 	ontouchend={handleTouchEnd}
 	role="article"
-	aria-label={note.title || 'メモ'}
+	aria-label={note.title || t('home.timeline.noteLabel')}
 >
 	<div class="card-body p-4">
 		<!-- ヘッダー: 日付（左）+ 操作アイコン（右） -->
@@ -443,14 +447,14 @@
 						fill="currentColor"><path d={ICON.pin} /></svg
 					>
 				{/if}
-				{formattedDate}
+				{formatDate(note.updatedAt)}
 			</span>
 			<div class="card-actions items-center gap-2">
 				{#if !compact}
 					<button
 						class="btn btn-ghost btn-sm btn-square"
-						title="編集"
-						aria-label="編集"
+						title={t('home.timeline.edit')}
+						aria-label={t('home.timeline.edit')}
 						onclick={handleInteraction}
 					>
 						<svg
@@ -464,8 +468,8 @@
 					{#if mode === 'timeline'}
 						<button
 							class="btn btn-ghost btn-sm btn-square {note.isPinned ? 'text-primary' : ''}"
-							title={note.isPinned ? 'ピンを外す' : 'ピン'}
-							aria-label={note.isPinned ? 'ピンを外す' : 'ピン'}
+							title={note.isPinned ? t('home.timeline.unpin') : t('home.timeline.pin')}
+							aria-label={note.isPinned ? t('home.timeline.unpin') : t('home.timeline.pin')}
 							onclick={(e) => {
 								e.stopPropagation();
 								togglePin();
@@ -481,8 +485,8 @@
 						</button>
 						<button
 							class="btn btn-ghost btn-sm btn-square"
-							title="Boxへ移動"
-							aria-label="Boxへ移動"
+							title={t('home.timeline.moveToBox')}
+							aria-label={t('home.timeline.moveToBox')}
 							onclick={(e) => {
 								e.stopPropagation();
 								sendToBox();
@@ -498,8 +502,8 @@
 						</button>
 						<button
 							class="btn btn-ghost btn-sm btn-square"
-							title="アーカイブ"
-							aria-label="アーカイブ"
+							title={t('home.timeline.archive')}
+							aria-label={t('home.timeline.archive')}
 							onclick={(e) => {
 								e.stopPropagation();
 								sendToArchive();
@@ -516,8 +520,8 @@
 					{:else if mode === 'archive'}
 						<button
 							class="btn btn-ghost btn-sm btn-square"
-							title="受信箱に戻す"
-							aria-label="受信箱に戻す"
+							title={t('home.timeline.restoreToInbox')}
+							aria-label={t('home.timeline.restoreToInbox')}
 							onclick={(e) => {
 								e.stopPropagation();
 								restoreToInbox();
@@ -533,8 +537,8 @@
 						</button>
 						<button
 							class="btn btn-ghost btn-sm btn-square text-error"
-							title="ゴミ箱へ"
-							aria-label="ゴミ箱へ"
+							title={t('home.timeline.moveToTrash')}
+							aria-label={t('home.timeline.moveToTrash')}
 							onclick={(e) => {
 								e.stopPropagation();
 								sendToTrash();
@@ -551,8 +555,8 @@
 					{:else if mode === 'trash'}
 						<button
 							class="btn btn-ghost btn-sm btn-square"
-							title="受信箱に戻す"
-							aria-label="受信箱に戻す"
+							title={t('home.timeline.restoreToInbox')}
+							aria-label={t('home.timeline.restoreToInbox')}
 							onclick={(e) => {
 								e.stopPropagation();
 								restoreToInbox();
@@ -568,8 +572,8 @@
 						</button>
 						<button
 							class="btn btn-ghost btn-sm btn-square text-error"
-							title="完全に削除"
-							aria-label="完全に削除"
+							title={t('home.timeline.deletePermanently')}
+							aria-label={t('home.timeline.deletePermanently')}
 							onclick={(e) => {
 								e.stopPropagation();
 								openDeleteModal();
@@ -588,8 +592,8 @@
 				{#if mode === 'timeline'}
 					<button
 						class="btn btn-ghost btn-sm btn-square"
-						title="返信"
-						aria-label="返信"
+						title={t('home.timeline.reply')}
+						aria-label={t('home.timeline.reply')}
 						onclick={(e) => {
 							e.stopPropagation();
 							showReplyForm = !showReplyForm;
@@ -620,7 +624,7 @@
 			<div class="border-base-300 mt-3 border-t pt-3">
 				<LazyTiptapEditor
 					bind:content={replyText}
-					placeholder="返信を書く..."
+					placeholder={t('home.timeline.replyPlaceholder')}
 					minHeightClass="min-h-[72px]"
 					disabled={isSubmittingReply}
 					onsubmit={submitReply}
@@ -633,7 +637,7 @@
 							showReplyForm = false;
 						}}
 					>
-						キャンセル
+						{t('home.timeline.cancel')}
 					</button>
 					<button
 						class="btn btn-primary btn-xs"
@@ -643,7 +647,7 @@
 						}}
 						disabled={isSubmittingReply || !replyText.trim()}
 					>
-						{isSubmittingReply ? '送信中...' : '返信'}
+						{isSubmittingReply ? t('home.timeline.sending') : t('home.timeline.reply')}
 					</button>
 				</div>
 			</div>
@@ -654,13 +658,13 @@
 <!-- 削除確認モーダル -->
 <dialog bind:this={deleteDialog} class="modal">
 	<div class="modal-box text-left">
-		<h3 class="text-error text-lg font-bold">削除の確認</h3>
+		<h3 class="text-error text-lg font-bold">{t('home.timeline.deleteDialogTitle')}</h3>
 		<p class="text-base-content py-4 whitespace-normal">
-			このノートを完全に削除しますか？この操作は取り消せません。
+			{t('home.timeline.deleteDialogMessage')}
 		</p>
 		<div class="modal-action">
 			<form method="dialog">
-				<button class="btn">キャンセル</button>
+				<button class="btn">{t('home.timeline.cancel')}</button>
 			</form>
 			<button
 				class="btn btn-error"
@@ -669,7 +673,7 @@
 					deletePermanently();
 				}}
 			>
-				削除する
+				{t('home.timeline.deleteAction')}
 			</button>
 		</div>
 	</div>

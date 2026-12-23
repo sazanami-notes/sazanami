@@ -47,6 +47,12 @@
 		document.documentElement.setAttribute('data-theme', themeInfo.name);
 	});
 
+	// <html lang> を表示言語に合わせる（読み上げ・翻訳・組版のため）
+	$effect(() => {
+		if (!browser) return;
+		document.documentElement.lang = data.locale ?? 'ja';
+	});
+
 	// 画像が読めないときは壊れた画像アイコンを出さず、要素ごと隠す
 	// （外部URLの死んだリンクが多く、コンソールが404で埋まるのを緩和する）
 	$effect(() => {

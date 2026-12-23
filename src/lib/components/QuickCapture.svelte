@@ -2,22 +2,16 @@
 	import { invalidateAll } from '$app/navigation';
 	import type { Note } from '$lib/types';
 	import LazyTiptapEditor from '$lib/components/LazyTiptapEditor.svelte';
+	import { normalizeQuickCaptureInput, quickCaptureTextAfterSave } from '$lib/utils/quick-capture';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let { oncreated }: { oncreated?: (note: Note) => void } = $props();
 
 	let text = $state('');
 	let busy = $state(false);
 
-	/**
-	 * エディタのMarkdownは末尾に改行を含むため、送信前に末尾の空白だけ落とす。
-	 * trim() で先頭のインデントまで落とすとコードブロックが壊れるため、前後の空行だけを落とす。
-	 */
-	function normalizeInput(value: string) {
-		return value.replace(/\r\n/g, '\n').replace(/^\n+/, '').replace(/\s+$/, '');
-	}
-
 	async function submit() {
-		const value = normalizeInput(text);
+		const value = normalizeQuickCaptureInput(text);
 		if (!value || busy) return;
 		busy = true;
 		try {
@@ -28,7 +22,8 @@
 			});
 			if (res.ok) {
 				const note = (await res.json()) as Note;
-				text = '';
+				// 保存成功時だけ入力欄を空にする（失敗時は残して再送できるようにする）
+				text = quickCaptureTextAfterSave(text, true);
 				// 親へ即時反映（楽観的更新）
 				oncreated?.(note);
 				// 一覧の再取得は裏で実行（体感をブロックしない）
@@ -45,12 +40,12 @@
 <div class="card bg-base-200 shadow-sm">
 	<div class="card-body p-4">
 		<div class="mb-1 flex items-center gap-2">
-			<span class="badge badge-neutral badge-sm">✍️ クイックキャプチャ</span>
-			<span class="text-xs opacity-50">Markdown可</span>
+			<span class="badge badge-neutral badge-sm">{t('home.quickCapture.label')}</span>
+			<span class="text-xs opacity-50">{t('home.quickCapture.markdownOk')}</span>
 		</div>
 		<LazyTiptapEditor
 			bind:content={text}
-			placeholder="今の考えを書く…（**太字**、# 見出し、- リスト、`code`、[リンク](URL)）"
+			placeholder={t('home.quickCapture.placeholder')}
 			minHeightClass="min-h-[72px]"
 			disabled={busy}
 			onsubmit={submit}
@@ -62,7 +57,7 @@
 				onclick={submit}
 				disabled={busy || !text.trim()}
 			>
-				{busy ? '保存中...' : '保存'}
+				{busy ? t('home.quickCapture.saving') : t('home.quickCapture.save')}
 			</button>
 		</div>
 	</div>

@@ -169,6 +169,20 @@
       "when": 1797709078013,
       "tag": "0023_theme_colors_json",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1797959312122,
+      "tag": "0024_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798000000000,
+      "tag": "0025_invite_codes",
+      "breakpoints": true
     }
   ]
 }

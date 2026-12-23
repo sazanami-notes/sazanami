@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
+	import { t } from '$lib/i18n/t.svelte';
 
 	const dispatch = createEventDispatcher<{ filter: string[] }>();
 
@@ -23,14 +24,16 @@
 
 <div class="space-y-3">
 	<div class="flex items-center justify-between">
-		<h3 class="text-sm font-medium opacity-70">タグでフィルター</h3>
+		<h3 class="text-sm font-medium opacity-70">{t('browse.tagFilter.heading')}</h3>
 		{#if selectedTags.length > 0}
-			<button on:click={clearAll} class="text-primary text-sm hover:opacity-80"> クリア </button>
+			<button on:click={clearAll} class="text-primary text-sm hover:opacity-80">
+				{t('browse.tagFilter.clear')}
+			</button>
 		{/if}
 	</div>
 
 	{#if allTags.length === 0}
-		<p class="text-base-content/60 text-sm">タグ一覧でピン留めすると、ここに表示されます</p>
+		<p class="text-base-content/60 text-sm">{t('browse.tagFilter.empty')}</p>
 	{:else}
 		<div class="flex flex-wrap gap-2">
 			{#each allTags as tag (tag)}

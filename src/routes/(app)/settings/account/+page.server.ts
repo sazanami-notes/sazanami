@@ -7,6 +7,8 @@ import { APIError } from 'better-auth/api';
 import { db } from '$lib/server/db/connection';
 import { account, verification } from '$lib/server/db/auth-schema';
 import { eq, and, desc } from 'drizzle-orm';
+import { translate } from '$lib/i18n';
+import { localeFromRequest } from '$lib/server/locale';
 
 export const load: PageServerLoad = async ({ request }) => {
 	const sessionData = await getSessionCached(request.headers);
@@ -27,12 +29,14 @@ export const load: PageServerLoad = async ({ request }) => {
 };
 
 export const actions: Actions = {
-	resetPasswordDirect: async ({ request }) => {
+	resetPasswordDirect: async ({ request, cookies }) => {
 		const sessionData = await getSessionCached(request.headers);
 
 		if (!sessionData?.session) {
 			throw redirect(302, '/login');
 		}
+
+		const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
 
 		try {
 			await (
@@ -55,17 +59,18 @@ export const actions: Actions = {
 				.limit(1);
 
 			if (!v) {
-				return fail(500, { message: 'トークンの生成に失敗しました。' });
+				return fail(500, { message: translate(locale, 'settings.account.errTokenGeneration') });
 			}
 
 			throw redirect(302, `/reset-password?token=${v.value}`);
 		} catch (e: unknown) {
 			if ((e as { status?: number }).status === 302) throw e;
 			console.error('Reset password direct error:', e);
-			return fail(500, { message: 'エラーが発生しました。' });
+			return fail(500, { message: translate(locale, 'settings.account.errGeneric') });
 		}
 	},
-	changePassword: async ({ request }) => {
+	changePassword: async ({ request, cookies }) => {
+		const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
 		const formData = await request.formData();
 		const currentPassword = formData.get('currentPassword') as string;
 		const newPassword = formData.get('newPassword') as string;
@@ -73,7 +78,7 @@ export const actions: Actions = {
 
 		if (newPassword !== confirmPassword) {
 			return fail(400, {
-				message: '新しいパスワードが一致しません。'
+				message: translate(locale, 'settings.account.errPasswordMismatch')
 			});
 		}
 
@@ -86,7 +91,7 @@ export const actions: Actions = {
 				headers: request.headers
 			});
 			return {
-				message: 'パスワードが正常に変更されました。'
+				message: translate(locale, 'settings.account.passwordChanged')
 			};
 		} catch (e: unknown) {
 			if (e instanceof APIError) {
@@ -95,22 +100,23 @@ export const actions: Actions = {
 				});
 			}
 			return fail(500, {
-				message: '不明なエラーが発生しました。'
+				message: translate(locale, 'settings.account.errUnknown')
 			});
 		}
 	},
-	unlinkAccount: async ({ request }) => {
+	unlinkAccount: async ({ request, cookies }) => {
 		const sessionData = await getSessionCached(request.headers);
+		const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
 
 		if (!sessionData?.session) {
-			return fail(401, { message: 'Unauthorized' });
+			return fail(401, { message: translate(locale, 'settings.account.errUnauthorized') });
 		}
 
 		const formData = await request.formData();
 		const providerId = formData.get('providerId') as string;
 
 		if (!providerId) {
-			return fail(400, { message: 'Provider ID is required' });
+			return fail(400, { message: translate(locale, 'settings.account.errProviderRequired') });
 		}
 
 		try {
@@ -126,27 +132,28 @@ export const actions: Actions = {
 			// However, based on schema, 'account' table has 'password' field, so it's likely used for credential auth too.
 			if (userAccounts.length <= 1) {
 				return fail(400, {
-					message:
-						'最後のログイン手段は解除できません。パスワードを設定するか、別の方法を連携してください。'
+					message: translate(locale, 'settings.account.errLastLoginMethod')
 				});
 			}
 
 			// Also check if the specific account exists before deleting
 			const accountToDelete = userAccounts.find((a) => a.providerId === providerId);
 			if (!accountToDelete) {
-				return fail(404, { message: '指定された連携アカウントが見つかりません。' });
+				return fail(404, {
+					message: translate(locale, 'settings.account.errAccountNotFound')
+				});
 			}
 
 			await db
 				.delete(account)
 				.where(and(eq(account.userId, sessionData.user.id), eq(account.providerId, providerId)));
 			return {
-				message: '連携を解除しました。'
+				message: translate(locale, 'settings.account.unlinked')
 			};
 		} catch (e) {
 			console.error('Failed to unlink account:', e);
 			return fail(500, {
-				message: '連携解除に失敗しました。'
+				message: translate(locale, 'settings.account.errUnlinkFailed')
 			});
 		}
 	}

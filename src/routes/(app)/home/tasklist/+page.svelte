@@ -2,6 +2,7 @@
 	import type { Component } from 'svelte';
 	import TimelinePost from '$lib/components/TimelinePost.svelte';
 	import type { Note } from '$lib/types';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let { data } = $props();
 
@@ -61,15 +62,15 @@
 <div class="container mx-auto px-4 pt-8 pb-24 lg:pb-8">
 	<!-- Timeline Feed (Filtered by tasks) -->
 	<div class="mx-auto max-w-2xl">
-		<h1 class="mb-4 text-2xl font-bold">タスクリスト</h1>
+		<h1 class="mb-4 text-2xl font-bold">{t('home.tasklist.title')}</h1>
 
-		<h2 class="mb-4 text-xl font-semibold opacity-80">未完了のタスク</h2>
+		<h2 class="mb-4 text-xl font-semibold opacity-80">{t('home.tasklist.incomplete')}</h2>
 		<div class="mb-8 flex flex-col space-y-4">
 			{#each incompleteNotes as note (note.id)}
 				<TimelinePost {note} on:edit={handleEdit} />
 			{:else}
 				<p class="text-base-content text-opacity-60 py-4 text-center">
-					未完了のタスクがあるノートはありません。
+					{t('home.tasklist.incompleteEmpty')}
 				</p>
 			{/each}
 		</div>
@@ -78,7 +79,7 @@
 			<div class="collapse-arrow bg-base-200 border-base-300 collapse border">
 				<input type="checkbox" />
 				<div class="collapse-title text-xl font-medium opacity-80">
-					完了済みのタスク ({completedNotes.length})
+					{t('home.tasklist.completed', { count: completedNotes.length })}
 				</div>
 				<div class="collapse-content">
 					<div class="mt-2 flex flex-col space-y-4">

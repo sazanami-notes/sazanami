@@ -1,20 +1,22 @@
 <script>
 	import { page } from '$app/stores';
+	import { t } from '$lib/i18n/t.svelte';
 
 	const tabs = [
-		{ href: '/settings/account', ja: 'アカウント', en: 'Account' },
-		{ href: '/settings/appearance', ja: '外観', en: 'Appearance' },
-		{ href: '/settings/webhooks', ja: '通知', en: 'Notifications' },
-		{ href: '/settings/import', ja: 'インポート', en: 'Import' },
-		{ href: '/settings/export', ja: 'エクスポート', en: 'Export' }
+		{ href: '/settings/account', key: 'settings.tabs.account' },
+		{ href: '/settings/appearance', key: 'settings.tabs.appearance' },
+		{ href: '/settings/webhooks', key: 'settings.tabs.notifications' },
+		{ href: '/settings/import', key: 'settings.tabs.import' },
+		{ href: '/settings/export', key: 'settings.tabs.export' },
+		{ href: '/settings/feedback', key: 'settings.tabs.feedback' }
 	];
 
-	const links = [{ label: 'Sazanami について', href: '/about' }];
+	const links = [{ key: 'settings.tabs.about', href: '/about' }];
 </script>
 
 <!-- モバイルでは下タブナビに隠れないよう下部に余白を取る -->
 <div class="p-4 pb-24 lg:pb-8">
-	<!-- タブ: 幅が足りない時は折り返さず横スクロール。英語表記は sm 以上のみ -->
+	<!-- タブ: 幅が足りない時は折り返さず横スクロール -->
 	<div class="border-base-200 mb-6 flex gap-1 overflow-x-auto border-b">
 		{#each tabs as tab (tab.href)}
 			{@const active = $page.url.pathname.includes(tab.href)}
@@ -24,7 +26,7 @@
 					? 'border-primary font-bold'
 					: 'hover:border-base-300 border-transparent'}"
 			>
-				{tab.ja}<span class="text-base-content/50 hidden sm:inline"> ({tab.en})</span>
+				{t(tab.key)}
 			</a>
 		{/each}
 	</div>
@@ -34,12 +36,12 @@
 
 	<!-- 設定ページ共通のリンク -->
 	<section class="bg-base-200 mt-10 space-y-2 rounded-lg p-4 text-sm">
-		<h2 class="text-base-content/70 font-semibold">リンク</h2>
+		<h2 class="text-base-content/70 font-semibold">{t('settings.tabs.links')}</h2>
 		<ul class="space-y-1">
 			{#each links as link (link.href)}
 				<li>
 					<a class="link link-hover" href={link.href}>
-						{link.label}
+						{t(link.key)}
 					</a>
 				</li>
 			{/each}

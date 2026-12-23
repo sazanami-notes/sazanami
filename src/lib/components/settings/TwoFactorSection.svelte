@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { twoFactor } from '$lib/auth-client';
 	import QrCode from '$lib/components/QrCode.svelte';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let {
 		twoFactorEnabled,
@@ -29,7 +30,7 @@
 
 	async function getTotpUri() {
 		if (!passwordFor2FA) {
-			twoFactorError = 'パスワードを入力してください。';
+			twoFactorError = t('settings.twoFactor.errPasswordRequired');
 			return;
 		}
 		twoFactorError = null;
@@ -42,14 +43,14 @@
 					totpURI = res.data.totpURI;
 					backupCodes = res.data.backupCodes || [];
 				} else {
-					twoFactorError = 'この環境ではTOTPを利用できません。';
+					twoFactorError = t('settings.twoFactor.errTotpUnavailable');
 				}
 			} else if (res.error) {
 				twoFactorError = res.error.message ?? null;
 			}
 		} catch (e) {
 			console.error('Failed to enable 2FA:', e);
-			twoFactorError = '2要素認証の開始に失敗しました。';
+			twoFactorError = t('settings.twoFactor.errStartFailed');
 		}
 	}
 
@@ -62,47 +63,47 @@
 				code: verificationCode
 			});
 			if (res.data) {
-				twoFactorMessage = '2要素認証が有効になりました！';
+				twoFactorMessage = t('settings.twoFactor.enabled');
 				isEnabling2FA = false;
 				passwordFor2FA = '';
 				verificationCode = '';
 				totpURI = null;
 				await invalidateAll();
 			} else if (res.error) {
-				twoFactorError = res.error.message || '認証コードが正しくありません。';
+				twoFactorError = res.error.message || t('settings.twoFactor.errInvalidCode');
 			}
 		} catch (e) {
 			console.error('Verification failed:', e);
-			twoFactorError = '認証に失敗しました。';
+			twoFactorError = t('settings.twoFactor.errVerifyFailed');
 		} finally {
 			isVerifying2FA = false;
 		}
 	}
 
 	async function disable2FA() {
-		if (!confirm('2要素認証を無効にしますか？これによりセキュリティレベルが低下します。')) return;
-		const password = prompt('2要素認証を無効にするにはパスワードを入力してください');
+		if (!confirm(t('settings.twoFactor.disableConfirm'))) return;
+		const password = prompt(t('settings.twoFactor.disablePrompt'));
 		if (!password) return;
 
 		try {
 			const res = await twoFactor.disable({ password });
 			if (res.data) {
-				twoFactorMessage = '2要素認証を無効にしました。';
+				twoFactorMessage = t('settings.twoFactor.disabled');
 				await invalidateAll();
 			} else {
-				twoFactorError = res.error?.message || '無効化に失敗しました。';
+				twoFactorError = res.error?.message || t('settings.twoFactor.errDisableFailed');
 			}
 		} catch (e) {
 			console.error('Error disabling 2FA:', e);
-			twoFactorError = 'エラーが発生しました。';
+			twoFactorError = t('settings.twoFactor.errGeneric');
 		}
 	}
 </script>
 
 <div class="mt-8">
-	<h2 class="text-xl font-semibold">2要素認証 (TOTP)</h2>
+	<h2 class="text-xl font-semibold">{t('settings.twoFactor.title')}</h2>
 	<p class="mt-2 text-sm text-gray-600">
-		Google Authenticatorなどのアプリを使用して、ログイン時にワンタイムパスワードを要求します。
+		{t('settings.twoFactor.description')}
 	</p>
 
 	{#if twoFactorMessage}
@@ -120,35 +121,41 @@
 	<div class="mt-4">
 		{#if twoFactorEnabled}
 			<div class="flex items-center gap-4">
-				<span class="badge badge-success p-3">有効</span>
-				<button class="btn btn-error btn-outline btn-sm" onclick={disable2FA}>無効にする</button>
+				<span class="badge badge-success p-3">{t('settings.twoFactor.statusEnabled')}</span>
+				<button class="btn btn-error btn-outline btn-sm" onclick={disable2FA}
+					>{t('settings.twoFactor.disable')}</button
+				>
 			</div>
 		{:else if !isEnabling2FA}
-			<button class="btn btn-primary" onclick={startEnable2FA}>2要素認証を設定する</button>
+			<button class="btn btn-primary" onclick={startEnable2FA}
+				>{t('settings.twoFactor.setup')}</button
+			>
 		{:else}
 			<div class="card bg-base-100 border p-4 shadow-sm">
-				<h3 class="text-lg font-bold">2要素認証の設定</h3>
+				<h3 class="text-lg font-bold">{t('settings.twoFactor.setupTitle')}</h3>
 
 				{#if !totpURI}
 					<div class="mt-4">
-						<p class="mb-2">設定を開始するには現在のパスワードを入力してください。</p>
+						<p class="mb-2">{t('settings.twoFactor.enterPassword')}</p>
 						<div class="flex gap-2">
 							<input
 								type="password"
-								placeholder="パスワード"
+								placeholder={t('settings.twoFactor.passwordPlaceholder')}
 								class="input input-bordered w-full max-w-xs"
 								bind:value={passwordFor2FA}
 							/>
-							<button class="btn btn-primary" onclick={getTotpUri}>次へ</button>
+							<button class="btn btn-primary" onclick={getTotpUri}
+								>{t('settings.twoFactor.next')}</button
+							>
 							<button class="btn btn-ghost" onclick={() => (isEnabling2FA = false)}
-								>キャンセル</button
+								>{t('settings.twoFactor.cancel')}</button
 							>
 						</div>
 					</div>
 				{:else}
 					<div class="mt-4 space-y-4">
 						<div class="flex flex-col items-center gap-4">
-							<p>以下のQRコードを認証アプリでスキャンしてください。</p>
+							<p>{t('settings.twoFactor.scanQr')}</p>
 							<div class="rounded bg-white p-2">
 								<QrCode value={totpURI} />
 							</div>
@@ -157,8 +164,8 @@
 						<div class="divider"></div>
 
 						<div>
-							<p class="mb-2 font-bold">認証コードの確認</p>
-							<p class="mb-2 text-sm">アプリに表示された6桁のコードを入力してください。</p>
+							<p class="mb-2 font-bold">{t('settings.twoFactor.verifyTitle')}</p>
+							<p class="mb-2 text-sm">{t('settings.twoFactor.verifyHint')}</p>
 							<div class="flex gap-2">
 								<input
 									type="text"
@@ -167,7 +174,9 @@
 									bind:value={verificationCode}
 								/>
 								<button class="btn btn-success" onclick={verifyAndEnable} disabled={isVerifying2FA}>
-									{isVerifying2FA ? '確認中...' : '有効にする'}
+									{isVerifying2FA
+										? t('settings.twoFactor.verifying')
+										: t('settings.twoFactor.enable')}
 								</button>
 							</div>
 						</div>
@@ -176,14 +185,14 @@
 							<div class="collapse-arrow border-base-300 bg-base-100 rounded-box collapse border">
 								<input type="checkbox" />
 								<div class="collapse-title text-sm font-medium">
-									バックアップコードを表示 (必ず保存してください)
+									{t('settings.twoFactor.backupCodesToggle')}
 								</div>
 								<div class="collapse-content">
 									<pre class="bg-base-200 overflow-x-auto rounded p-2 text-xs">{backupCodes.join(
 											'\n'
 										)}</pre>
 									<p class="text-error mt-2 text-xs">
-										※このコードは一度しか表示されません。安全な場所に保管してください。
+										{t('settings.twoFactor.backupCodesWarning')}
 									</p>
 								</div>
 							</div>
@@ -191,7 +200,7 @@
 
 						<div class="text-right">
 							<button class="btn btn-sm btn-ghost" onclick={() => (isEnabling2FA = false)}
-								>キャンセル</button
+								>{t('settings.twoFactor.cancel')}</button
 							>
 						</div>
 					</div>

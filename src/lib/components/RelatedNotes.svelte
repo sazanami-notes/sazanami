@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Note } from '$lib/types';
 	import MemoCard from './MemoCard.svelte';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let { noteId }: { noteId: string } = $props();
 
@@ -33,14 +34,14 @@
 {#if loading}
 	<div class="mt-8 pb-24">
 		<h2 class="text-base-content/60 mb-3 flex items-center gap-2 text-sm font-semibold">
-			🧭 意味が近いノート
+			🧭 {t('note.related.heading')}
 		</h2>
-		<p class="text-base-content/40 text-sm">探しています…</p>
+		<p class="text-base-content/40 text-sm">{t('note.related.searching')}</p>
 	</div>
 {:else if related.length > 0}
 	<div class="mt-8 pb-24">
 		<h2 class="text-base-content/60 mb-3 flex items-center gap-2 text-sm font-semibold">
-			🧭 意味が近いノート
+			🧭 {t('note.related.heading')}
 			<span class="text-base-content/40 font-normal">{related.length}</span>
 		</h2>
 		<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
@@ -49,7 +50,7 @@
 					<MemoCard note={item} linkToDetail={true} />
 					<span
 						class="badge badge-sm bg-base-200/90 absolute top-2 right-2 border-0 font-mono"
-						title="意味の近さ（コサイン類似度）"
+						title={t('note.related.similarityTitle')}
 					>
 						{Math.round(item.score * 100)}%
 					</span>

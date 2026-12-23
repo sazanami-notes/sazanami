@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
 	import AutoResizeTitleTextarea from '$lib/components/AutoResizeTitleTextarea.svelte';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let title = $state('');
 	let content = $state('');
@@ -47,11 +48,11 @@
 
 		// boxノートはタイトル必須
 		if (isBoxNote && !trimmedTitle) {
-			if (!options.auto) titleError = 'Boxのノートにはタイトルが必要です';
+			if (!options.auto) titleError = t('note.new.errBoxTitleRequired');
 			return null;
 		}
 		if (!trimmedTitle && !trimmedContent) {
-			if (!options.auto) titleError = 'タイトルか本文を入力してください';
+			if (!options.auto) titleError = t('note.new.errTitleOrBody');
 			return null;
 		}
 
@@ -61,7 +62,7 @@
 		try {
 			// オフライン時は新規作成できない（IDが返らないため遷移できない）
 			if (typeof navigator !== 'undefined' && !navigator.onLine) {
-				titleError = 'オフラインです。オンライン復帰後に作成してください';
+				titleError = t('note.new.errOffline');
 				createFailed = true;
 				return null;
 			}
@@ -82,13 +83,13 @@
 
 			if (response.status === 409) {
 				const err = (await response.json()) as { message?: string };
-				titleError = err.message || '同じタイトルのノートが既に存在します';
+				titleError = err.message || t('note.error.duplicateTitle');
 				createFailed = true;
 				return null;
 			}
 			if (!response.ok) {
 				console.error('Failed to create note', await response.text());
-				titleError = 'ノートの作成に失敗しました';
+				titleError = t('note.new.errCreateFailed');
 				createFailed = true;
 				return null;
 			}
@@ -96,7 +97,7 @@
 			const newNote = (await response.json()) as { id?: string };
 			if (!newNote?.id) {
 				console.error('Created note has no id', newNote);
-				titleError = 'ノートの作成に失敗しました';
+				titleError = t('note.new.errCreateFailed');
 				createFailed = true;
 				return null;
 			}
@@ -109,10 +110,10 @@
 		} catch (error) {
 			console.error('Error creating note', error);
 			if (createdId) {
-				titleError = 'ノートは作成されました。一覧から開き直してください';
+				titleError = t('note.new.errCreatedReopen');
 			} else {
 				// 応答だけ途切れた可能性があるので、自動での再送はしない（二重作成防止）
-				titleError = 'ノートの作成に失敗しました';
+				titleError = t('note.new.errCreateFailed');
 				createFailed = true;
 			}
 			return createdId;
@@ -183,8 +184,8 @@
 			<a
 				href={isBoxNote ? '/home/box' : '/home'}
 				class="btn btn-ghost btn-sm gap-1 border-none px-2 text-white/80 hover:bg-white/10 hover:text-white"
-				title="戻る"
-				aria-label="戻る"
+				title={t('note.new.back')}
+				aria-label={t('note.new.back')}
 			>
 				<svg
 					xmlns="http://www.w3.org/2000/svg"
@@ -197,10 +198,10 @@
 				>
 					<path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
 				</svg>
-				<span class="hidden sm:inline">戻る</span>
+				<span class="hidden sm:inline">{t('note.new.back')}</span>
 			</a>
 
-			<h1 class="truncate text-sm font-bold tracking-wide sm:text-base">新規ノート</h1>
+			<h1 class="truncate text-sm font-bold tracking-wide sm:text-base">{t('note.new.heading')}</h1>
 
 			<button
 				type="submit"
@@ -209,9 +210,9 @@
 			>
 				{#if isCreating}
 					<span class="loading loading-spinner loading-xs"></span>
-					作成中
+					{t('note.new.creating')}
 				{:else if createdId}
-					作成済み
+					{t('note.new.created')}
 				{:else}
 					POST
 				{/if}
@@ -222,10 +223,10 @@
 		<div class="px-1">
 			<div class="mb-1 flex items-center gap-2">
 				<label for="title" class="text-base-content/50 text-xs font-bold tracking-wide">
-					タイトル
+					{t('note.new.titleLabel')}
 				</label>
 				{#if isBoxNote}
-					<span class="badge badge-warning badge-xs">必須</span>
+					<span class="badge badge-warning badge-xs">{t('note.new.required')}</span>
 				{/if}
 			</div>
 			<AutoResizeTitleTextarea
@@ -234,7 +235,9 @@
 				bind:value={title}
 				oninput={() => (createFailed = false)}
 				onkeydown={handleTitleKeydown}
-				placeholder={isBoxNote ? 'タイトル（必須）' : 'タイトル（任意）'}
+				placeholder={isBoxNote
+					? t('note.new.titlePlaceholderRequired')
+					: t('note.new.titlePlaceholderOptional')}
 				class="placeholder:text-base-content/40 w-full bg-transparent px-1 py-1 text-xl font-bold focus:outline-none sm:text-2xl"
 			/>
 			{#if titleError}
@@ -251,7 +254,7 @@
 					{content}
 					doc={contentDoc}
 					onchange={handleContentChange}
-					placeholder="いま思ったことは…"
+					placeholder={t('note.new.bodyPlaceholder')}
 				/>
 			</div>
 		</div>
@@ -265,7 +268,7 @@
 				name="isPublic"
 				class="checkbox checkbox-sm"
 			/>
-			<label for="isPublic" class="text-base-content/70 text-sm">このノートを公開する</label>
+			<label for="isPublic" class="text-base-content/70 text-sm">{t('note.new.publicLabel')}</label>
 		</div>
 	</form>
 </div>

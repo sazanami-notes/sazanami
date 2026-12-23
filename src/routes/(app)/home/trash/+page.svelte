@@ -5,6 +5,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import SortSelector from '$lib/components/SortSelector.svelte';
 	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let { data } = $props();
 
@@ -40,14 +41,14 @@
 <div class="container mx-auto px-4 pt-8 pb-24 lg:pb-8">
 	<div class="mx-auto max-w-2xl">
 		<div class="mb-4 flex items-center justify-between">
-			<h1 class="text-2xl font-bold">ゴミ箱</h1>
+			<h1 class="text-2xl font-bold">{t('home.trash.title')}</h1>
 			<SortSelector bind:value={sortKey} on:sort={handleSort} />
 		</div>
 		<div class="flex flex-col space-y-4">
 			{#each notes as note (note.id)}
 				<TimelinePost {note} mode="trash" on:edit={handleEdit} on:delete={() => invalidateAll()} />
 			{:else}
-				<p class="text-base-content text-opacity-60 text-center">ゴミ箱は空です。</p>
+				<p class="text-base-content text-opacity-60 text-center">{t('home.trash.empty')}</p>
 			{/each}
 		</div>
 	</div>

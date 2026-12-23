@@ -2,6 +2,7 @@
 	import type { PageData, ActionData } from './$types';
 	import { updateUser, linkSocial } from '$lib/auth-client';
 	import { invalidateAll } from '$app/navigation';
+	import { t } from '$lib/i18n/t.svelte';
 	import PasskeySection from '$lib/components/settings/PasskeySection.svelte';
 	import TwoFactorSection from '$lib/components/settings/TwoFactorSection.svelte';
 
@@ -25,7 +26,7 @@
 			isEditingName = false;
 		} catch (e) {
 			console.error('Failed to update name:', e);
-			alert('名前の更新に失敗しました。');
+			alert(t('settings.account.nameUpdateFailed'));
 		} finally {
 			isUpdatingName = false;
 		}
@@ -41,21 +42,55 @@
 			await linkSocial({ provider: 'google', callbackURL: '/settings/account' });
 		} catch (e) {
 			console.error('Failed to link Google:', e);
-			alert('Google連携に失敗しました。');
+			alert(t('settings.account.googleLinkFailed'));
 			isLinkingGoogle = false;
+		}
+	}
+
+	// Account Deletion Logic
+	let deleteModalOpen = $state(false);
+	let deleteConfirmChecked = $state(false);
+	let isDeletingAccount = $state(false);
+	let deleteError = $state('');
+
+	function openDeleteModal() {
+		deleteConfirmChecked = false;
+		deleteError = '';
+		deleteModalOpen = true;
+	}
+
+	async function deleteAccount() {
+		if (!deleteConfirmChecked || isDeletingAccount) return;
+		isDeletingAccount = true;
+		deleteError = '';
+		try {
+			const res = await fetch('/api/account', {
+				method: 'DELETE',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ confirm: true })
+			});
+			if (!res.ok) {
+				throw new Error(`Account deletion failed: ${res.status}`);
+			}
+			// セッションCookieはサーバー側で消去済み。状態を完全に破棄するためハード遷移する
+			window.location.assign('/');
+		} catch (e) {
+			console.error('Failed to delete account:', e);
+			deleteError = t('settings.account.deleteAccountFailed');
+			isDeletingAccount = false;
 		}
 	}
 </script>
 
-<h1 class="mb-6 text-2xl font-bold">アカウント管理</h1>
+<h1 class="mb-6 text-2xl font-bold">{t('settings.account.title')}</h1>
 
 <div class="mt-4">
-	<h2 class="text-xl font-semibold">ユーザー情報</h2>
+	<h2 class="text-xl font-semibold">{t('settings.account.userInfo')}</h2>
 	<div class="mt-2 space-y-2">
-		<p><strong>ユーザーID:</strong> {data.user.id}</p>
+		<p><strong>{t('settings.account.userId')}</strong> {data.user.id}</p>
 
 		<div class="flex items-center gap-2">
-			<strong>ユーザー名:</strong>
+			<strong>{t('settings.account.userName')}</strong>
 			{#if isEditingName}
 				<input
 					type="text"
@@ -64,7 +99,7 @@
 					disabled={isUpdatingName}
 				/>
 				<button class="btn btn-sm btn-primary" onclick={updateName} disabled={isUpdatingName}>
-					{isUpdatingName ? '保存中...' : '保存'}
+					{isUpdatingName ? t('settings.account.saving') : t('settings.account.save')}
 				</button>
 				<button
 					class="btn btn-sm btn-ghost"
@@ -74,7 +109,7 @@
 					}}
 					disabled={isUpdatingName}
 				>
-					キャンセル
+					{t('settings.account.cancel')}
 				</button>
 			{:else}
 				<span>{data.user.name}</span>
@@ -85,25 +120,25 @@
 						newName = data.user.name;
 					}}
 				>
-					変更
+					{t('settings.account.change')}
 				</button>
 			{/if}
 		</div>
 
-		<p><strong>メールアドレス:</strong> {data.user.email}</p>
+		<p><strong>{t('settings.account.email')}</strong> {data.user.email}</p>
 	</div>
 </div>
 
 <div class="mt-8">
-	<h2 class="text-xl font-semibold">ソーシャル連携</h2>
+	<h2 class="text-xl font-semibold">{t('settings.account.socialLinks')}</h2>
 	<div class="mt-4">
 		<div class="flex items-center justify-between rounded-lg border p-4">
 			<div class="flex items-center gap-3">
 				<span class="font-medium">Google</span>
 				{#if googleLinked}
-					<span class="badge badge-success">連携済み</span>
+					<span class="badge badge-success">{t('settings.account.linked')}</span>
 				{:else}
-					<span class="badge badge-ghost">未連携</span>
+					<span class="badge badge-ghost">{t('settings.account.notLinked')}</span>
 				{/if}
 			</div>
 
@@ -114,15 +149,15 @@
 						<button
 							class="btn btn-sm btn-error btn-outline"
 							onclick={(e) => {
-								if (!confirm('Google連携を解除しますか？')) {
+								if (!confirm(t('settings.account.unlinkConfirm'))) {
 									e.preventDefault();
 								}
-							}}>解除</button
+							}}>{t('settings.account.unlink')}</button
 						>
 					</form>
 				{:else}
 					<button class="btn btn-sm btn-primary" onclick={linkGoogle} disabled={isLinkingGoogle}>
-						{isLinkingGoogle ? '連携中...' : '連携する'}
+						{isLinkingGoogle ? t('settings.account.linking') : t('settings.account.link')}
 					</button>
 				{/if}
 			</div>
@@ -138,22 +173,24 @@
 <PasskeySection />
 
 <div class="mt-8">
-	<h2 class="text-xl font-semibold">APIトークン</h2>
+	<h2 class="text-xl font-semibold">{t('settings.account.apiTokensTitle')}</h2>
 	<div class="mt-4">
 		<div class="flex items-center justify-between rounded-lg border p-4">
 			<div>
-				<span class="font-medium">外部ツール連携</span>
+				<span class="font-medium">{t('settings.account.apiTokensHeading')}</span>
 				<p class="mt-1 text-sm text-gray-600">
-					MCPサーバーや外部スクリプトからAPIを利用するためのトークンを発行・管理できます。
+					{t('settings.account.apiTokensDescription')}
 				</p>
 			</div>
-			<a href="/settings/tokens" class="btn btn-sm btn-outline shrink-0">トークンを管理する</a>
+			<a href="/settings/tokens" class="btn btn-sm btn-outline shrink-0"
+				>{t('settings.account.manageTokens')}</a
+			>
 		</div>
 	</div>
 </div>
 
 <div class="mt-8">
-	<h2 class="text-xl font-semibold">パスワード設定</h2>
+	<h2 class="text-xl font-semibold">{t('settings.account.passwordSection')}</h2>
 
 	{#if data.form?.message}
 		<div class="alert alert-info mt-4">
@@ -163,11 +200,11 @@
 
 	<div class="mt-4">
 		<div class="flex items-center gap-4">
-			<span class="font-medium">状態:</span>
+			<span class="font-medium">{t('settings.account.status')}</span>
 			{#if data.hasPassword}
-				<span class="badge badge-success">設定済み</span>
+				<span class="badge badge-success">{t('settings.account.passwordSet')}</span>
 			{:else}
-				<span class="badge badge-ghost">未設定</span>
+				<span class="badge badge-ghost">{t('settings.account.passwordNotSet')}</span>
 			{/if}
 		</div>
 
@@ -175,12 +212,14 @@
 			{#if data.hasPassword}
 				<div class="collapse-arrow bg-base-200 collapse">
 					<input type="checkbox" />
-					<div class="collapse-title text-sm font-medium">パスワードを変更する</div>
+					<div class="collapse-title text-sm font-medium">
+						{t('settings.account.changePasswordToggle')}
+					</div>
 					<div class="collapse-content">
 						<form method="POST" action="?/changePassword" class="space-y-4">
 							<div>
 								<label for="currentPassword" class="block text-sm font-medium"
-									>現在のパスワード</label
+									>{t('settings.account.currentPassword')}</label
 								>
 								<input
 									type="password"
@@ -191,7 +230,9 @@
 								/>
 							</div>
 							<div>
-								<label for="newPassword" class="block text-sm font-medium">新しいパスワード</label>
+								<label for="newPassword" class="block text-sm font-medium"
+									>{t('settings.account.newPassword')}</label
+								>
 								<input
 									type="password"
 									id="newPassword"
@@ -202,7 +243,7 @@
 							</div>
 							<div>
 								<label for="confirmPassword" class="block text-sm font-medium"
-									>新しいパスワード（確認）</label
+									>{t('settings.account.confirmPassword')}</label
 								>
 								<input
 									type="password"
@@ -212,28 +253,91 @@
 									required
 								/>
 							</div>
-							<button type="submit" class="btn btn-primary">パスワードを変更</button>
+							<button type="submit" class="btn btn-primary"
+								>{t('settings.account.changePasswordSubmit')}</button
+							>
 						</form>
 
-						<div class="divider">または</div>
+						<div class="divider">{t('settings.account.or')}</div>
 
 						<form method="POST" action="?/resetPasswordDirect">
 							<p class="mb-2 text-sm">
-								現在のパスワードを忘れた場合は、再設定ページへ移動してください。
+								{t('settings.account.forgotPasswordHint')}
 							</p>
-							<button type="submit" class="btn btn-outline btn-sm">パスワードを再設定する</button>
+							<button type="submit" class="btn btn-outline btn-sm"
+								>{t('settings.account.resetPassword')}</button
+							>
 						</form>
 					</div>
 				</div>
 			{:else}
 				<form method="POST" action="?/resetPasswordDirect">
 					<p class="mb-4 text-sm text-gray-600">
-						マジックリンク等でログインしており、パスワードが設定されていません。<br />
-						以下のボタンからパスワード設定画面へ移動できます。
+						{t('settings.account.noPasswordPrefix')}<br />
+						{t('settings.account.noPasswordSuffix')}
 					</p>
-					<button type="submit" class="btn btn-primary">パスワードを設定する</button>
+					<button type="submit" class="btn btn-primary">{t('settings.account.setPassword')}</button>
 				</form>
 			{/if}
 		</div>
 	</div>
 </div>
+
+<div class="mt-8">
+	<h2 class="text-error text-xl font-semibold">{t('settings.account.deleteAccountSection')}</h2>
+	<div class="border-error/40 mt-4 rounded-lg border p-4">
+		<p class="text-sm">{t('settings.account.deleteAccountDescription')}</p>
+		<button class="btn btn-error btn-outline btn-sm mt-4" onclick={openDeleteModal}>
+			{t('settings.account.deleteAccountButton')}
+		</button>
+	</div>
+</div>
+
+{#if deleteModalOpen}
+	<div class="modal modal-open z-50">
+		<div class="modal-box">
+			<h3 class="text-lg font-bold">{t('settings.account.deleteAccountModalTitle')}</h3>
+			<p class="py-4 text-sm">{t('settings.account.deleteAccountDescription')}</p>
+			<label class="flex cursor-pointer items-start gap-2 text-sm">
+				<input
+					type="checkbox"
+					class="checkbox checkbox-error checkbox-sm mt-0.5"
+					bind:checked={deleteConfirmChecked}
+					disabled={isDeletingAccount}
+				/>
+				<span>{t('settings.account.deleteAccountConfirmCheckbox')}</span>
+			</label>
+			{#if deleteError}
+				<p class="text-error mt-3 text-sm">{deleteError}</p>
+			{/if}
+			<div class="modal-action">
+				<button
+					class="btn btn-ghost btn-sm"
+					onclick={() => (deleteModalOpen = false)}
+					disabled={isDeletingAccount}
+				>
+					{t('settings.account.deleteAccountCancel')}
+				</button>
+				<button
+					class="btn btn-error btn-sm"
+					onclick={deleteAccount}
+					disabled={!deleteConfirmChecked || isDeletingAccount}
+				>
+					{#if isDeletingAccount}
+						<span class="loading loading-spinner loading-xs"></span>
+					{/if}
+					{isDeletingAccount
+						? t('settings.account.deleteAccountDeleting')
+						: t('settings.account.deleteAccountConfirm')}
+				</button>
+			</div>
+		</div>
+		<div
+			class="modal-backdrop"
+			role="none"
+			onclick={() => {
+				if (!isDeletingAccount) deleteModalOpen = false;
+			}}
+		></div>
+	</div>
+{/if}

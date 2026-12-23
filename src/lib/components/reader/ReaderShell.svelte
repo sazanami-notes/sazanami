@@ -1,4 +1,6 @@
 <script lang="ts">
+	import LocaleSwitcher from '$lib/components/LocaleSwitcher.svelte';
+	import { t } from '$lib/i18n/t.svelte';
 	import type { ReaderAuthor } from './types';
 
 	// 公開ページ用の読者向けシェル。
@@ -28,7 +30,7 @@
 			<a
 				href="/"
 				class="flex shrink-0 items-center gap-2 font-bold tracking-tight"
-				aria-label="Sazanami のトップへ"
+				aria-label={t('auth.common.homeAria')}
 			>
 				<span
 					class="bg-primary text-primary-content flex h-7 w-7 items-center justify-center rounded-lg text-sm font-black"
@@ -38,12 +40,14 @@
 			</a>
 
 			<div class="flex min-w-0 items-center gap-1">
+				<LocaleSwitcher size="xs" class="shrink-0" />
+
 				{#if showAppLink}
 					<a
 						href="/home"
 						class="btn btn-ghost btn-sm shrink-0 gap-1"
-						aria-label="アプリへ戻る"
-						title="アプリへ"
+						aria-label={t('auth.readerShell.appAria')}
+						title={t('auth.readerShell.appLabel')}
 					>
 						<svg
 							xmlns="http://www.w3.org/2000/svg"
@@ -60,7 +64,7 @@
 								d="M2.25 12l8.954-8.955c.44-.439 1.152-.439 1.591 0L21.75 12M4.5 9.75v10.125c0 .621.504 1.125 1.125 1.125H9.75v-4.875c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21h4.125c.621 0 1.125-.504 1.125-1.125V9.75M8.25 21h8.25"
 							/>
 						</svg>
-						<span class="hidden sm:inline">アプリへ</span>
+						<span class="hidden sm:inline">{t('auth.readerShell.appLabel')}</span>
 					</a>
 				{/if}
 
@@ -68,7 +72,9 @@
 					<a
 						href={profileHref}
 						class="hover:bg-base-200 flex min-w-0 items-center gap-2 rounded-full py-1 pr-2 pl-1 transition-colors"
-						aria-label="{author.name || '著者'} のプロフィールへ"
+						aria-label={t('auth.readerShell.authorProfileAria', {
+							name: author.name || t('auth.readerShell.authorFallback')
+						})}
 					>
 						{#if author.image}
 							<img
@@ -95,6 +101,6 @@
 	</main>
 
 	<footer class="text-base-content/40 pb-8 text-center text-[11px]">
-		Sazanami — 思考のさざなみを書き留める
+		{t('auth.readerShell.footer')}
 	</footer>
 </div>

@@ -6,6 +6,7 @@
 	import TagFilter from '$lib/components/TagFilter.svelte';
 	import SortSelector from '$lib/components/SortSelector.svelte';
 	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let selectedTags: string[] = [];
 	let filteredNotes: Note[] = [];
@@ -34,8 +35,8 @@
 
 <div class="container mx-auto px-4 py-8">
 	<div class="mb-6 flex items-center justify-between">
-		<h1 class="text-3xl font-bold">アーカイブ済みのノート</h1>
-		<a href="/home/box" class="btn btn-ghost btn-sm">← 戻る</a>
+		<h1 class="text-3xl font-bold">{t('home.boxArchived.title')}</h1>
+		<a href="/home/box" class="btn btn-ghost btn-sm">{t('home.box.back')}</a>
 	</div>
 
 	<div class="mb-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -55,7 +56,7 @@
 
 	{#if filteredNotes.length === 0}
 		<div class="py-12 text-center">
-			<p class="opacity-50">アーカイブされたメモはありません</p>
+			<p class="opacity-50">{t('home.boxArchived.empty')}</p>
 		</div>
 	{/if}
 </div>

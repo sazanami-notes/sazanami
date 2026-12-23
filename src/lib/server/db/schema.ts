@@ -339,3 +339,54 @@ export const noteNotificationQueue = sqliteTable('note_notification_queue', {
 	// 送信済みなら日時、未送信なら NULL
 	sentAt: integer('sent_at', { mode: 'timestamp_ms' })
 });
+
+/**
+ * アプリ内フィードバック（設定画面 /settings/feedback から送信）。
+ * page_url は path のみに正規化して保存する（外部URLは保存しない）。
+ * 乱用防止のため同一ユーザーの直近 created_at を見てレート制限する。
+ */
+export const feedback = sqliteTable(
+	'feedback',
+	{
+		id: text('id')
+			.notNull()
+			.primaryKey()
+			.$defaultFn(() => ulid()),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		body: text('body').notNull(),
+		pageUrl: text('page_url'),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.notNull()
+			.$defaultFn(() => new Date()),
+		status: text('status').notNull().default('new')
+	},
+	(table) => [index('feedback_user_created_idx').on(table.userId, table.createdAt)]
+);
+
+/**
+ * 招待制ベータ用の招待コード。
+ * 発行スクリプト（scripts/invite-codes.ts）から一覧できるよう平文で保持する。
+ * 使用回数は登録フック（auth.ts の databaseHooks.user.create.before）で原子的に+1する。
+ */
+export const inviteCodes = sqliteTable(
+	'invite_codes',
+	{
+		id: text('id')
+			.notNull()
+			.primaryKey()
+			.$defaultFn(() => ulid()),
+		code: text('code').notNull(),
+		note: text('note'),
+		maxUses: integer('max_uses').notNull().default(1),
+		usedCount: integer('used_count').notNull().default(0),
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.notNull()
+			.$defaultFn(() => new Date()),
+		lastUsedAt: integer('last_used_at', { mode: 'timestamp_ms' }),
+		lastUsedByUserId: text('last_used_by_user_id')
+	},
+	(table) => [uniqueIndex('invite_codes_code_unique').on(table.code)]
+);

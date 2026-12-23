@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import type { Cookies } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { db } from '$lib/server/db/connection';
 import { notes, user, userSettings } from '$lib/server/db/schema';
@@ -16,8 +17,17 @@ import {
 	twitterCardFor
 } from '$lib/utils/ogp';
 import { getPublicLinkedNotes, getPublicRelatedNotes } from '$lib/server/public-related';
+import { localeFromRequest } from '$lib/server/locale';
+import { translate } from '$lib/i18n';
 
-export const load: PageServerLoad = async ({ params, url, platform }) => {
+/** リクエストのロケールを解決する（テストのイベントモック用に cookies / request 欠落を許容）。 */
+function requestLocale(cookies: Cookies | undefined, request: Request | undefined) {
+	const safeCookies = cookies ?? ({ get: () => undefined } as unknown as Cookies);
+	return localeFromRequest(safeCookies, request?.headers?.get('accept-language') ?? null);
+}
+
+export const load: PageServerLoad = async ({ params, url, platform, request, cookies }) => {
+	const locale = requestLocale(cookies, request);
 	// 公開条件: is_public=true かつ status='box' のノートだけを返す。
 	// 条件に合わない場合は「存在しない」のと同じ404にして、非公開ノートの存在を漏らさない。
 	const note = await db
@@ -41,7 +51,7 @@ export const load: PageServerLoad = async ({ params, url, platform }) => {
 		.get();
 
 	if (!note) {
-		throw error(404, { message: 'Note not found' });
+		throw error(404, { message: translate(locale, 'auth.publicNote.notFound') });
 	}
 
 	const content = note.content ?? '';

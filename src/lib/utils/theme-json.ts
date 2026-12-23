@@ -130,38 +130,66 @@ export function normalizeThemeName(name: unknown): string {
  */
 export function parseThemeJson(
 	input: string
-): { ok: true; theme: ThemeJson } | { ok: false; error: string } {
+):
+	| { ok: true; theme: ThemeJson }
+	| { ok: false; error: string; errorKey: string; params?: Record<string, string | number> } {
 	if (typeof input !== 'string' || input.trim() === '') {
-		return { ok: false, error: 'テーマJSONを入力してください。' };
+		return {
+			ok: false,
+			error: 'テーマJSONを入力してください。',
+			errorKey: 'settingsTools.themeJson.required'
+		};
 	}
 	if (input.length > MAX_THEME_JSON_LENGTH) {
-		return { ok: false, error: 'テーマJSONが大きすぎます（64KB以内にしてください）。' };
+		return {
+			ok: false,
+			error: 'テーマJSONが大きすぎます（64KB以内にしてください）。',
+			errorKey: 'settingsTools.themeJson.tooLarge'
+		};
 	}
 
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(input);
 	} catch {
-		return { ok: false, error: 'テーマJSONの形式が正しくありません（JSONとして読み込めません）。' };
+		return {
+			ok: false,
+			error: 'テーマJSONの形式が正しくありません（JSONとして読み込めません）。',
+			errorKey: 'settingsTools.themeJson.invalidJson'
+		};
 	}
 
 	if (!isPlainObject(parsed)) {
-		return { ok: false, error: 'テーマJSONはオブジェクト形式で指定してください。' };
+		return {
+			ok: false,
+			error: 'テーマJSONはオブジェクト形式で指定してください。',
+			errorKey: 'settingsTools.themeJson.notObject'
+		};
 	}
 
 	const name = normalizeThemeName(parsed.name);
 	if (!name) {
-		return { ok: false, error: 'テーマ名（name）を入力してください。' };
+		return {
+			ok: false,
+			error: 'テーマ名（name）を入力してください。',
+			errorKey: 'settingsTools.themeJson.nameRequired'
+		};
 	}
 	if (name.length > MAX_THEME_NAME_LENGTH) {
 		return {
 			ok: false,
-			error: `テーマ名は${MAX_THEME_NAME_LENGTH}文字以内にしてください。`
+			error: `テーマ名は${MAX_THEME_NAME_LENGTH}文字以内にしてください。`,
+			errorKey: 'settingsTools.themeJson.nameTooLong',
+			params: { max: MAX_THEME_NAME_LENGTH }
 		};
 	}
 
 	if (!isPlainObject(parsed.colors)) {
-		return { ok: false, error: 'colors オブジェクトを指定してください。' };
+		return {
+			ok: false,
+			error: 'colors オブジェクトを指定してください。',
+			errorKey: 'settingsTools.themeJson.colorsRequired'
+		};
 	}
 
 	const colors: ThemeColors = {};
@@ -173,14 +201,20 @@ export function parseThemeJson(
 		if (!isValidThemeColor(value)) {
 			return {
 				ok: false,
-				error: `colors.${key} は色の値（例: #336699）で指定してください。`
+				error: `colors.${key} は色の値（例: #336699）で指定してください。`,
+				errorKey: 'settingsTools.themeJson.colorInvalid',
+				params: { key }
 			};
 		}
 		colors[key] = value.trim();
 	}
 
 	if (Object.keys(colors).length === 0) {
-		return { ok: false, error: 'colors に色を1つ以上指定してください。' };
+		return {
+			ok: false,
+			error: 'colors に色を1つ以上指定してください。',
+			errorKey: 'settingsTools.themeJson.colorsEmpty'
+		};
 	}
 
 	return { ok: true, theme: { name, colors } };

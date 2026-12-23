@@ -90,3 +90,29 @@ Discord Webhook の JSON。`embeds` 1件。
 - `tests/integration/note-webhook.test.ts`: 公開時に送る / 非公開のまま送らない / 更新時に送る / 非公開化では送らない / 内部API PUT / URL未設定 / ユーザーWebhookへのキュー積み・全有効Webhookへの配信・フォールバック・宛先ゼロの破棄
 - `tests/integration/webhooks-settings.test.ts`: `/settings/webhooks` の load（自分のみ・新しい順）と create/delete/toggle/test アクション（検証・重複・所有者チェック・SSRF検証）
 - `tests/setup-test-db.ts`: `user_webhooks` テーブルを schema.ts と同期
+
+# エラー通知（想定外エラー・500）
+
+最終更新: 2026-12-23
+
+`src/hooks.server.ts` の `handleError`（と `handle` の try/catch）から、想定外エラーを Discord Webhook へ1通送る。実装は `src/lib/server/error-notify.ts`。
+
+## 環境変数
+
+- `ERROR_WEBHOOK_URL`: 送信先（https の Discord Webhook のみ）。**未設定なら完全な no-op**。
+- 解決順: `platform.env` → `$env/dynamic/private`。ローカルは `.env`、Worker は `wrangler secret put ERROR_WEBHOOK_URL [--env dev]`。
+- 許可外の URL が設定されている場合は送信せず `console.error` のみ（設定ミスを静かに握りつぶさない）。
+
+## 通知の仕様
+
+- 対象: 500 系の想定外エラー（`status >= 500`）。redirect や意図した HttpError は通知しない。
+- 送る内容: `content` 1件（2000字上限）に環境ラベル・method・path（origin + pathname のみ）・エラー名・メッセージ・スタック先頭8行（最大900字）。
+- 送らない/落とす情報: Cookie / Set-Cookie / Authorization ヘッダー、Bearer トークン、`sk_` シークレット、`sznm_` API トークン、メールアドレス、URL のクエリ文字列、`token=` 等のクエリ風パラメータ。`@everyone` / `@here` はゼロ幅スペースで無効化。
+- レート制限: 同一エラー（name + message + path のハッシュ）は **10分に1回** だけ。モジュールスコープの Map なので isolate ごと（複数 isolate ではそれぞれ最大1回）。
+- 送出: `platform.context.waitUntil`（無ければ `ctx.waitUntil`、無ければ fire-and-forget）。タイムアウト3秒。失敗は `console.error` のみで本処理に影響させない。
+- SSRF 対策: `isAllowedErrorWebhookUrl`（https・Discord 4ホストの完全一致・ユーザー情報付きURL拒否）。
+
+## テスト
+
+- `tests/unit/error-notify.test.ts`: ペイロード整形と切り詰め、秘匿情報マスク、レート制限、URL 検証、未設定時 no-op
+- `tests/unit/hooks-error-notify.test.ts`: `handleError` が例外を投げず既定と同じ `{ message }` を返す・500 のみ通知・通知失敗でも影響しない

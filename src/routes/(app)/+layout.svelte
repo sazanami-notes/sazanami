@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Header from '$lib/components/Header.svelte';
 	import Footer from '$lib/components/Footer.svelte';
+	import LocaleSwitcher from '$lib/components/LocaleSwitcher.svelte';
+	import { t } from '$lib/i18n/t.svelte';
 	import type { LayoutData } from './$types';
 	import type { Component } from 'svelte';
 	import { invalidateAll, goto } from '$app/navigation';
@@ -11,71 +13,76 @@
 	import { isDarkModeFor, resolveThemeName } from '$lib/utils/theme';
 
 	// サイドバーのナビゲーション定義（アイコンはHeroicons outline 24x24 のパス）
-	const navMain = [
+	const navMain = $derived([
 		{
 			href: '/home',
-			label: 'タイムライン',
+			label: t('core.nav.timeline'),
 			icon: 'M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z'
 		},
 		{
 			href: '/home/encounters',
-			label: '出会い',
+			label: t('core.nav.encounters'),
 			icon: 'M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09zM18.259 8.715L18 9.75l-.259-1.035a3.375 3.375 0 00-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 002.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 002.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 00-2.456 2.456z'
 		},
 		{
 			href: '/home/box',
-			label: 'ノート一覧',
+			label: t('core.nav.boxList'),
 			icon: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z'
 		},
 		{
 			href: '/home/tags',
-			label: 'タグ',
+			label: t('core.nav.tags'),
 			icon: 'M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3zM6 6h.008v.008H6V6z'
 		},
 		{
 			href: '/home/search',
-			label: '検索',
+			label: t('core.nav.search'),
 			icon: 'M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z'
 		},
 		{
 			href: '/home/tasklist',
-			label: 'タスクリスト',
+			label: t('core.nav.tasklist'),
 			icon: 'M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z'
 		},
 		{
 			href: '/home/archive',
-			label: 'アーカイブ',
+			label: t('core.nav.archive'),
 			icon: 'M20.25 7.5l-.625 10.632a2.25 2.25 0 01-2.247 2.118H6.622a2.25 2.25 0 01-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z'
 		},
 		{
 			href: '/home/trash',
-			label: 'ゴミ箱',
+			label: t('core.nav.trash'),
 			icon: 'M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0'
 		},
 		{
 			href: '/home/media',
-			label: 'メディア',
+			label: t('core.nav.media'),
 			icon: 'M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z'
 		}
-	];
+	]);
 
-	const navSettings = [
+	const navSettings = $derived([
 		{
 			href: '/settings/account',
-			label: 'アカウント設定',
+			label: t('core.nav.account'),
 			icon: 'M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z'
 		},
 		{
 			href: '/settings/appearance',
-			label: '外観設定',
+			label: t('core.nav.appearance'),
 			icon: 'M4.098 19.902a3.75 3.75 0 005.304 0l6.401-6.402M6.75 21A3.75 3.75 0 013 17.25V4.125C3 3.504 3.504 3 4.125 3h5.25c.621 0 1.125.504 1.125 1.125v4.072M6.75 21a3.75 3.75 0 003.75-3.75V8.197M6.75 21h13.125c.621 0 1.125-.504 1.125-1.125v-5.25c0-.621-.504-1.125-1.125-1.125h-4.072M10.5 8.197l2.88-2.88c.438-.439 1.15-.439 1.59 0l3.712 3.713c.44.44.44 1.152 0 1.59l-2.879 2.88M6.75 17.25h.008v.008H6.75v-.008z'
 		},
 		{
 			href: '/settings/import',
-			label: 'インポート',
+			label: t('core.nav.import'),
 			icon: 'M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 7.5 7.5 12M12 16.5V3'
+		},
+		{
+			href: '/settings/feedback',
+			label: t('core.nav.feedback'),
+			icon: 'M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z'
 		}
-	];
+	]);
 
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
@@ -157,9 +164,9 @@
 				.detail;
 			if (detail.offline) return;
 			if (detail.synced > 0) {
-				syncToast = `オフライン中の変更を ${detail.synced} 件同期しました`;
+				syncToast = t('core.layout.syncSuccess', { count: detail.synced });
 			} else if (detail.failed > 0) {
-				syncToast = '同期に失敗した変更があります（再送を待っています）';
+				syncToast = t('core.layout.syncFailed');
 			}
 			clearTimeout(syncToastTimer);
 			syncToastTimer = setTimeout(() => {
@@ -328,7 +335,7 @@
 			<button
 				onclick={() => openCreateModal()}
 				class="btn btn-circle btn-primary btn-lg absolute right-4 bottom-20 z-20 shadow-lg lg:bottom-6"
-				aria-label="Create Note"
+				aria-label={t('core.layout.createNote')}
 			>
 				<!-- add -->
 				<svg
@@ -345,7 +352,8 @@
 		</div>
 	</div>
 	<div class="drawer-side z-30">
-		<label for="main-menu-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
+		<label for="main-menu-drawer" aria-label={t('core.sidebar.closeOverlay')} class="drawer-overlay"
+		></label>
 		<ul
 			class="menu bg-base-200 text-base-content h-full w-80 flex-nowrap gap-1 overflow-y-auto p-4 transition-all duration-200 {sidebarCollapsed
 				? 'lg:w-20 lg:px-2'
@@ -357,8 +365,10 @@
 					type="button"
 					class="justify-start {navItemClass}"
 					onclick={toggleSidebar}
-					title={sidebarCollapsed ? 'サイドバーを開く' : 'サイドバーを折りたたむ'}
-					aria-label={sidebarCollapsed ? 'サイドバーを開く' : 'サイドバーを折りたたむ'}
+					title={sidebarCollapsed ? t('core.sidebar.expandAria') : t('core.sidebar.collapseAria')}
+					aria-label={sidebarCollapsed
+						? t('core.sidebar.expandAria')
+						: t('core.sidebar.collapseAria')}
 					aria-expanded={!sidebarCollapsed}
 				>
 					<svg
@@ -383,7 +393,7 @@
 							/>
 						{/if}
 					</svg>
-					<span class={navLabelClass}>{sidebarCollapsed ? '' : '折りたたむ'}</span>
+					<span class={navLabelClass}>{sidebarCollapsed ? '' : t('core.sidebar.collapse')}</span>
 				</button>
 			</li>
 			<div class="divider my-1 hidden lg:flex"></div>
@@ -441,7 +451,7 @@
 			<li class={sidebarCollapsed ? 'lg:hidden' : ''}>
 				<div class="form-control">
 					<label class="label cursor-pointer p-0" for="drawerThemeMode">
-						<span class="label-text">テーマモード</span>
+						<span class="label-text">{t('core.sidebar.themeMode')}</span>
 					</label>
 					<select
 						id="drawerThemeMode"
@@ -449,26 +459,27 @@
 						value={currentThemeMode}
 						onchange={handleModeChange}
 					>
-						<option value="system">システム同期 (System)</option>
-						<option value="light">ライト (Light)</option>
-						<option value="dark">ダーク (Dark)</option>
+						<option value="system">{t('core.sidebar.themeSystem')}</option>
+						<option value="light">{t('core.sidebar.themeLight')}</option>
+						<option value="dark">{t('core.sidebar.themeDark')}</option>
 					</select>
 				</div>
 			</li>
 			<li class="mt-4 {sidebarCollapsed ? 'lg:hidden' : ''}">
 				<div class="flex items-center justify-between p-0">
-					<span class="label-text">Wave Sound</span>
+					<span class="label-text">{t('core.sidebar.waveSound')}</span>
 					<input type="checkbox" class="toggle toggle-sm" bind:checked={waveSoundEnabled} />
 				</div>
 			</li>
-			<li class="mt-4">
+			<li class="mt-4 {sidebarCollapsed ? 'lg:flex lg:flex-row lg:justify-center' : ''}">
 				{#if data.session}
 					<button
-						class="btn btn-ghost btn-sm {sidebarCollapsed ? 'lg:btn-square lg:btn-ghost' : ''}"
+						class="btn btn-ghost btn-sm {sidebarCollapsed ? 'lg:btn-square lg:btn-md' : ''}"
 						onclick={handleAuthClick}
-						title="Sign out"
+						title={t('core.sidebar.signOut')}
+						aria-label={t('core.sidebar.signOut')}
 					>
-						<span class={sidebarCollapsed ? 'lg:hidden' : ''}>Sign out</span>
+						<span class={sidebarCollapsed ? 'lg:hidden' : ''}>{t('core.sidebar.signOut')}</span>
 						{#if sidebarCollapsed}
 							<svg
 								xmlns="http://www.w3.org/2000/svg"
@@ -488,8 +499,17 @@
 						{/if}
 					</button>
 				{:else}
-					<button class="btn btn-ghost btn-sm" onclick={handleAuthClick}>Sign in</button>
+					<button class="btn btn-ghost btn-sm" onclick={handleAuthClick}
+						>{t('core.sidebar.signIn')}</button
+					>
 				{/if}
+			</li>
+			<li class="mt-4">
+				<LocaleSwitcher
+					size="xs"
+					class="w-full {sidebarCollapsed ? 'lg:gap-0 lg:p-0' : ''}"
+					collapsed={sidebarCollapsed}
+				/>
 			</li>
 		</ul>
 	</div>
@@ -504,7 +524,10 @@
 		role="status"
 		aria-live="polite"
 	>
-		<span class="loading loading-spinner loading-md text-primary" aria-label="読み込み中"></span>
+		<span
+			class="loading loading-spinner loading-md text-primary"
+			aria-label={t('core.layout.loading')}
+		></span>
 	</div>
 {/if}
 

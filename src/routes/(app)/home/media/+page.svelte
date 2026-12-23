@@ -8,6 +8,7 @@
 		toAvifOrOriginal,
 		type ImageQuality
 	} from '$lib/utils/image-convert';
+	import { t, currentLocale } from '$lib/i18n/t.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -51,7 +52,7 @@
 	function formatDate(date: Date | string | number | null): string {
 		if (!date) return '';
 		const d = new Date(date);
-		return d.toLocaleDateString('ja-JP', {
+		return d.toLocaleDateString(currentLocale() === 'en' ? 'en-US' : 'ja-JP', {
 			year: 'numeric',
 			month: 'short',
 			day: 'numeric',
@@ -96,7 +97,7 @@
 				confirmDeleteId = null;
 				await invalidateAll();
 			} else {
-				alert('削除に失敗しました。');
+				alert(t('browse.media.deleteFailed'));
 			}
 		} finally {
 			deletingId = null;
@@ -112,7 +113,7 @@
 	async function uploadFiles(files: FileList | File[]) {
 		const imageFiles = Array.from(files).filter((f) => f.type.startsWith('image/'));
 		if (imageFiles.length === 0) {
-			alert('画像ファイルのみアップロードできます。');
+			alert(t('browse.media.imagesOnly'));
 			return;
 		}
 
@@ -121,13 +122,13 @@
 
 		for (const file of imageFiles) {
 			if (file.size > 10 * 1024 * 1024) {
-				alert(`${file.name} は10MB を超えているためスキップしました。`);
+				alert(t('browse.media.tooLarge', { name: file.name }));
 				continue;
 			}
 			// 設定に応じてAVIF変換（失敗・増加時は元ファイルのまま）
 			const uploadFile = await toAvifOrOriginal(file);
 			if (uploadFile.size > 10 * 1024 * 1024) {
-				alert(`${file.name} は10MB を超えているためスキップしました。`);
+				alert(t('browse.media.tooLarge', { name: file.name }));
 				continue;
 			}
 			const fd = new FormData();
@@ -146,7 +147,7 @@
 						uploaded++;
 					} else {
 						// 容量上限超過(413)などはサーバーの message をそのまま見せる
-						let message = `${file.name} のアップロードに失敗しました。`;
+						let message = t('browse.media.uploadFailed', { name: file.name });
 						try {
 							const body = JSON.parse(xhr.responseText) as { message?: string };
 							if (body?.message) message = body.message;
@@ -159,7 +160,7 @@
 					resolve();
 				};
 				xhr.onerror = () => {
-					alert(`${file.name} のアップロードに失敗しました。`);
+					alert(t('browse.media.uploadFailed', { name: file.name }));
 					resolve();
 				};
 				xhr.send(fd);
@@ -198,16 +199,18 @@
 </script>
 
 <svelte:head>
-	<title>メディア一覧 - Sazanami</title>
-	<meta name="description" content="アップロードした画像の一覧" />
+	<title>{t('browse.media.pageTitle')}</title>
+	<meta name="description" content={t('browse.media.description')} />
 </svelte:head>
 
 <div class="flex h-full flex-col">
 	<!-- ヘッダー -->
 	<div class="border-base-300 flex items-center justify-between border-b px-4 py-3">
 		<div>
-			<h1 class="text-lg font-bold">メディア一覧</h1>
-			<p class="text-base-content/60 text-xs">{usage.count} 件のファイル</p>
+			<h1 class="text-lg font-bold">{t('browse.media.title')}</h1>
+			<p class="text-base-content/60 text-xs">
+				{t('browse.media.fileCount', { count: usage.count })}
+			</p>
 		</div>
 		<button
 			class="btn btn-primary btn-sm gap-2"
@@ -232,7 +235,7 @@
 						d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
 					/>
 				</svg>
-				アップロード
+				{t('browse.media.upload')}
 			{/if}
 		</button>
 		<input
@@ -252,7 +255,7 @@
 		ondragleave={handleDragLeave}
 		ondrop={handleDrop}
 		role="region"
-		aria-label="メディアドロップゾーン"
+		aria-label={t('browse.media.dropZone')}
 	>
 		<!-- ドラッグ中オーバーレイ -->
 		{#if isDragging}
@@ -274,7 +277,7 @@
 							d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
 						/>
 					</svg>
-					<p class="text-primary text-xl font-bold">ドロップして画像をアップロード</p>
+					<p class="text-primary text-xl font-bold">{t('browse.media.dropHere')}</p>
 				</div>
 			</div>
 		{/if}
@@ -283,7 +286,7 @@
 		<div class="card bg-base-100 border-base-200/70 rounded-box mb-4 border p-4 shadow">
 			<div class="flex flex-wrap items-start justify-between gap-4">
 				<div class="min-w-0">
-					<p class="text-base-content/50 text-xs">合計サイズ</p>
+					<p class="text-base-content/50 text-xs">{t('browse.media.totalSize')}</p>
 					<p class="mt-0.5 text-lg font-bold">
 						{formatFileSize(usage.usedBytes)}
 						{#if usage.limitBytes}
@@ -291,10 +294,14 @@
 								/ {formatFileSize(usage.limitBytes)}
 							</span>
 						{:else}
-							<span class="text-base-content/50 text-sm font-normal">（無制限）</span>
+							<span class="text-base-content/50 text-sm font-normal"
+								>{t('browse.media.unlimited')}</span
+							>
 						{/if}
 					</p>
-					<p class="text-base-content/50 text-xs">{usage.count} 件</p>
+					<p class="text-base-content/50 text-xs">
+						{t('browse.media.count', { count: usage.count })}
+					</p>
 					{#if usage.limitBytes}
 						<progress
 							class="progress {usageBarClass} mt-2 h-1.5 w-40"
@@ -305,23 +312,25 @@
 				</div>
 
 				<div class="flex flex-col items-start gap-1">
-					<label class="text-base-content/50 text-xs" for="image-quality">画像の圧縮</label>
+					<label class="text-base-content/50 text-xs" for="image-quality"
+						>{t('browse.media.qualityLabel')}</label
+					>
 					<select
 						id="image-quality"
 						class="select select-bordered select-sm w-52"
 						bind:value={imageQuality}
 						onchange={handleQualityChange}
 					>
-						<option value="high">高画質</option>
-						<option value="standard">標準（おすすめ）</option>
-						<option value="light">軽量</option>
+						<option value="high">{t('browse.media.qualityHigh')}</option>
+						<option value="standard">{t('browse.media.qualityStandard')}</option>
+						<option value="light">{t('browse.media.qualityLight')}</option>
 					</select>
 					<p class="text-base-content/40 text-xs">
 						{imageQuality === 'high'
-							? 'quality 72・長辺2560'
+							? t('browse.media.hintHigh')
 							: imageQuality === 'light'
-								? 'quality 50・長辺1920'
-								: 'quality 62・長辺2560'}
+								? t('browse.media.hintLight')
+								: t('browse.media.hintStandard')}
 					</p>
 				</div>
 			</div>
@@ -346,9 +355,9 @@
 						d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
 					/>
 				</svg>
-				<p class="text-base-content/50 text-sm font-medium">画像がまだありません</p>
+				<p class="text-base-content/50 text-sm font-medium">{t('browse.media.empty')}</p>
 				<p class="text-base-content/40 mt-1 text-xs">
-					ファイルをドロップするか「アップロード」ボタンを押してください
+					{t('browse.media.emptyHint')}
 				</p>
 			</div>
 		{:else}
@@ -392,9 +401,9 @@
 							>
 								<button
 									class="btn btn-circle btn-sm btn-ghost tooltip tooltip-bottom text-white"
-									data-tip="URLをコピー"
+									data-tip={t('browse.media.copyUrl')}
 									onclick={() => copyUrl(item)}
-									title="URLをコピー"
+									title={t('browse.media.copyUrl')}
 								>
 									{#if copiedId === item.id}
 										<svg
@@ -429,9 +438,9 @@
 
 								<button
 									class="btn btn-circle btn-sm btn-ghost tooltip tooltip-bottom text-white"
-									data-tip="Markdownでコピー"
+									data-tip={t('browse.media.copyMarkdownTip')}
 									onclick={() => copyMarkdown(item)}
-									title="Markdown形式でコピー"
+									title={t('browse.media.copyMarkdownTitle')}
 								>
 									{#if copiedId === item.id + '_md'}
 										<svg
@@ -453,9 +462,9 @@
 
 								<button
 									class="btn btn-circle btn-sm btn-ghost tooltip tooltip-bottom text-white"
-									data-tip="削除"
+									data-tip={t('browse.media.delete')}
 									onclick={() => (confirmDeleteId = item.id)}
-									title="削除"
+									title={t('browse.media.delete')}
 								>
 									<svg
 										xmlns="http://www.w3.org/2000/svg"
@@ -493,16 +502,14 @@
 {#if confirmDeleteId}
 	<div class="modal modal-open z-50">
 		<div class="modal-box">
-			<h3 class="text-lg font-bold">画像を削除</h3>
+			<h3 class="text-lg font-bold">{t('browse.media.deleteTitle')}</h3>
 			<p class="py-4 text-sm">
-				この画像を削除しますか？<br />
-				<span class="text-warning text-xs"
-					>ノート内でこの画像を参照している場合、表示されなくなります。</span
-				>
+				{t('browse.media.deleteConfirm')}<br />
+				<span class="text-warning text-xs">{t('browse.media.deleteNote')}</span>
 			</p>
 			<div class="modal-action">
 				<button class="btn btn-ghost btn-sm" onclick={() => (confirmDeleteId = null)}>
-					キャンセル
+					{t('browse.media.cancel')}
 				</button>
 				<button
 					class="btn btn-error btn-sm"
@@ -512,7 +519,7 @@
 					{#if deletingId === confirmDeleteId}
 						<span class="loading loading-spinner loading-xs"></span>
 					{/if}
-					削除する
+					{t('browse.media.deleteAction')}
 				</button>
 			</div>
 		</div>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
 	import type { PageData } from './$types';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -20,9 +21,9 @@
 	let pinOverrides = $state<Record<string, boolean>>({});
 
 	const tags = $derived.by(() => {
-		const list = (data.tags ?? []).map((t) => ({
-			...t,
-			pinned: pinOverrides[t.name] ?? Boolean(t.pinned)
+		const list = (data.tags ?? []).map((tag) => ({
+			...tag,
+			pinned: pinOverrides[tag.name] ?? Boolean(tag.pinned)
 		}));
 		// ピン留めを先頭に、その中は件数降順
 		return list.sort(
@@ -33,10 +34,10 @@
 	const filtered = $derived(
 		filter.trim() === ''
 			? tags
-			: tags.filter((t) => t.name.toLowerCase().includes(filter.trim().toLowerCase()))
+			: tags.filter((tag) => tag.name.toLowerCase().includes(filter.trim().toLowerCase()))
 	);
 	const totalTags = $derived(tags.length);
-	const totalLinks = $derived(tags.reduce((sum, t) => sum + t.count, 0));
+	const totalLinks = $derived(tags.reduce((sum, tag) => sum + tag.count, 0));
 
 	function startEdit(name: string) {
 		editingName = name;
@@ -68,14 +69,14 @@
 				body: JSON.stringify({ from, to })
 			});
 			const body = (await res.json().catch(() => ({}))) as { message?: string; merged?: boolean };
-			if (!res.ok) throw new Error(body.message || 'タグ名を変更できませんでした');
+			if (!res.ok) throw new Error(body.message || t('browse.tags.renameFailed'));
 			message = body.merged
-				? `「${from}」を「${to}」に統合しました`
-				: `「${from}」を「${to}」に変更しました`;
+				? t('browse.tags.merged', { from, to })
+				: t('browse.tags.renamed', { from, to });
 			editingName = null;
 			await invalidateAll();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'タグ名を変更できませんでした';
+			error = e instanceof Error ? e.message : t('browse.tags.renameFailed');
 		} finally {
 			busy = false;
 		}
@@ -97,29 +98,25 @@
 			});
 			if (!res.ok) {
 				const body = (await res.json().catch(() => ({}))) as { message?: string };
-				throw new Error(body.message || 'ピン留めを変更できませんでした');
+				throw new Error(body.message || t('browse.tags.pinFailed'));
 			}
 			await invalidateAll();
 			const rest = { ...pinOverrides };
 			delete rest[name];
 			pinOverrides = rest;
-			message = next
-				? `「${name}」をピン留めしました（Boxのタグ絞り込みに出ます）`
-				: `「${name}」のピン留めを解除しました`;
+			message = next ? t('browse.tags.pinned', { name }) : t('browse.tags.unpinned', { name });
 		} catch (e) {
 			const rest = { ...pinOverrides };
 			delete rest[name];
 			pinOverrides = rest;
-			error = e instanceof Error ? e.message : 'ピン留めを変更できませんでした';
+			error = e instanceof Error ? e.message : t('browse.tags.pinFailed');
 		} finally {
 			pinBusy = null;
 		}
 	}
 
 	async function removeTag(name: string) {
-		if (
-			!confirm(`タグ「${name}」をノートから外します。よろしいですか？（ノート自体は消えません）`)
-		) {
+		if (!confirm(t('browse.tags.deleteConfirm', { name }))) {
 			return;
 		}
 		busy = true;
@@ -129,12 +126,12 @@
 			const res = await fetch(`/api/tags?name=${encodeURIComponent(name)}`, { method: 'DELETE' });
 			if (!res.ok) {
 				const body = (await res.json().catch(() => ({}))) as { message?: string };
-				throw new Error(body.message || 'タグを削除できませんでした');
+				throw new Error(body.message || t('browse.tags.deleteFailed'));
 			}
-			message = `タグ「${name}」を削除しました`;
+			message = t('browse.tags.deleted', { name });
 			await invalidateAll();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'タグを削除できませんでした';
+			error = e instanceof Error ? e.message : t('browse.tags.deleteFailed');
 		} finally {
 			busy = false;
 		}
@@ -142,14 +139,14 @@
 </script>
 
 <svelte:head>
-	<title>タグ | Sazanami</title>
+	<title>{t('browse.tags.pageTitle')}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl">
 	<header class="mb-6">
-		<h1 class="text-2xl font-bold">タグ</h1>
+		<h1 class="text-2xl font-bold">{t('browse.tags.title')}</h1>
 		<p class="mt-1 text-sm opacity-60">
-			{totalTags}件のタグ / {totalLinks}件の紐付け。ノートを開いてタグを付けたり外したりできます。ピンを付けたタグだけがBoxのタグ絞り込みに出ます。
+			{t('browse.tags.summary', { tags: totalTags, links: totalLinks })}
 		</p>
 	</header>
 
@@ -157,7 +154,7 @@
 		<input
 			type="search"
 			bind:value={filter}
-			placeholder="タグを絞り込む"
+			placeholder={t('browse.tags.filterPlaceholder')}
 			class="input input-bordered input-sm w-full"
 		/>
 	</div>
@@ -172,9 +169,7 @@
 	{#if filtered.length === 0}
 		<div class="border-base-200 rounded-box border p-8 text-center">
 			<p class="text-sm opacity-60">
-				{filter
-					? '一致するタグがありません'
-					: 'まだタグがありません。ノート詳細のタイトル下から追加できます。'}
+				{filter ? t('browse.tags.noMatch') : t('browse.tags.empty')}
 			</p>
 		</div>
 	{:else}
@@ -186,11 +181,9 @@
 							? 'text-primary'
 							: 'text-base-content/40'}"
 						disabled={pinBusy === tag.name}
-						aria-label={tag.pinned ? 'ピン留めを解除する' : 'ピン留めする'}
+						aria-label={tag.pinned ? t('browse.tags.unpin') : t('browse.tags.pin')}
 						aria-pressed={tag.pinned}
-						title={tag.pinned
-							? 'ピン留めを解除する（Boxのタグ絞り込みから外す）'
-							: 'ピン留めする（Boxのタグ絞り込みに出す）'}
+						title={tag.pinned ? t('browse.tags.unpinTitle') : t('browse.tags.pinTitle')}
 						onclick={() => togglePin(tag.name, tag.pinned)}
 					>
 						{#if tag.pinned}
@@ -232,31 +225,34 @@
 								if (e.key === 'Escape') cancelEdit();
 							}}
 						/>
-						<button class="btn btn-primary btn-xs" disabled={busy} onclick={saveRename}>保存</button
+						<button class="btn btn-primary btn-xs" disabled={busy} onclick={saveRename}
+							>{t('browse.tags.save')}</button
 						>
-						<button class="btn btn-ghost btn-xs" onclick={cancelEdit}>やめる</button>
+						<button class="btn btn-ghost btn-xs" onclick={cancelEdit}
+							>{t('browse.tags.cancel')}</button
+						>
 					{:else}
 						<a
 							href={`/home/box?tag=${encodeURIComponent(tag.name)}`}
 							class="min-w-0 flex-1 truncate text-sm hover:underline"
-							title={`「${tag.name}」のノートを見る`}
+							title={t('browse.tags.viewNotes', { name: tag.name })}
 						>
 							<span class="opacity-40">#</span>{tag.name}
 						</a>
-						<span class="text-xs opacity-50">{tag.count}件</span>
+						<span class="text-xs opacity-50">{t('browse.tags.count', { count: tag.count })}</span>
 						<button
 							class="btn btn-ghost btn-xs"
 							disabled={busy}
 							onclick={() => startEdit(tag.name)}
 						>
-							名前変更
+							{t('browse.tags.rename')}
 						</button>
 						<button
 							class="btn btn-ghost btn-xs text-error"
 							disabled={busy}
 							onclick={() => removeTag(tag.name)}
 						>
-							削除
+							{t('browse.tags.delete')}
 						</button>
 					{/if}
 				</li>

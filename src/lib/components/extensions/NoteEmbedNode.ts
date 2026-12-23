@@ -1,4 +1,15 @@
 import { Node, mergeAttributes, nodeInputRule } from '@tiptap/core';
+import { t } from '$lib/i18n/t.svelte';
+import { translate } from '$lib/i18n';
+
+/** UI文言を現在のロケールで返す（Svelte の文脈外では ja にフォールバック）。 */
+function ui(key: string, params?: Record<string, string | number>): string {
+	try {
+		return t(key, params);
+	} catch {
+		return translate('ja', key, params);
+	}
+}
 import { marked } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import { customMarked } from '../../utils/markdown-renderer';
@@ -73,14 +84,14 @@ export const NoteEmbedNode = Node.create({
 			iconSpan.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>`;
 
 			const titleSpan = document.createElement('span');
-			titleSpan.textContent = `埋め込み: ${node.attrs.title}`;
+			titleSpan.textContent = ui('editor.embed.label', { title: node.attrs.title });
 
 			titleContainer.appendChild(iconSpan);
 			titleContainer.appendChild(titleSpan);
 			header.appendChild(titleContainer);
 
 			const editBtn = document.createElement('button');
-			editBtn.textContent = '編集';
+			editBtn.textContent = ui('editor.embed.edit');
 			editBtn.className = 'btn btn-xs btn-ghost text-base-content/50 hover:text-base-content';
 			editBtn.onclick = (e) => {
 				e.preventDefault();
@@ -124,7 +135,7 @@ export const NoteEmbedNode = Node.create({
 							content.innerHTML = sanitizeHtml(parsed);
 						})
 						.catch(() => {
-							content.textContent = `ノート「${node.attrs.title}」が見つかりませんでした。`;
+							content.textContent = ui('editor.embed.notFound', { title: node.attrs.title });
 							content.className = 'text-error text-sm mt-2 block';
 						});
 				}

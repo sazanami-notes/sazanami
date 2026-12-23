@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import type { LayoutData } from '../../routes/$types';
 	import { onDestroy } from 'svelte';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let { user }: { user: LayoutData['user'] } = $props();
 
@@ -126,7 +127,7 @@
 		<label
 			for="main-menu-drawer"
 			class="btn btn-ghost btn-circle drawer-button"
-			aria-label="Open menu"
+			aria-label={t('core.header.openMenu')}
 		>
 			<!-- menu -->
 			<svg
@@ -165,7 +166,7 @@
 				<input
 					type="text"
 					class="grow border-none bg-transparent focus:ring-0"
-					placeholder="Search"
+					placeholder={t('core.header.searchPlaceholder')}
 					bind:value={searchQuery}
 					oninput={handleInput}
 					onfocus={() => {
@@ -181,7 +182,7 @@
 					class="bg-base-100 border-base-300 rounded-box absolute top-12 z-40 w-full border shadow-xl"
 				>
 					{#if isLoadingSuggestions}
-						<div class="text-base-content/70 px-4 py-3 text-sm">検索中...</div>
+						<div class="text-base-content/70 px-4 py-3 text-sm">{t('core.header.searching')}</div>
 					{:else if suggestions.length > 0}
 						<ul class="max-h-72 overflow-y-auto py-1">
 							{#each suggestions as suggestion (suggestion.id)}
@@ -199,7 +200,9 @@
 							{/each}
 						</ul>
 					{:else}
-						<div class="text-base-content/70 px-4 py-3 text-sm">一致するメモはありません</div>
+						<div class="text-base-content/70 px-4 py-3 text-sm">
+							{t('core.header.noSuggestions')}
+						</div>
 					{/if}
 				</div>
 			{/if}
@@ -226,7 +229,7 @@
 				</div>
 			</a>
 		{:else}
-			<button class="btn btn-ghost btn-circle" aria-label="User profile">
+			<button class="btn btn-ghost btn-circle" aria-label={t('core.header.userProfile')}>
 				<!-- account_circle -->
 				<svg
 					xmlns="http://www.w3.org/2000/svg"

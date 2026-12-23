@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Note } from '$lib/types';
 	import MemoCard from './MemoCard.svelte';
+	import { t } from '$lib/i18n/t.svelte';
 
 	let {
 		oneHopLinks = [],
@@ -42,14 +43,14 @@
 				d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"
 			/>
 		</svg>
-		リンク
+		{t('note.links.heading')}
 		{#if hasLinks}
 			<span class="text-base-content/40 font-normal">{mixedLinks.length + twoHopLinks.length}</span>
 		{/if}
 	</h2>
 
 	{#if !hasLinks}
-		<p class="text-base-content/40 text-sm">リンクはありません</p>
+		<p class="text-base-content/40 text-sm">{t('note.links.empty')}</p>
 	{:else}
 		<div class="space-y-5">
 			{#if mixedLinks.length > 0}
@@ -63,7 +64,7 @@
 			{#if twoHopLinks.length > 0}
 				<div>
 					<h3 class="text-base-content/40 mb-2 text-xs font-semibold tracking-wider">
-						2ホップリンク
+						{t('note.links.twoHop')}
 					</h3>
 					<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
 						{#each twoHopLinks as link (link.id)}

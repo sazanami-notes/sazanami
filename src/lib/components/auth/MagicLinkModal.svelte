@@ -1,34 +1,69 @@
 <script lang="ts">
 	import { authClient } from '$lib/auth-client';
+	import { t } from '$lib/i18n/t.svelte';
+	import { redeemInviteCode } from '$lib/utils/invite-client';
+	import { verifyTurnstileTokenClient } from '$lib/utils/turnstile-client';
+	import TurnstileWidget from './TurnstileWidget.svelte';
 
 	let {
 		mode = 'login',
 		name = $bindable(''),
 		email = $bindable(''),
+		inviteCode = $bindable(''),
+		inviteRequired = false,
 		error = $bindable(null),
 		message = $bindable(null),
 		isLoading = $bindable(false),
+		turnstileSiteKey = null,
 		onclose
 	}: {
 		mode?: 'login' | 'register';
 		name?: string;
 		email?: string;
+		inviteCode?: string;
+		inviteRequired?: boolean;
 		error?: string | null;
 		message?: string | null;
 		isLoading?: boolean;
+		/** Turnstile 有効時のみ site key が入る（null = 無効・ウィジェット非表示） */
+		turnstileSiteKey?: string | null;
 		onclose?: () => void;
 	} = $props();
+
+	let turnstileToken = $state('');
+	let turnstileWidgetKey = $state(0);
+
+	async function verifyHuman(): Promise<boolean> {
+		if (!turnstileSiteKey) return true;
+		if (!turnstileToken) {
+			error = t('auth.turnstile.required');
+			return false;
+		}
+		const passed = await verifyTurnstileTokenClient(turnstileToken);
+		turnstileToken = '';
+		turnstileWidgetKey += 1;
+		if (!passed) {
+			error = t('auth.turnstile.failed');
+			return false;
+		}
+		return true;
+	}
 
 	const signInWithMagicLink = async () => {
 		if (isLoading) return;
 
 		if (email === '') {
-			error = 'メールアドレスを入力してください。';
+			error = t('auth.common.emailRequired');
 			return;
 		}
 
 		if (mode === 'register' && name === '') {
-			error = 'ユーザーネームを入力してください。';
+			error = t('auth.magicLink.nameRequired');
+			return;
+		}
+
+		if (mode === 'register' && inviteRequired && inviteCode.trim() === '') {
+			error = t('auth.invite.codeRequired');
 			return;
 		}
 
@@ -37,6 +72,14 @@
 		message = null;
 
 		try {
+			if (mode === 'register' && inviteRequired) {
+				const redeemed = await redeemInviteCode(inviteCode.trim());
+				if (redeemed !== 'ok') {
+					error = redeemed === 'invalid' ? t('auth.invite.invalid') : t('auth.invite.redeemFailed');
+					return;
+				}
+			}
+			if (!(await verifyHuman())) return;
 			const { error: signInError } = await authClient.signIn.magicLink({
 				email,
 				name,
@@ -46,14 +89,14 @@
 
 			if (signInError) {
 				console.error('Signin error:', signInError);
-				error = signInError.message || 'ログイン出来ませんでした。';
+				error = signInError.message || t('auth.login.signInFailed');
 			} else {
-				message = 'メールを送信しました。メールのリンクからログインしてください。';
+				message = t('auth.magicLink.sent');
 				onclose?.();
 			}
 		} catch (e) {
 			console.error('Signin error', e);
-			error = '予期せぬエラーが発生しました。';
+			error = t('auth.common.unexpectedError');
 		} finally {
 			isLoading = false;
 		}
@@ -68,7 +111,7 @@
 			>
 		</form>
 		<h3 class="mb-4 text-lg font-bold">
-			{mode === 'login' ? 'マジックリンクでログイン' : 'マジックリンクで登録'}
+			{mode === 'login' ? t('auth.login.magicLinkLogin') : t('auth.login.magicLinkRegister')}
 		</h3>
 		{#if error}
 			<div role="alert" class="alert alert-error mb-4">
@@ -112,7 +155,9 @@
 		>
 			{#if mode === 'register'}
 				<div class="form-control mb-4">
-					<label class="label" for="name_ml"><span class="label-text">Name</span></label>
+					<label class="label" for="name_ml"
+						><span class="label-text">{t('auth.magicLink.nameLabel')}</span></label
+					>
 					<input
 						id="name_ml"
 						name="name"
@@ -123,9 +168,30 @@
 						disabled={isLoading}
 					/>
 				</div>
+				{#if inviteRequired}
+					<div class="form-control mb-4">
+						<label class="label" for="invite_code_ml"
+							><span class="label-text">{t('auth.invite.codeLabel')}</span></label
+						>
+						<input
+							id="invite_code_ml"
+							name="invite_code"
+							type="text"
+							class="input input-bordered w-full"
+							placeholder={t('auth.invite.codePlaceholder')}
+							bind:value={inviteCode}
+							autocomplete="off"
+							required
+							disabled={isLoading}
+						/>
+						<p class="mt-1 text-xs opacity-70">{t('auth.invite.hint')}</p>
+					</div>
+				{/if}
 			{/if}
 			<div class="form-control mb-6">
-				<label class="label" for="email_ml"><span class="label-text">Email</span></label>
+				<label class="label" for="email_ml"
+					><span class="label-text">{t('auth.magicLink.emailLabel')}</span></label
+				>
 				<input
 					id="email_ml"
 					name="email"
@@ -136,10 +202,26 @@
 					disabled={isLoading}
 				/>
 			</div>
+			{#if turnstileSiteKey}
+				<div class="mb-4">
+					{#key turnstileWidgetKey}
+						<TurnstileWidget
+							siteKey={turnstileSiteKey}
+							onToken={(token) => (turnstileToken = token)}
+							onExpire={() => (turnstileToken = '')}
+							onError={() => (turnstileToken = '')}
+						/>
+					{/key}
+				</div>
+			{/if}
 			<div class="modal-action">
-				<button type="submit" class="btn btn-primary w-full" disabled={isLoading}>
+				<button
+					type="submit"
+					class="btn btn-primary w-full"
+					disabled={isLoading || (!!turnstileSiteKey && !turnstileToken)}
+				>
 					{#if isLoading}<span class="loading loading-spinner"></span>{/if}
-					{mode === 'login' ? 'メールを受け取ってログイン' : 'メールを受け取って登録'}
+					{mode === 'login' ? t('auth.magicLink.submitLogin') : t('auth.magicLink.submitRegister')}
 				</button>
 			</div>
 		</form>

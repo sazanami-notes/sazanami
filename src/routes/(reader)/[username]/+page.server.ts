@@ -1,8 +1,10 @@
 import { error } from '@sveltejs/kit';
+import type { Cookies } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { db } from '$lib/server/db/connection';
 import { user, userSettings, notes } from '$lib/server/db/schema';
-import { eq, or, and, desc } from 'drizzle-orm';
+import { eq, or, and } from 'drizzle-orm';
+import { noteListOrderBy } from '$lib/server/db/note-order';
 import {
 	buildOgDescription,
 	buildOgImageUrl,
@@ -10,6 +12,8 @@ import {
 	OGP_DEFAULT_IMAGE_WIDTH,
 	OGP_SITE_NAME
 } from '$lib/utils/ogp';
+import { localeFromRequest } from '$lib/server/locale';
+import { translate } from '$lib/i18n';
 
 /**
  * カードに出す本文の抜粋。Markdown記法を落としてプレーンテキスト化し、120字程度に丸める。
@@ -33,7 +37,14 @@ function toExcerpt(markdown: string | null, maxLength = 120): string {
 	return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
 }
 
-export const load: PageServerLoad = async ({ params, locals, url }) => {
+/** リクエストのロケールを解決する（テストのイベントモック用に cookies / request 欠落を許容）。 */
+function requestLocale(cookies: Cookies | undefined, request: Request | undefined) {
+	const safeCookies = cookies ?? ({ get: () => undefined } as unknown as Cookies);
+	return localeFromRequest(safeCookies, request?.headers?.get('accept-language') ?? null);
+}
+
+export const load: PageServerLoad = async ({ params, locals, url, request, cookies }) => {
+	const locale = requestLocale(cookies, request);
 	const identifier = params.username;
 
 	// identifierがusernameかidに一致するユーザーを検索
@@ -52,21 +63,22 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 		.get();
 
 	if (!foundUser) {
-		throw error(404, { message: 'User not found' });
+		throw error(404, { message: translate(locale, 'auth.profile.userNotFound') });
 	}
 
 	// 現在のユーザーが自分自身のページを見ているか判定
 	const isOwner = locals.user?.id === foundUser.id;
 
-	// ユーザーの公開ノート（本人の場合は自分のノートも表示対象にする）
-	// 公開プロフィールに出すのは Box（整理済み）のノートのみ。inboxの走り書きは出さない。
+	// 公開プロフィールに出すのは公開設定かつ Box（整理済み）のノートのみ。
+	// 本人がログインして自分のページを見る場合も同じ条件にする（非公開ノートは出さない）。
+	// 並び順はノート一覧と共通で、ピン留め優先→更新日降順→id。
 	const userNotes = await db.query.notes.findMany({
 		where: and(
 			eq(notes.userId, foundUser.id),
-			isOwner ? undefined : eq(notes.isPublic, true), // 他人のページなら公開のみ
+			eq(notes.isPublic, true),
 			eq(notes.status, 'box') // archivedやtrash・inboxは除外
 		),
-		orderBy: [desc(notes.createdAt)],
+		orderBy: noteListOrderBy('updatedAt_desc'),
 		limit: 50 // とりあえず50件
 	});
 
@@ -78,6 +90,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			id: note.id,
 			title: note.title,
 			isPublic: note.isPublic,
+			isPinned: note.isPinned,
 			updatedAt: note.updatedAt,
 			excerpt: toExcerpt(note.content)
 		})),

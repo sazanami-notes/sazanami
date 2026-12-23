@@ -1,19 +1,20 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { currentLocale, t } from '$lib/i18n/t.svelte';
 
 	// ランディングページのOGP。画像は既定のブランド画像を使う。
-	const description = '思考のさざなみを、すべて書き留める。Markdownで書けるメモアプリ Sazanami。';
+	const description = $derived(t('auth.landing.description'));
 	const origin = $derived(page.url.origin);
 	const image = $derived(`${origin}/ogp-default.png`);
 </script>
 
 <svelte:head>
-	<title>Sazanami | 思考のさざなみを、すべて書き留める</title>
+	<title>{t('auth.landing.title')}</title>
 	<meta name="description" content={description} />
 
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="Sazanami" />
-	<meta property="og:locale" content="ja_JP" />
+	<meta property="og:locale" content={currentLocale() === 'en' ? 'en_US' : 'ja_JP'} />
 	<meta property="og:title" content="Sazanami" />
 	<meta property="og:description" content={description} />
 	<meta property="og:url" content={`${origin}/`} />
@@ -68,14 +69,18 @@
 				</div>
 				<h1 class="mb-4 text-6xl font-black tracking-tight">Sazanami</h1>
 				<p class="text-base-content/70 mb-8 text-2xl font-medium">
-					Capture Every <span class="text-primary italic">Ripple</span> of Thought
+					{t('auth.landing.heroTitleBefore')}<span class="text-primary italic"
+						>{t('auth.landing.heroTitleAccent')}</span
+					>{t('auth.landing.heroTitleAfter')}
 				</p>
 				<p class="text-base-content/60 mx-auto mb-10 max-w-md text-lg">
-					思考のさざなみを、すべて書き留める。あなたのアイデアが流れ、育つためのミニマルな空間。
+					{t('auth.landing.heroSubtitle')}
 				</p>
 				<div class="flex flex-col justify-center gap-4 sm:flex-row">
-					<a href="/login?mode=register" class="btn btn-primary btn-lg px-8">無料で始める</a>
-					<a href="/login" class="btn btn-outline btn-lg px-8">ログイン</a>
+					<a href="/login?mode=register" class="btn btn-primary btn-lg px-8"
+						>{t('auth.landing.startFree')}</a
+					>
+					<a href="/login" class="btn btn-outline btn-lg px-8">{t('auth.common.login')}</a>
 				</div>
 			</div>
 		</div>
@@ -97,7 +102,7 @@
 	<!-- Features Section -->
 	<section class="bg-base-200 w-full px-4 py-20">
 		<div class="mx-auto max-w-4xl">
-			<h2 class="mb-16 text-center text-3xl font-bold">心地よいノート体験を</h2>
+			<h2 class="mb-16 text-center text-3xl font-bold">{t('auth.landing.featuresHeading')}</h2>
 			<div class="grid grid-cols-1 gap-8 md:grid-cols-2">
 				<div class="card bg-base-100 border-base-300 border shadow-sm">
 					<div class="card-body items-center text-center">
@@ -116,9 +121,9 @@
 								/>
 							</svg>
 						</div>
-						<h3 class="card-title text-xl">どこでも同期</h3>
+						<h3 class="card-title text-xl">{t('auth.landing.featureSyncTitle')}</h3>
 						<p class="text-base-content/70">
-							デバイスを問わず、あなたの思考にいつでもアクセス。クラウド同期で安心です。
+							{t('auth.landing.featureSyncBody')}
 						</p>
 					</div>
 				</div>
@@ -139,9 +144,9 @@
 								/>
 							</svg>
 						</div>
-						<h3 class="card-title text-xl">多彩なテーマ</h3>
+						<h3 class="card-title text-xl">{t('auth.landing.featureThemesTitle')}</h3>
 						<p class="text-base-content/70">
-							海のさざなみのように、心地よい複数のテーマを用意。あなたの気分に合わせて選べます。
+							{t('auth.landing.featureThemesBody')}
 						</p>
 					</div>
 				</div>
@@ -162,9 +167,9 @@
 								/>
 							</svg>
 						</div>
-						<h3 class="card-title text-xl">ミニマルな編集</h3>
+						<h3 class="card-title text-xl">{t('auth.landing.featureEditorTitle')}</h3>
 						<p class="text-base-content/70">
-							集中を妨げない、洗練されたエディタ。マークダウン形式で直感的に記述できます。
+							{t('auth.landing.featureEditorBody')}
 						</p>
 					</div>
 				</div>
@@ -185,9 +190,9 @@
 								/>
 							</svg>
 						</div>
-						<h3 class="card-title text-xl">強力な検索</h3>
+						<h3 class="card-title text-xl">{t('auth.landing.featureSearchTitle')}</h3>
 						<p class="text-base-content/70">
-							溜まったノートも瞬時に検索。あなたの知識をいつでも引き出せます。
+							{t('auth.landing.featureSearchBody')}
 						</p>
 					</div>
 				</div>
@@ -197,13 +202,19 @@
 
 	<!-- Footer / Call to Action -->
 	<footer class="w-full px-4 py-20 text-center">
-		<h2 class="mb-8 text-3xl font-bold">さあ、ノートを書き始めましょう</h2>
-		<a href="/login?mode=register" class="btn btn-primary btn-lg px-12">今すぐ登録</a>
+		<h2 class="mb-8 text-3xl font-bold">{t('auth.landing.ctaHeading')}</h2>
+		<a href="/login?mode=register" class="btn btn-primary btn-lg px-12"
+			>{t('auth.landing.ctaButton')}</a
+		>
+		<p class="text-base-content/50 mt-4 text-xs">{t('auth.consent.notice')}</p>
 		<p class="text-base-content/50 mt-8 text-sm">
-			<a href="/about" class="link link-hover">Sazanamiについて</a>
+			<a href="/about" class="link link-hover">{t('auth.landing.aboutLink')}</a>
 			<span class="mx-2" aria-hidden="true">·</span>
-			© 2024 Sazanami. All rights reserved.
+			<a href="/terms" class="link link-hover">{t('auth.terms.heading')}</a>
+			<span class="mx-2" aria-hidden="true">·</span>
+			<a href="/privacy" class="link link-hover">{t('auth.privacy.heading')}</a>
 		</p>
+		<p class="text-base-content/50 mt-2 text-sm">{t('auth.landing.copyright')}</p>
 	</footer>
 </div>
 

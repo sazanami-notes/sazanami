@@ -1,9 +1,10 @@
 import { createAuth } from '$lib/server/auth';
 import { getSessionCached } from '$lib/server/auth-session';
+import { notifyServerError } from '$lib/server/error-notify';
 import { building } from '$app/environment';
-import { redirect } from '@sveltejs/kit';
+import { isHttpError, isRedirect, redirect } from '@sveltejs/kit';
 
-import type { Handle } from '@sveltejs/kit';
+import type { Handle, HandleServerError, RequestEvent } from '@sveltejs/kit';
 
 /** 認証不要の静的アセット。ここで早期リターンしないと、画像やJSの1リクエストごとに
  *  セッションDB照会が走る（Workers + リモートTursoでは実測で大きな遅延になる）。 */
@@ -12,7 +13,7 @@ const STATIC_EXTENSIONS =
 	/\.(?:js|mjs|css|map|json|txt|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)$/i;
 
 /** セッション解決をスキップする公開エンドポイント（認証不要） */
-const PUBLIC_API = new Set(['/api/v1/health', '/api/v1/openapi.json']);
+const PUBLIC_API = new Set(['/api/v1/health', '/api/v1/openapi.json', '/api/verify/turnstile']);
 
 function isStaticAsset(pathname: string): boolean {
 	return STATIC_PREFIXES.some((p) => pathname.startsWith(p)) || STATIC_EXTENSIONS.test(pathname);
@@ -76,15 +77,47 @@ function withServerTiming(headers: Headers, timings: Timing[]): void {
 	if (value) headers.set('server-timing', value);
 }
 
-export const handle: Handle = async ({ event, resolve }) => {
-	// どの段階が重いかを実機で測るための起点（Worker内のCPU時間ではなく経過時間）
-	const start = performance.now();
-	let sessionMs = 0;
+/** 通知に載せる環境ラベル（BETTER_AUTH_URL のホスト。無ければリクエストのホスト）。 */
+function errorEnvLabel(event: RequestEvent | undefined): string {
+	const authUrl = event?.platform?.env?.BETTER_AUTH_URL;
+	if (authUrl) {
+		try {
+			return new URL(authUrl).host;
+		} catch {
+			// 不正なURLならリクエストのホストにフォールバック
+		}
+	}
+	return event?.url?.host ?? 'unknown';
+}
+
+export const handle: Handle = async (input) => {
+	const { event, resolve } = input;
 	// During build/analysis, environment variables are unavailable.
 	// Defer auth initialization to runtime.
 	if (building) {
 		return resolve(event);
 	}
+
+	try {
+		return await handleRequest(input);
+	} catch (error) {
+		// redirect / 意図した HttpError はそのまま SvelteKit に返す（通知しない）
+		if (isRedirect(error) || isHttpError(error)) {
+			throw error;
+		}
+		notifyServerError(event.platform, error, {
+			path: event.url.href,
+			method: event.request.method,
+			env: errorEnvLabel(event)
+		});
+		throw error;
+	}
+};
+
+const handleRequest = async ({ event, resolve }: Parameters<Handle>[0]): Promise<Response> => {
+	// どの段階が重いかを実機で測るための起点（Worker内のCPU時間ではなく経過時間）
+	const start = performance.now();
+	let sessionMs = 0;
 
 	// エイリアスホストは正規ホストへ寄せる（セッションcookieのホスト不一致対策）
 	const canonical = (event.platform?.env as Record<string, string> | undefined)?.BETTER_AUTH_URL;
@@ -155,3 +188,23 @@ function withSecurityHeaders(response: Response, url: URL, timings: Timing[] = [
 		headers
 	});
 }
+
+/**
+ * 想定外エラー（500）を Discord Webhook に通知する。
+ * クライアントに見えるメッセージは既定の handleError と同じ `{ message }` を返し、
+ * 通知の失敗がレスポンスを変えないよう必ず try/catch で握りつぶす。
+ */
+export const handleError: HandleServerError = ({ error, event, status, message }) => {
+	try {
+		if (!building && status >= 500) {
+			notifyServerError(event?.platform, error, {
+				path: event?.url?.href ?? null,
+				method: event?.request?.method ?? null,
+				env: errorEnvLabel(event)
+			});
+		}
+	} catch (notifyError) {
+		console.error('Failed to notify server error:', notifyError);
+	}
+	return { message };
+};

@@ -12,7 +12,7 @@ export const GET: RequestHandler = ({ url }) => {
 		url.host === 'beta.sazanami-note.app';
 	const body = isDev
 		? '# dev環境: クロール禁止\nUser-agent: *\nDisallow: /\n'
-		: '# 公開ノートは検索対象にする\nUser-agent: *\nAllow: /\n';
+		: `# 公開ノートは検索対象にする\nUser-agent: *\nAllow: /\nSitemap: ${url.origin}/sitemap.xml\n`;
 
 	return new Response(body, {
 		headers: {

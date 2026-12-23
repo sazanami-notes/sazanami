@@ -1,20 +1,24 @@
 <script lang="ts">
 	import { createEventDispatcher } from 'svelte';
 	import type { SortKey } from '$lib/utils/note-utils';
+	import { t } from '$lib/i18n/t.svelte';
 
 	const dispatch = createEventDispatcher<{ sort: SortKey }>();
 
 	export let value: SortKey = 'updatedAt_desc';
 
-	const options: { value: SortKey; label: string }[] = [
-		{ value: 'updatedAt_desc', label: '更新日（新しい順）' },
-		{ value: 'updatedAt_asc', label: '更新日（古い順）' },
-		{ value: 'createdAt_desc', label: '作成日（新しい順）' },
-		{ value: 'createdAt_asc', label: '作成日（古い順）' },
-		{ value: 'lastViewedAt_desc', label: '閲覧日（新しい順）' },
-		{ value: 'title_asc', label: 'タイトル（A → Z）' },
-		{ value: 'title_desc', label: 'タイトル（Z → A）' }
-	];
+	// 選択肢はテンプレート側で呼び、表示言語の切替に追従させる
+	function sortOptions(): { value: SortKey; label: string }[] {
+		return [
+			{ value: 'updatedAt_desc', label: t('home.sort.updatedDesc') },
+			{ value: 'updatedAt_asc', label: t('home.sort.updatedAsc') },
+			{ value: 'createdAt_desc', label: t('home.sort.createdDesc') },
+			{ value: 'createdAt_asc', label: t('home.sort.createdAsc') },
+			{ value: 'lastViewedAt_desc', label: t('home.sort.viewedDesc') },
+			{ value: 'title_asc', label: t('home.sort.titleAsc') },
+			{ value: 'title_desc', label: t('home.sort.titleDesc') }
+		];
+	}
 
 	function handleChange(event: Event) {
 		const target = event.target as HTMLSelectElement;
@@ -24,14 +28,16 @@
 </script>
 
 <div class="flex items-center gap-2">
-	<label for="sort-select" class="text-sm font-medium whitespace-nowrap opacity-70">並び替え</label>
+	<label for="sort-select" class="text-sm font-medium whitespace-nowrap opacity-70">
+		{t('home.sort.label')}
+	</label>
 	<select
 		id="sort-select"
 		class="select select-bordered select-sm w-full max-w-xs"
 		bind:value
 		on:change={handleChange}
 	>
-		{#each options as option (option.value)}
+		{#each sortOptions() as option (option.value)}
 			<option value={option.value}>{option.label}</option>
 		{/each}
 	</select>

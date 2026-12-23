@@ -5,6 +5,7 @@
 	import SortSelector from '$lib/components/SortSelector.svelte';
 	import QuickCapture from '$lib/components/QuickCapture.svelte';
 	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
+	import { t } from '$lib/i18n/t.svelte';
 
 	type HomePageData = {
 		notes: Note[];
@@ -70,7 +71,7 @@
 	<!-- Timeline Feed -->
 	<div class="mx-auto max-w-2xl">
 		<div class="mb-4 flex items-center justify-between">
-			<h1 class="text-2xl font-bold">タイムライン</h1>
+			<h1 class="text-2xl font-bold">{t('home.timeline.title')}</h1>
 			<SortSelector bind:value={sortKey} on:sort={handleSort} />
 		</div>
 
@@ -87,7 +88,7 @@
 				</div>
 			{:else}
 				<p class="text-base-content text-opacity-60 text-center">
-					タイムラインにはまだ何もありません。
+					{t('home.timeline.empty')}
 				</p>
 			{/each}
 		</div>

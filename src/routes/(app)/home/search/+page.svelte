@@ -1,10 +1,10 @@
 <script lang="ts">
-	import type { Component } from 'svelte';
-	import TimelinePost from '$lib/components/TimelinePost.svelte';
+	import MemoCard from '$lib/components/MemoCard.svelte';
 	import type { Note } from '$lib/types';
 	import SortSelector from '$lib/components/SortSelector.svelte';
 	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
+	import { t } from '$lib/i18n/t.svelte';
 
 	type SearchMode = 'keyword' | 'semantic' | 'hybrid';
 
@@ -30,7 +30,6 @@
 
 	let { data }: { data: SearchPageData } = $props();
 
-	let editingNoteId: string | null = $state(null);
 	let sortKey: SortKey = $state('updatedAt_desc');
 
 	// 現在のクエリ・モード。データが差し替わったら非同期取得の結果を捨てる
@@ -91,14 +90,6 @@
 	const hasPrev = $derived(pagination.page > 1);
 	const hasNext = $derived(pagination.page < pagination.totalPages);
 
-	function handleEdit(event: CustomEvent<Note>) {
-		editingNoteId = event.detail.id;
-	}
-
-	function handleCloseEdit() {
-		editingNoteId = null;
-	}
-
 	function handleSort(event: CustomEvent<SortKey>) {
 		sortKey = event.detail;
 	}
@@ -121,100 +112,90 @@
 		params.set('page', String(nextPage));
 		return `/home/search?${params.toString()}`;
 	}
-
-	// NoteModal（Tiptap入り・約1.6MB）は開く時だけ読み込む
-	let NoteModalComponent = $state<Component<{ noteId: string | null; onclose: () => void }> | null>(
-		null
-	);
-	$effect(() => {
-		if (editingNoteId && !NoteModalComponent) {
-			import('$lib/components/NoteModal.svelte').then((m) => (NoteModalComponent = m.default));
-		}
-	});
 </script>
 
 <div class="container mx-auto px-4 pt-8 pb-24 lg:pb-8">
-	<div class="mx-auto max-w-2xl">
-		<div class="mb-4 flex items-center justify-between gap-4">
-			<div>
-				<h1 class="text-2xl font-bold">検索結果</h1>
-				{#if hasQuery}
-					<p class="text-base-content/70 mt-1 text-sm">
-						「{data.q}」の検索結果: {pagination.total}件
-					</p>
-				{:else}
-					<p class="text-base-content/70 mt-1 text-sm">検索キーワードを入力してください。</p>
-				{/if}
-			</div>
-			<div class="flex items-center gap-2">
-				{#if data.semanticAvailable}
-					<div class="join">
-						<a
-							class="btn btn-xs join-item"
-							class:btn-active={data.mode === 'keyword'}
-							href={modeLink('keyword')}>キーワード</a
-						>
-						<a
-							class="btn btn-xs join-item"
-							class:btn-active={data.mode === 'hybrid'}
-							href={modeLink('hybrid')}>ハイブリッド</a
-						>
-						<a
-							class="btn btn-xs join-item"
-							class:btn-active={data.mode === 'semantic'}
-							href={modeLink('semantic')}>ベクトル</a
-						>
-					</div>
-				{/if}
-				{#if !isRanked}
-					<SortSelector bind:value={sortKey} on:sort={handleSort} />
-				{/if}
-			</div>
-		</div>
-
-		{#if hasQuery && loadingRanked}
-			<div
-				class="text-base-content/70 mb-3 flex items-center justify-center gap-2 text-sm"
-				role="status"
-				aria-live="polite"
-			>
-				<span class="loading loading-spinner loading-sm"></span>
-				<span>{currentMode === 'semantic' ? 'ベクトル検索中…' : 'ハイブリッド検索中…'}</span>
-			</div>
-		{/if}
-
-		<div class="flex flex-col space-y-4">
-			{#if !hasQuery}
-				<p class="text-base-content text-opacity-60 text-center">
-					ヘッダーの検索バーからキーワードを入力すると結果が表示されます。
+	<div class="mb-4 flex items-center justify-between gap-4">
+		<div>
+			<h1 class="text-2xl font-bold">{t('browse.search.title')}</h1>
+			{#if hasQuery}
+				<p class="text-base-content/70 mt-1 text-sm">
+					{t('browse.search.summary', { q: data.q, count: pagination.total })}
 				</p>
 			{:else}
-				{#each notes as note (note.id)}
-					<TimelinePost {note} on:edit={handleEdit} />
-				{:else}
-					<p class="text-base-content text-opacity-60 text-center">
-						一致するメモは見つかりませんでした。
-					</p>
-				{/each}
+				<p class="text-base-content/70 mt-1 text-sm">{t('browse.search.prompt')}</p>
 			{/if}
 		</div>
-
-		{#if hasQuery && !isRanked && pagination.totalPages > 1}
-			<div class="mt-6 flex items-center justify-center gap-2">
-				{#if hasPrev}
-					<a class="btn btn-sm" href={buildPageLink(pagination.page - 1)}>前へ</a>
-				{/if}
-				<span class="text-base-content/70 text-sm">
-					{pagination.page} / {pagination.totalPages}
-				</span>
-				{#if hasNext}
-					<a class="btn btn-sm" href={buildPageLink(pagination.page + 1)}>次へ</a>
-				{/if}
-			</div>
-		{/if}
+		<div class="flex items-center gap-2">
+			{#if data.semanticAvailable}
+				<div class="join">
+					<a
+						class="btn btn-xs join-item"
+						class:btn-active={data.mode === 'keyword'}
+						href={modeLink('keyword')}>{t('browse.search.modeKeyword')}</a
+					>
+					<a
+						class="btn btn-xs join-item"
+						class:btn-active={data.mode === 'hybrid'}
+						href={modeLink('hybrid')}>{t('browse.search.modeHybrid')}</a
+					>
+					<a
+						class="btn btn-xs join-item"
+						class:btn-active={data.mode === 'semantic'}
+						href={modeLink('semantic')}>{t('browse.search.modeSemantic')}</a
+					>
+				</div>
+			{/if}
+			{#if !isRanked}
+				<SortSelector bind:value={sortKey} on:sort={handleSort} />
+			{/if}
+		</div>
 	</div>
-</div>
 
-{#if NoteModalComponent}
-	<NoteModalComponent noteId={editingNoteId} onclose={handleCloseEdit} />
-{/if}
+	{#if hasQuery && loadingRanked}
+		<div
+			class="text-base-content/70 mb-3 flex items-center justify-center gap-2 text-sm"
+			role="status"
+			aria-live="polite"
+		>
+			<span class="loading loading-spinner loading-sm"></span>
+			<span
+				>{currentMode === 'semantic'
+					? t('browse.search.searchingSemantic')
+					: t('browse.search.searchingHybrid')}</span
+			>
+		</div>
+	{/if}
+
+	{#if !hasQuery}
+		<p class="text-base-content text-opacity-60 text-center">
+			{t('browse.search.hint')}
+		</p>
+	{:else if notes.length === 0}
+		<p class="text-base-content text-opacity-60 text-center">
+			{t('browse.search.empty')}
+		</p>
+	{:else}
+		<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+			{#each notes as note (note.id)}
+				<MemoCard {note} linkToDetail={true} showPin />
+			{/each}
+		</div>
+	{/if}
+
+	{#if hasQuery && !isRanked && pagination.totalPages > 1}
+		<div class="mt-6 flex items-center justify-center gap-2">
+			{#if hasPrev}
+				<a class="btn btn-sm" href={buildPageLink(pagination.page - 1)}>{t('browse.search.prev')}</a
+				>
+			{/if}
+			<span class="text-base-content/70 text-sm">
+				{pagination.page} / {pagination.totalPages}
+			</span>
+			{#if hasNext}
+				<a class="btn btn-sm" href={buildPageLink(pagination.page + 1)}>{t('browse.search.next')}</a
+				>
+			{/if}
+		</div>
+	{/if}
+</div>

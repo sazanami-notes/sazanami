@@ -282,10 +282,51 @@ export async function createTables() {
 	await client.execute(
 		`CREATE INDEX note_notification_queue_unsent_idx ON note_notification_queue (sent_at, created_at);`
 	);
+	// 0020 で FLOAT8(1024) に変更されたテーブル。テストではベクトル索引は使わないので
+	// libsql_vector_idx は作らない（列定義だけ schema.ts / migration 0020 と揃える）。
+	await client.execute(
+		`CREATE TABLE note_embeddings (
+			note_id TEXT PRIMARY KEY NOT NULL,
+			model TEXT NOT NULL,
+			content_hash TEXT NOT NULL,
+			embedding FLOAT8(1024) NOT NULL,
+			updated_at INTEGER NOT NULL,
+			FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
+		);`
+	);
+	await client.execute(
+		`CREATE TABLE feedback (
+			id TEXT PRIMARY KEY NOT NULL,
+			user_id TEXT NOT NULL,
+			body TEXT NOT NULL,
+			page_url TEXT,
+			created_at INTEGER NOT NULL,
+			status TEXT DEFAULT 'new' NOT NULL,
+			FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
+		);`
+	);
+	await client.execute(`CREATE INDEX feedback_user_created_idx ON feedback (user_id, created_at);`);
+	await client.execute(`
+		CREATE TABLE invite_codes (
+			id TEXT PRIMARY KEY NOT NULL,
+			code TEXT NOT NULL,
+			note TEXT,
+			max_uses INTEGER DEFAULT 1 NOT NULL,
+			used_count INTEGER DEFAULT 0 NOT NULL,
+			expires_at INTEGER,
+			created_at INTEGER NOT NULL,
+			last_used_at INTEGER,
+			last_used_by_user_id TEXT
+		);
+	`);
+	await client.execute(`CREATE UNIQUE INDEX invite_codes_code_unique ON invite_codes (code);`);
 }
 
 // Function to drop tables for test cleanup
 export async function dropTables() {
+	await client.execute(`DROP TABLE IF EXISTS invite_codes;`);
+	await client.execute(`DROP TABLE IF EXISTS feedback;`);
+	await client.execute(`DROP TABLE IF EXISTS note_embeddings;`);
 	await client.execute(`DROP TABLE IF EXISTS note_notification_queue;`);
 	await client.execute(`DROP TABLE IF EXISTS user_webhooks;`);
 	await client.execute(`DROP TABLE IF EXISTS link_previews;`);

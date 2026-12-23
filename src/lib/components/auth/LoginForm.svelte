@@ -2,6 +2,11 @@
 	import { signIn, signUp } from '$lib/auth-client';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import { t } from '$lib/i18n/t.svelte';
+	import { redeemInviteCode } from '$lib/utils/invite-client';
+	import ResendVerificationButton from '$lib/components/auth/ResendVerificationButton.svelte';
+	import { verifyTurnstileTokenClient } from '$lib/utils/turnstile-client';
+	import TurnstileWidget from './TurnstileWidget.svelte';
 
 	const queryParams = page.url.searchParams;
 
@@ -10,10 +15,14 @@
 		name = $bindable(''),
 		email = $bindable(''),
 		password = $bindable(''),
+		inviteCode = $bindable(''),
+		inviteRequired = false,
 		error = $bindable(null),
 		message = $bindable(null),
 		isLoading = $bindable(false),
+		verificationEmail = $bindable(null),
 		showPasswordModal = false,
+		turnstileSiteKey = null,
 		onModeChange,
 		onclose,
 		onForgotPassword
@@ -22,14 +31,39 @@
 		name?: string;
 		email?: string;
 		password?: string;
+		inviteCode?: string;
+		inviteRequired?: boolean;
 		error?: string | null;
 		message?: string | null;
 		isLoading?: boolean;
+		verificationEmail?: string | null;
 		showPasswordModal?: boolean;
+		/** Turnstile 有効時のみ site key が入る（null = 無効・ウィジェット非表示） */
+		turnstileSiteKey?: string | null;
 		onModeChange?: (mode: 'login' | 'register') => void;
 		onclose?: () => void;
 		onForgotPassword?: () => void;
 	} = $props();
+
+	let turnstileToken = $state('');
+	let turnstileWidgetKey = $state(0);
+
+	async function verifyHuman(): Promise<boolean> {
+		if (!turnstileSiteKey) return true;
+		if (!turnstileToken) {
+			error = t('auth.turnstile.required');
+			return false;
+		}
+		const passed = await verifyTurnstileTokenClient(turnstileToken);
+		// トークンは単回使用なので、検証の成否にかかわらず次の試行用に再描画する
+		turnstileToken = '';
+		turnstileWidgetKey += 1;
+		if (!passed) {
+			error = t('auth.turnstile.failed');
+			return false;
+		}
+		return true;
+	}
 
 	function getFormattedEmail(input: string) {
 		const trimmed = input.trim();
@@ -46,10 +80,14 @@
 		isLoading = true;
 		error = null;
 		message = null;
+		verificationEmail = null;
 
 		const targetEmail = getFormattedEmail(email);
 
 		try {
+			if (mode === 'register') {
+				if (!(await verifyHuman())) return;
+			}
 			if (mode === 'login') {
 				console.log('Attempting login with target email:', targetEmail);
 				const { data, error: apiError } = await signIn.email({
@@ -60,7 +98,14 @@
 
 				if (apiError) {
 					console.error('Login error:', apiError);
-					error = apiError.message || 'ログインに失敗しました。';
+					if ((apiError as { code?: string }).code === 'EMAIL_NOT_VERIFIED') {
+						// requireEmailVerification 有効化後: 確認メール未クリックのままログインしようとした
+						error = null;
+						verificationEmail = targetEmail;
+						message = t('auth.loginForm.emailNotVerified');
+					} else {
+						error = apiError.message || t('auth.loginForm.loginFailed');
+					}
 				} else if ((data as { twoFactorRedirect?: boolean }).twoFactorRedirect) {
 					console.log('2FA required, redirecting to two-factor page');
 					await goto(
@@ -69,11 +114,26 @@
 				} else {
 					console.log('Login successful:', data);
 					console.log('Redirecting to home page');
+					verificationEmail = null;
 					await invalidateAll();
 					await goto('/home');
 				}
 			} else {
 				console.log('Attempting registration with target email:', targetEmail);
+				// 招待制ベータでは、signUp の前に招待コードを確認して署名Cookieを受け取る
+				if (inviteRequired) {
+					const code = inviteCode.trim();
+					if (!code) {
+						error = t('auth.invite.codeRequired');
+						return;
+					}
+					const redeemed = await redeemInviteCode(code);
+					if (redeemed !== 'ok') {
+						error =
+							redeemed === 'invalid' ? t('auth.invite.invalid') : t('auth.invite.redeemFailed');
+						return;
+					}
+				}
 				const { data: signUpdata, error: signUpError } = await signUp.email({
 					name: name.trim() || email.trim(),
 					email: targetEmail,
@@ -83,7 +143,7 @@
 
 				if (signUpError) {
 					console.error('Registration error:', signUpError);
-					error = signUpError.message || '登録に失敗しました。';
+					error = signUpError.message || t('auth.loginForm.registerFailed');
 				} else {
 					console.log('Registration successful:', signUpdata);
 					// ダミードメインの場合はメールが届かないため、自動でログインを試みる
@@ -98,15 +158,17 @@
 						if (signInError) {
 							console.error('Auto signin error:', signInError);
 							// 自動ログインに失敗した場合はログイン画面に戻す
-							message = '登録が完了しました。作成したIDとパスワードでログインしてください。';
+							message = t('auth.loginForm.registeredLoginPrompt');
 							mode = 'login';
 						} else {
 							await invalidateAll();
 							await goto('/home');
 						}
 					} else {
-						message =
-							'確認用メールを送信しました。メールのリンクをクリックし登録を完了してください。';
+						// 登録直後はログイン状態にならない（requireEmailVerification）。
+						// 確認メールの案内を出し、未着時の再送ボタンを出す。
+						verificationEmail = targetEmail;
+						message = t('auth.loginForm.confirmEmailSent');
 						mode = 'login';
 					}
 				}
@@ -116,7 +178,7 @@
 			if (e instanceof Error) {
 				error = e.message;
 			} else {
-				error = '予期せぬエラーが発生しました。';
+				error = t('auth.common.unexpectedError');
 			}
 		} finally {
 			isLoading = false;
@@ -129,13 +191,13 @@
 		role="tab"
 		class="tab"
 		class:tab-active={mode === 'login'}
-		onclick={() => onModeChange?.('login')}>ログイン</button
+		onclick={() => onModeChange?.('login')}>{t('auth.common.login')}</button
 	>
 	<button
 		role="tab"
 		class="tab"
 		class:tab-active={mode === 'register'}
-		onclick={() => onModeChange?.('register')}>新規登録</button
+		onclick={() => onModeChange?.('register')}>{t('auth.common.register')}</button
 	>
 </div>
 
@@ -148,7 +210,7 @@
 				>
 			</form>
 			<h3 class="mb-4 text-lg font-bold">
-				{mode === 'login' ? 'IDとパスワードでログイン' : 'IDとパスワードで登録'}
+				{mode === 'login' ? t('auth.login.passwordLogin') : t('auth.login.passwordRegister')}
 			</h3>
 			{#if error}
 				<div role="alert" class="alert alert-error mb-4">
@@ -184,40 +246,66 @@
 					<span class="text-sm">{message}</span>
 				</div>
 			{/if}
+			{#if verificationEmail}
+				<div class="mb-4">
+					<ResendVerificationButton email={verificationEmail} bind:error bind:message />
+				</div>
+			{/if}
 			<form onsubmit={handleSubmit}>
 				{#if mode === 'register'}
 					<div class="form-control mb-4">
 						<label class="label" for="name"
-							><span class="label-text">表示名（省略時はIDと同じ）</span></label
+							><span class="label-text">{t('auth.loginForm.displayNameLabel')}</span></label
 						>
 						<input
 							id="name"
 							name="name"
 							type="text"
 							class="input input-bordered w-full"
-							placeholder="例: たろう"
+							placeholder={t('auth.loginForm.displayNamePlaceholder')}
 							bind:value={name}
 							disabled={isLoading}
 						/>
 					</div>
+					{#if inviteRequired}
+						<div class="form-control mb-4">
+							<label class="label" for="invite_code"
+								><span class="label-text">{t('auth.invite.codeLabel')}</span></label
+							>
+							<input
+								id="invite_code"
+								name="invite_code"
+								type="text"
+								class="input input-bordered w-full"
+								placeholder={t('auth.invite.codePlaceholder')}
+								bind:value={inviteCode}
+								autocomplete="off"
+								required
+								disabled={isLoading}
+							/>
+							<p class="mt-1 text-xs opacity-70">{t('auth.invite.hint')}</p>
+						</div>
+					{/if}
 				{/if}
 				<div class="form-control mb-4">
 					<label class="label" for="email"
-						><span class="label-text">ユーザーID または メールアドレス</span></label
+						><span class="label-text">{t('auth.loginForm.emailOrIdLabel')}</span></label
 					>
 					<input
 						id="email"
 						name="email"
 						type="text"
 						class="input input-bordered w-full"
-						placeholder="ユーザーID または email@example.com"
+						placeholder={t('auth.loginForm.emailOrIdPlaceholder')}
 						bind:value={email}
 						required
 						disabled={isLoading}
 					/>
 				</div>
 				<div class="form-control mb-2">
-					<label class="label" for="password"><span class="label-text">Password</span></label>
+					<label class="label" for="password"
+						><span class="label-text">{t('auth.loginForm.passwordLabel')}</span></label
+					>
 					<input
 						id="password"
 						name="password"
@@ -228,19 +316,35 @@
 						disabled={isLoading}
 					/>
 				</div>
+				{#if mode === 'register' && turnstileSiteKey}
+					<div class="mb-4">
+						{#key turnstileWidgetKey}
+							<TurnstileWidget
+								siteKey={turnstileSiteKey}
+								onToken={(token) => (turnstileToken = token)}
+								onExpire={() => (turnstileToken = '')}
+								onError={() => (turnstileToken = '')}
+							/>
+						{/key}
+					</div>
+				{/if}
 				{#if mode === 'login'}
 					<div class="mb-6 flex justify-end">
 						<button type="button" class="link link-primary text-xs" onclick={onForgotPassword}>
-							パスワードを忘れた場合
+							{t('auth.forgot.title')}
 						</button>
 					</div>
 				{:else}
 					<div class="mb-6"></div>
 				{/if}
 				<div class="modal-action">
-					<button type="submit" class="btn btn-primary w-full" disabled={isLoading}>
+					<button
+						type="submit"
+						class="btn btn-primary w-full"
+						disabled={isLoading || (mode === 'register' && !!turnstileSiteKey && !turnstileToken)}
+					>
 						{#if isLoading}<span class="loading loading-spinner"></span>{/if}
-						{mode === 'login' ? 'ログイン' : '登録する'}
+						{mode === 'login' ? t('auth.common.login') : t('auth.loginForm.submitRegister')}
 					</button>
 				</div>
 			</form>

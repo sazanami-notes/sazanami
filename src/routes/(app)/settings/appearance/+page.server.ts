@@ -4,6 +4,8 @@ import { db } from '$lib/server/db/connection';
 import { userSettings, themes } from '$lib/server/db/schema';
 import { getSessionCached } from '$lib/server/auth-session';
 import { eq, and } from 'drizzle-orm';
+import { translate } from '$lib/i18n';
+import { localeFromRequest } from '$lib/server/locale';
 import {
 	MAX_THEME_JSON_LENGTH,
 	MAX_THEME_NAME_LENGTH,
@@ -44,11 +46,12 @@ export const load: PageServerLoad = async ({ request }) => {
 };
 
 export const actions: Actions = {
-	saveSettings: async ({ request }) => {
+	saveSettings: async ({ request, cookies }) => {
 		const session = await getSessionCached(request.headers);
+		const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
 
 		if (!session) {
-			return fail(401, { message: 'Unauthorized' });
+			return fail(401, { message: translate(locale, 'settings.appearance.errUnauthorized') });
 		}
 
 		const formData = await request.formData();
@@ -89,29 +92,32 @@ export const actions: Actions = {
 					}
 				});
 
-			return { success: true, message: '設定を保存しました。' };
+			return { success: true, message: translate(locale, 'settings.appearance.saved') };
 		} catch (e) {
 			console.error('Failed to update settings:', e);
-			return fail(500, { message: '設定の保存に失敗しました。' });
+			return fail(500, { message: translate(locale, 'settings.appearance.saveFailed') });
 		}
 	},
 
-	createTheme: async ({ request }) => {
+	createTheme: async ({ request, cookies }) => {
 		const session = await getSessionCached(request.headers);
+		const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
 
 		if (!session) {
-			return fail(401, { message: 'Unauthorized' });
+			return fail(401, { message: translate(locale, 'settings.appearance.errUnauthorized') });
 		}
 
 		const formData = await request.formData();
 		const name =
 			typeof formData.get('name') === 'string' ? (formData.get('name') as string).trim() : '';
 		if (!name) {
-			return fail(400, { message: 'テーマ名を入力してください。' });
+			return fail(400, { message: translate(locale, 'settings.appearance.errThemeNameRequired') });
 		}
 		if (name.length > MAX_THEME_NAME_LENGTH) {
 			return fail(400, {
-				message: `テーマ名は${MAX_THEME_NAME_LENGTH}文字以内にしてください。`
+				message: translate(locale, 'settings.appearance.errThemeNameTooLong', {
+					max: MAX_THEME_NAME_LENGTH
+				})
 			});
 		}
 
@@ -130,7 +136,7 @@ export const actions: Actions = {
 			const value = raw.trim();
 			if (!value) continue;
 			if (!isValidThemeColor(value)) {
-				return fail(400, { message: '色の値（例: #336699）を正しく入力してください。' });
+				return fail(400, { message: translate(locale, 'settings.appearance.errInvalidColor') });
 			}
 			colors[key] = value;
 		}
@@ -143,18 +149,19 @@ export const actions: Actions = {
 				colorsJson: buildThemeColorsJson(colors)
 			});
 
-			return { success: true, message: '新しいテーマを作成しました。' };
+			return { success: true, message: translate(locale, 'settings.appearance.themeCreated') };
 		} catch (e) {
 			console.error('Failed to create theme:', e);
-			return fail(500, { message: 'テーマの作成に失敗しました。' });
+			return fail(500, { message: translate(locale, 'settings.appearance.themeCreateFailed') });
 		}
 	},
 
-	importTheme: async ({ request }) => {
+	importTheme: async ({ request, cookies }) => {
 		const session = await getSessionCached(request.headers);
+		const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
 
 		if (!session) {
-			return fail(401, { message: 'Unauthorized' });
+			return fail(401, { message: translate(locale, 'settings.appearance.errUnauthorized') });
 		}
 
 		const formData = await request.formData();
@@ -164,7 +171,9 @@ export const actions: Actions = {
 		const fileValue = formData.get('themeFile');
 		if (fileValue && typeof fileValue !== 'string' && fileValue.size > 0) {
 			if (fileValue.size > MAX_THEME_JSON_LENGTH * 2) {
-				return fail(400, { message: 'テーマJSONが大きすぎます（64KB以内にしてください）。' });
+				return fail(400, {
+					message: translate(locale, 'settings.appearance.errThemeJsonTooLarge')
+				});
 			}
 			rawJson = await fileValue.text();
 		}
@@ -176,7 +185,7 @@ export const actions: Actions = {
 
 		const parsed = parseThemeJson(rawJson);
 		if (!parsed.ok) {
-			return fail(400, { message: parsed.error });
+			return fail(400, { message: translate(locale, parsed.errorKey, parsed.params) });
 		}
 
 		const { theme } = parsed;
@@ -190,26 +199,27 @@ export const actions: Actions = {
 
 			return {
 				success: true,
-				message: `テーマ「${theme.name}」を追加しました。`
+				message: translate(locale, 'settings.appearance.themeImported', { name: theme.name })
 			};
 		} catch (e) {
 			console.error('Failed to import theme:', e);
-			return fail(500, { message: 'テーマの追加に失敗しました。' });
+			return fail(500, { message: translate(locale, 'settings.appearance.themeImportFailed') });
 		}
 	},
 
-	deleteTheme: async ({ request }) => {
+	deleteTheme: async ({ request, cookies }) => {
 		const session = await getSessionCached(request.headers);
+		const locale = localeFromRequest(cookies, request.headers.get('accept-language'));
 
 		if (!session) {
-			return fail(401, { message: 'Unauthorized' });
+			return fail(401, { message: translate(locale, 'settings.appearance.errUnauthorized') });
 		}
 
 		const formData = await request.formData();
 		const themeId = formData.get('themeId') as string;
 
 		if (!themeId) {
-			return fail(400, { message: 'テーマIDが指定されていません。' });
+			return fail(400, { message: translate(locale, 'settings.appearance.errThemeIdRequired') });
 		}
 
 		try {
@@ -244,10 +254,10 @@ export const actions: Actions = {
 				}
 			}
 
-			return { success: true, message: 'テーマを削除しました。' };
+			return { success: true, message: translate(locale, 'settings.appearance.themeDeleted') };
 		} catch (e) {
 			console.error('Failed to delete theme:', e);
-			return fail(500, { message: 'テーマの削除に失敗しました。' });
+			return fail(500, { message: translate(locale, 'settings.appearance.themeDeleteFailed') });
 		}
 	}
 };

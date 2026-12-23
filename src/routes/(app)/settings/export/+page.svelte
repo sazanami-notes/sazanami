@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n/t.svelte';
+
 	// エクスポート（Sazanami形式 / Obsidian形式）と Sazanami形式のインポート（復元）
 	let importing = false;
 	let exportError = '';
@@ -17,7 +19,7 @@
 		try {
 			const res = await fetch(`/api/export?format=${format}`);
 			if (!res.ok) {
-				exportError = `エクスポートに失敗しました（${res.status}）`;
+				exportError = t('settingsTools.export.errStatus', { status: res.status });
 				return;
 			}
 			const blob = await res.blob();
@@ -33,7 +35,7 @@
 			a.remove();
 			URL.revokeObjectURL(url);
 		} catch {
-			exportError = 'エクスポートに失敗しました（通信エラー）';
+			exportError = t('settingsTools.export.errNetwork');
 		}
 	}
 
@@ -62,7 +64,7 @@
 					updated: 0,
 					skipped: 0,
 					failed: 0,
-					message: data.message ?? '失敗'
+					message: data.message ?? t('settingsTools.export.defaultFail')
 				};
 			} else {
 				result = {
@@ -79,7 +81,7 @@
 				updated: 0,
 				skipped: 0,
 				failed: 0,
-				message: '通信エラーで失敗しました'
+				message: t('settingsTools.export.errImportNetwork')
 			};
 		} finally {
 			importing = false;
@@ -87,18 +89,18 @@
 	}
 </script>
 
-<h1 class="mb-6 text-2xl font-bold">エクスポート・バックアップ (Export)</h1>
+<h1 class="mb-6 text-2xl font-bold">{t('settingsTools.export.title')}</h1>
 
 <div class="space-y-10">
 	<section class="bg-base-200 space-y-4 rounded-lg p-6">
-		<h2 class="text-xl font-semibold">エクスポート</h2>
+		<h2 class="text-xl font-semibold">{t('settingsTools.export.sectionTitle')}</h2>
 
 		<div class="space-y-3">
 			<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
 				<div>
-					<div class="font-medium">Sazanami形式（JSON）</div>
+					<div class="font-medium">{t('settingsTools.export.sazanamiFormat')}</div>
 					<div class="text-base-content/70 text-sm">
-						全ノートの本文・状態・タグ・公開設定・返信関係をそのまま保存。下のインポートで復元でき、Dev版と本番の行き来やバックアップに使えます。
+						{t('settingsTools.export.sazanamiDesc')}
 					</div>
 				</div>
 				<button
@@ -106,16 +108,17 @@
 					class="btn btn-primary btn-sm shrink-0"
 					on:click={() => download('sazanami')}
 				>
-					ダウンロード
+					{t('settingsTools.export.download')}
 				</button>
 			</div>
 
 			<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
 				<div>
-					<div class="font-medium">Obsidian形式（Markdown ZIP）</div>
+					<div class="font-medium">{t('settingsTools.export.obsidianFormat')}</div>
 					<div class="text-base-content/70 text-sm">
-						frontmatter付きの .md を1ノート1ファイルで書き出します。画像は <code>_attachments/</code
-						> に同梱し、本文のパスも書き換えます（Obsidianにそのまま置ける形）。
+						{t('settingsTools.export.obsidianDescPrefix')}
+						<code>_attachments/</code>
+						{t('settingsTools.export.obsidianDescSuffix')}
 					</div>
 				</div>
 				<button
@@ -123,7 +126,7 @@
 					class="btn btn-primary btn-sm shrink-0"
 					on:click={() => download('obsidian')}
 				>
-					ダウンロード
+					{t('settingsTools.export.download')}
 				</button>
 			</div>
 		</div>
@@ -136,10 +139,10 @@
 	</section>
 
 	<section class="bg-base-200 space-y-4 rounded-lg p-6">
-		<h2 class="text-xl font-semibold">Sazanami形式インポート（復元・移行）</h2>
+		<h2 class="text-xl font-semibold">{t('settingsTools.export.importTitle')}</h2>
 		<p class="text-base-content/70 text-sm">
-			エクスポートしたJSONを読み込みます。同じIDのノートは上書き、新しいIDは追加。<br />
-			インポート後、意味検索の埋め込みは必要に応じて再生成してください（検索から再索引）。
+			{t('settingsTools.export.importDescLine1')}<br />
+			{t('settingsTools.export.importDescLine2')}
 		</p>
 
 		<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -158,7 +161,7 @@
 				{#if importing}
 					<span class="loading loading-spinner loading-xs"></span>
 				{/if}
-				インポート
+				{t('settingsTools.export.importButton')}
 			</button>
 		</div>
 
@@ -168,7 +171,12 @@
 					{#if result.message}
 						{result.message}
 					{:else}
-						追加 {result.imported}件 / 更新 {result.updated}件 / スキップ {result.skipped}件 / 失敗 {result.failed}件
+						{t('settingsTools.export.resultCounts', {
+							imported: result.imported,
+							updated: result.updated,
+							skipped: result.skipped,
+							failed: result.failed
+						})}
 					{/if}
 				</span>
 			</div>
