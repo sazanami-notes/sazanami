@@ -3,6 +3,13 @@ import type { PageServerLoad } from './$types';
 import { db } from '$lib/server/db/connection';
 import { user, userSettings, notes } from '$lib/server/db/schema';
 import { eq, or, and, desc } from 'drizzle-orm';
+import {
+	buildOgDescription,
+	buildOgImageUrl,
+	OGP_DEFAULT_IMAGE_HEIGHT,
+	OGP_DEFAULT_IMAGE_WIDTH,
+	OGP_SITE_NAME
+} from '$lib/utils/ogp';
 
 /**
  * カードに出す本文の抜粋。Markdown記法を落としてプレーンテキスト化し、120字程度に丸める。
@@ -26,7 +33,7 @@ function toExcerpt(markdown: string | null, maxLength = 120): string {
 	return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
 }
 
-export const load: PageServerLoad = async ({ params, locals }) => {
+export const load: PageServerLoad = async ({ params, locals, url }) => {
 	const identifier = params.username;
 
 	// identifierがusernameかidに一致するユーザーを検索
@@ -73,6 +80,19 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			isPublic: note.isPublic,
 			updatedAt: note.updatedAt,
 			excerpt: toExcerpt(note.content)
-		}))
+		})),
+		// プロフィールもSNSでカード表示できるようにする（画像は既定画像）。
+		ogp: {
+			type: 'profile',
+			siteName: OGP_SITE_NAME,
+			title: `${foundUser.name} | ${OGP_SITE_NAME}`,
+			description: buildOgDescription(foundUser.bio),
+			url: `${url.origin}/${foundUser.username || foundUser.id}`,
+			image: buildOgImageUrl(url.origin, null),
+			imageAlt: foundUser.name,
+			twitterCard: 'summary' as const,
+			imageWidth: OGP_DEFAULT_IMAGE_WIDTH,
+			imageHeight: OGP_DEFAULT_IMAGE_HEIGHT
+		}
 	};
 };

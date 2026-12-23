@@ -17,11 +17,35 @@ export default defineConfig({
 		format: 'es'
 	},
 	ssr: {
-		external: ['nodemailer']
+		// @cf-wasm/* は静的ESM .wasm import を持つ。バンドルに取り込まず
+		// external（+ subpath まで）にしておくことで、wrangler の esbuild が
+		// compiled-wasm として事前コンパイルできる（Workers はランタイムコンパイル禁止）。
+		// subpath（/@cf-wasm/satori/workerd 等）も含める必要がある。
+		// noExternal にも同じものを指定し、SvelteKit の SSR 解決で
+		// Node が .wasm を直接 import しようとして layout_bg.js を探す事故を防ぐ。
+		noExternal: [
+			'@cf-wasm/resvg',
+			'@cf-wasm/resvg/workerd',
+			'@cf-wasm/satori',
+			'@cf-wasm/satori/workerd'
+		],
+		external: [
+			'nodemailer',
+			'@cf-wasm/resvg',
+			'@cf-wasm/resvg/workerd',
+			'@cf-wasm/satori',
+			'@cf-wasm/satori/workerd'
+		]
 	},
 	build: {
 		rollupOptions: {
-			external: ['nodemailer']
+			external: [
+				'nodemailer',
+				'@cf-wasm/resvg',
+				'@cf-wasm/resvg/workerd',
+				'@cf-wasm/satori',
+				'@cf-wasm/satori/workerd'
+			]
 		}
 	},
 	server: {

@@ -1,14 +1,20 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { ulid } from 'ulid';
 import { db } from '$lib/server/db';
-import { notes, noteLinks, user, userSettings } from '$lib/server/db/schema';
-import { eq } from 'drizzle-orm';
+import { notes, noteLinks, noteTags, tags, user, userSettings } from '$lib/server/db/schema';
+import { eq, inArray } from 'drizzle-orm';
 import type { RequestEvent } from '@sveltejs/kit';
 
 import { GET as searchNotes } from '../../src/routes/api/notes/+server';
 import { GET as getNoteLinks } from '../../src/routes/api/notes/[id]/links/+server';
 import { GET as getRelatedNotes } from '../../src/routes/api/notes/[id]/related/+server';
 import { GET as v1Search } from '../../src/routes/api/v1/search/+server';
+import { GET as getSuggestions } from '../../src/routes/api/notes/suggestions/+server';
+import { GET as getEmbed } from '../../src/routes/api/notes/embed/+server';
+import { load as loadBox } from '../../src/routes/(app)/home/box/+page.server';
+import { load as loadBoxArchived } from '../../src/routes/(app)/home/box/archived/+page.server';
+import { load as loadArchive } from '../../src/routes/(app)/home/archive/+page.server';
+import { load as loadTasklist } from '../../src/routes/(app)/home/tasklist/+page.server';
 
 // auth モック（ルートはロード時に createAuth() を呼ぶ）
 const { mockAuth, mockEmbeddings } = vi.hoisted(() => ({
@@ -20,7 +26,7 @@ vi.mock('$lib/server/auth', () => ({
 	createAuth: vi.fn(() => mockAuth)
 }));
 
-// 埋め込みは Workers AI が必要なので、近傍探索だけ差し替える（公開条件の絞り込みは実DBで検証する）
+// 埋め込みは OpenRouter の API キーが必要なので、近傍探索だけ差し替える（公開条件の絞り込みは実DBで検証する）
 vi.mock('$lib/server/embeddings', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('$lib/server/embeddings')>();
 	return {
@@ -77,7 +83,7 @@ const createMockRequestHandlerParams = (
 			session: session ? session.session : null,
 			auth: mockAuth.api
 		},
-		platform: { env: withAi ? { DB: {}, AI: {} } : { DB: {} } },
+		platform: { env: withAi ? { DB: {}, OPENROUTER_API_KEY: 'test-key' } : { DB: {} } },
 		route: { id: '/api/notes' },
 		setHeaders: vi.fn(),
 		isDataRequest: false,
@@ -458,5 +464,224 @@ describe('配信モード（broadcastMode）', () => {
 	it('シードした非公開ノートはDBに存在する（絞り込みはクエリ側の責務）', async () => {
 		const rows = await db.select({ id: notes.id }).from(notes).where(eq(notes.id, searchInboxId));
 		expect(rows).toHaveLength(1);
+	});
+});
+
+// 一覧系ページ・サジェスト・埋め込みは「タイムラインや検索とは別経路」なので、
+// 配信モードONで非公開ノートが落ちることをここでまとめて検証する。
+describe('配信モード（一覧・サジェスト・埋め込み）', () => {
+	let surfaceUserId: string;
+	let publicBoxId: string;
+	let privateBoxId: string;
+	let privateArchivedId: string;
+	let privateBoxArchivedId: string;
+	let privateInboxTaskId: string;
+	let publicTagId: string;
+	let privateTagId: string;
+	const publicTitle = `公開ノート ${ulid()}`;
+	const privateTitle = `非公開ノート ${ulid()}`;
+	const publicTagName = `公開タグ-${ulid()}`;
+	const privateTagName = `秘密タグ-${ulid()}`;
+
+	const insertSurfaceNote = async (values: {
+		title: string;
+		status: 'box' | 'box-archived' | 'archived' | 'inbox';
+		isPublic: boolean;
+		content?: string;
+	}) => {
+		const [row] = await db
+			.insert(notes)
+			.values({
+				id: ulid(),
+				userId: surfaceUserId,
+				title: values.title,
+				slug: `surface-${ulid()}`,
+				content: values.content ?? '本文',
+				status: values.status,
+				isPublic: values.isPublic,
+				createdAt: new Date(),
+				updatedAt: new Date()
+			})
+			.returning({ id: notes.id });
+		return row.id;
+	};
+
+	// load は request からセッションを引く（getSessionCached は Headers 単位でキャッシュ）
+	const loadEvent = (path: string) => {
+		const url = `http://localhost${path}`;
+		return { request: new Request(url), url: new URL(url) };
+	};
+
+	// load の戻り値は `void | PageData` なので、必要な形だけ取り出す
+	type LoadData = { notes: { id: string }[]; allTags?: string[] };
+	const runLoad = async (
+		fn: (event: never) => unknown,
+		path: string
+	): Promise<{ notes: { id: string }[]; allTags: string[] }> => {
+		const data = (await fn(loadEvent(path) as never)) as LoadData;
+		return { notes: data.notes, allTags: data.allTags ?? [] };
+	};
+
+	const setBroadcast = async (enabled: boolean) => {
+		await db
+			.update(userSettings)
+			.set({ broadcastMode: enabled })
+			.where(eq(userSettings.userId, surfaceUserId));
+	};
+
+	// auth モックは getSession を1回だけ返すので、リクエストごとに積む
+	const setSessionFor = (userId: string) => {
+		mockSession.user.id = userId;
+		mockSession.session.userId = userId;
+		mockAuth.api.getSession.mockResolvedValueOnce(mockSession);
+	};
+
+	beforeAll(async () => {
+		surfaceUserId = ulid();
+
+		await db.insert(user).values({
+			id: surfaceUserId,
+			name: 'Surface User',
+			email: `surface-${surfaceUserId}@test.com`,
+			emailVerified: false,
+			createdAt: new Date(),
+			updatedAt: new Date()
+		});
+		await db.insert(userSettings).values({ userId: surfaceUserId, broadcastMode: true });
+
+		publicBoxId = await insertSurfaceNote({ title: publicTitle, status: 'box', isPublic: true });
+		privateBoxId = await insertSurfaceNote({
+			title: privateTitle,
+			status: 'box',
+			isPublic: false
+		});
+		privateBoxArchivedId = await insertSurfaceNote({
+			title: `非公開アーカイブBox ${ulid()}`,
+			status: 'box-archived',
+			isPublic: false
+		});
+		privateArchivedId = await insertSurfaceNote({
+			title: `非公開アーカイブ ${ulid()}`,
+			status: 'archived',
+			isPublic: false
+		});
+		privateInboxTaskId = await insertSurfaceNote({
+			title: `非公開タスク ${ulid()}`,
+			status: 'inbox',
+			isPublic: false,
+			content: '- [ ] 秘密のタスク'
+		});
+
+		publicTagId = ulid();
+		privateTagId = ulid();
+		await db.insert(tags).values([
+			// Boxのタグ絞り込みはピン留めしたタグだけを出すので、両方ピン留めして
+			// 「配信モードで非公開タグが消える」ことを検証できるようにする
+			{ id: publicTagId, name: publicTagName, isPinned: true, createdAt: new Date() },
+			{ id: privateTagId, name: privateTagName, isPinned: true, createdAt: new Date() }
+		]);
+		await db.insert(noteTags).values([
+			{ noteId: publicBoxId, tagId: publicTagId },
+			{ noteId: privateBoxId, tagId: privateTagId }
+		]);
+	});
+
+	afterAll(async () => {
+		await db.delete(noteTags).where(eq(noteTags.noteId, publicBoxId));
+		await db.delete(noteTags).where(eq(noteTags.noteId, privateBoxId));
+		await db.delete(tags).where(inArray(tags.id, [publicTagId, privateTagId]));
+		await db.delete(userSettings).where(eq(userSettings.userId, surfaceUserId));
+		await db.delete(notes).where(eq(notes.userId, surfaceUserId));
+		await db.delete(user).where(eq(user.id, surfaceUserId));
+	});
+
+	it('ONなら一覧・アーカイブ・タスク・タグ・サジェスト・埋め込みのどこにも非公開ノートが出ない', async () => {
+		const noteIds = (rows: { id: string }[]) => rows.map((r) => r.id);
+
+		// Box一覧 + タグ一覧
+		setSessionFor(surfaceUserId);
+		const boxOn = await runLoad(loadBox, '/home/box');
+		expect(noteIds(boxOn.notes)).toEqual([publicBoxId]);
+		expect(boxOn.allTags).toContain(publicTagName);
+		expect(boxOn.allTags).not.toContain(privateTagName);
+
+		// アーカイブBox（box-archived）とアーカイブ（archived）
+		setSessionFor(surfaceUserId);
+		const boxArchivedOn = await runLoad(loadBoxArchived, '/home/box/archived');
+		expect(noteIds(boxArchivedOn.notes)).toEqual([]);
+
+		setSessionFor(surfaceUserId);
+		const archiveOn = await runLoad(loadArchive, '/home/archive');
+		expect(noteIds(archiveOn.notes)).toEqual([]);
+
+		// タスク一覧（inbox + タスク記法）
+		setSessionFor(surfaceUserId);
+		const tasklistOn = await runLoad(loadTasklist, '/home/tasklist');
+		expect(noteIds(tasklistOn.notes)).toEqual([]);
+
+		// リンク補完のタイトル候補
+		setSessionFor(surfaceUserId);
+		const suggestionsOn = (await (
+			await getSuggestions(
+				createMockRequestHandlerParams(
+					'http://localhost/api/notes/suggestions?scope=box',
+					'GET',
+					mockSession
+				) as Parameters<typeof getSuggestions>[0]
+			)
+		).json()) as { id: string; title: string }[];
+		expect(suggestionsOn.map((n) => n.id)).toEqual([publicBoxId]);
+		expect(suggestionsOn.map((n) => n.title)).not.toContain(privateTitle);
+
+		// 埋め込み本文
+		setSessionFor(surfaceUserId);
+		const embedOn = await getEmbed(
+			createMockRequestHandlerParams(
+				`http://localhost/api/notes/embed?title=${encodeURIComponent(privateTitle)}`,
+				'GET',
+				mockSession
+			) as Parameters<typeof getEmbed>[0]
+		);
+		expect(embedOn.status).toBe(404);
+
+		// 設定をOFFに戻すと従来どおり全部見える
+		await setBroadcast(false);
+		try {
+			setSessionFor(surfaceUserId);
+			const boxOff = await runLoad(loadBox, '/home/box');
+			expect(noteIds(boxOff.notes).sort()).toEqual([publicBoxId, privateBoxId].sort());
+			expect(boxOff.allTags).toContain(privateTagName);
+
+			setSessionFor(surfaceUserId);
+			const tasklistOff = await runLoad(loadTasklist, '/home/tasklist');
+			expect(noteIds(tasklistOff.notes)).toEqual([privateInboxTaskId]);
+
+			setSessionFor(surfaceUserId);
+			const suggestionsOff = (await (
+				await getSuggestions(
+					createMockRequestHandlerParams(
+						'http://localhost/api/notes/suggestions?scope=box',
+						'GET',
+						mockSession
+					) as Parameters<typeof getSuggestions>[0]
+				)
+			).json()) as { id: string }[];
+			expect(suggestionsOff.map((n) => n.id).sort()).toEqual([publicBoxId, privateBoxId].sort());
+
+			setSessionFor(surfaceUserId);
+			const embedOff = await getEmbed(
+				createMockRequestHandlerParams(
+					`http://localhost/api/notes/embed?title=${encodeURIComponent(privateTitle)}`,
+					'GET',
+					mockSession
+				) as Parameters<typeof getEmbed>[0]
+			);
+			expect(embedOff.status).toBe(200);
+		} finally {
+			await setBroadcast(true);
+		}
+
+		// 未使用変数の警告回避（削除対象としてシードしたことを明示）
+		expect([privateBoxArchivedId, privateArchivedId]).toHaveLength(2);
 	});
 });

@@ -77,6 +77,15 @@
 	--noise: 0;
 }
 
+/* TipTapエディタ本文の行間を少し詰める（Tailwind typography の1.75系は広すぎる） */
+.prose.tiptap {
+	line-height: 1.6;
+}
+.prose.tiptap p,
+.prose.tiptap li {
+	line-height: 1.6;
+}
+
 /* Task list global styles */
 ul[data-type='taskList'],
 .prose ul[data-type='taskList'] {
@@ -100,8 +109,9 @@ ul[data-type='taskList'] li > label,
 	user-select: none;
 	display: flex;
 	align-items: center;
+	height: 1lh;
 	padding-top: 0;
-	margin-top: 0.1rem;
+	margin-top: 0;
 }
 
 ul[data-type='taskList'] li > div,
@@ -219,9 +229,19 @@ ul[data-type='taskList'] li > div > p {
 	padding: 0 !important;
 }
 
+/* 本文中のリンク色: ライトは濃ティール（読めるコントラスト）、ダークは明るめのティール */
+:root,
+[data-theme='sazanami-days'] {
+	--sznm-link: oklch(0.5 0.09 195);
+}
+
+[data-theme='sazanami-night'] {
+	--sznm-link: oklch(0.8 0.11 185);
+}
+
 /* WikiLink styles */
 .wiki-link {
-	color: var(--color-primary);
+	color: var(--sznm-link);
 	text-decoration: underline;
 	text-underline-offset: 2px;
 	cursor: pointer;
@@ -249,6 +269,152 @@ ul[data-type='taskList'] li > div > p {
 	border-radius: 0.5rem;
 }
 
+/* 数式（KaTeX）: 長い式は横スクロールさせ、ページ幅を崩さない */
+.katex-display {
+	overflow-x: auto;
+	overflow-y: hidden;
+	padding: 0.25rem 0;
+}
+.katex-display > .katex {
+	white-space: nowrap;
+}
+
 .md-image-broken {
 	display: none !important;
+}
+
+/* ブックマークカード（URL単独段落のリンク / Webブックマーク）
+   エディタ・一覧・タイムラインで同じクラスを使う。色はdaisyuiのテーマ変数なので
+   ダークテーマでも自動で追従する。 */
+.md-bookmark-card {
+	display: flex;
+	align-items: stretch;
+	gap: 0;
+	width: 100%;
+	max-width: 34rem;
+	margin: 0.9rem 0;
+	border: 1px solid var(--color-base-300);
+	border-radius: 0.75rem;
+	background: var(--color-base-100);
+	color: var(--color-base-content);
+	overflow: hidden;
+	text-decoration: none !important;
+	transition:
+		border-color 0.15s ease,
+		background-color 0.15s ease;
+}
+
+.md-bookmark-card:hover {
+	border-color: var(--color-primary);
+	background: var(--color-base-200);
+}
+
+.md-bookmark-card__image {
+	display: block;
+	flex: 0 0 9rem;
+	width: 9rem;
+	object-fit: cover;
+	background: var(--color-base-200);
+}
+
+.md-bookmark-card__badge {
+	display: flex;
+	flex: 0 0 9rem;
+	width: 9rem;
+	align-items: center;
+	justify-content: center;
+	background: var(--color-base-200);
+	color: var(--color-base-content);
+	font-size: 2rem;
+	font-weight: 700;
+	opacity: 0.75;
+}
+
+.md-bookmark-card__body {
+	display: flex;
+	flex: 1 1 auto;
+	min-width: 0;
+	flex-direction: column;
+	gap: 0.2rem;
+	padding: 0.7rem 0.9rem;
+}
+
+.md-bookmark-card__site {
+	font-size: 0.7rem;
+	line-height: 1.2;
+	opacity: 0.6;
+	text-transform: lowercase;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.md-bookmark-card__title {
+	font-size: 0.95rem;
+	font-weight: 600;
+	line-height: 1.35;
+	color: var(--color-base-content);
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.md-bookmark-card__desc {
+	font-size: 0.8rem;
+	line-height: 1.4;
+	opacity: 0.75;
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.md-bookmark-card__fallback {
+	font-size: 0.85rem;
+	opacity: 0.75;
+	word-break: break-all;
+}
+
+/* エディタ内のノード（ProseMirrorが選択時に付ける枠を打ち消す） */
+.bookmark-card-node {
+	display: block;
+}
+.bookmark-card-node.ProseMirror-selectednode .md-bookmark-card {
+	outline: 2px solid var(--color-primary);
+	outline-offset: 2px;
+}
+
+@media (max-width: 480px) {
+	.md-bookmark-card {
+		flex-direction: column;
+	}
+	.md-bookmark-card__image,
+	.md-bookmark-card__badge {
+		flex: 0 0 auto;
+		width: 100%;
+		max-height: 10rem;
+	}
+	.md-bookmark-card__badge {
+		height: 5rem;
+	}
+}
+
+/* 原文のまま保持するブロック（未対応の Markdown 記法・生HTML） */
+.prose pre.raw-markdown-block,
+pre.raw-markdown-block {
+	background: var(--color-base-200) !important;
+	color: var(--color-base-content) !important;
+	border: 1px dashed var(--color-base-300);
+	font-family: ui-monospace, 'Fira Code', monospace !important;
+	font-size: 0.8rem;
+	white-space: pre-wrap;
+	word-break: break-all;
+	opacity: 0.85;
+}
+
+.raw-markdown-inline {
+	font-family: ui-monospace, 'Fira Code', monospace;
+	font-size: 0.9em;
+	opacity: 0.75;
 }

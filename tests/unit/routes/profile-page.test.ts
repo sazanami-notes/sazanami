@@ -34,8 +34,25 @@ const notes = [
 	}
 ];
 
+const ogp = {
+	type: 'profile',
+	siteName: 'Sazanami',
+	title: 'みずき | Sazanami',
+	description: 'ノートを書いています',
+	url: 'https://sazanami.example/mizuki',
+	image: 'https://sazanami.example/ogp-default.png',
+	imageAlt: 'みずき',
+	twitterCard: 'summary',
+	imageWidth: 1200,
+	imageHeight: 630
+};
+
+function renderPage(data: Record<string, unknown>) {
+	return render(Page, { props: { data: { profile, isOwner: false, notes, ogp, ...data } } });
+}
+
 function ssr(data: Record<string, unknown>) {
-	return render(Page, { props: { data: { profile, isOwner: false, notes, ...data } } }).body;
+	return renderPage(data).body;
 }
 
 describe('プロフィールページ /[username]', () => {
@@ -62,6 +79,20 @@ describe('プロフィールページ /[username]', () => {
 
 		expect(html).toContain('プロフィールを編集');
 		expect(html).toContain('href="/mizuki/edit"');
+	});
+
+	it('SNSカード用のOGPメタをheadに出す（og:type=profile / 既定画像）', () => {
+		const head = renderPage({}).head;
+
+		expect(head).toContain('property="og:type" content="profile"');
+		expect(head).toContain('property="og:title" content="みずき | Sazanami"');
+		expect(head).toContain('property="og:description" content="ノートを書いています"');
+		expect(head).toContain('property="og:url" content="https://sazanami.example/mizuki"');
+		expect(head).toContain(
+			'property="og:image" content="https://sazanami.example/ogp-default.png"'
+		);
+		expect(head).toContain('property="og:site_name" content="Sazanami"');
+		expect(head).toContain('name="twitter:card" content="summary"');
 	});
 
 	it('アプリ共通シェル（サイドバー/FAB）は含まない', () => {

@@ -18,7 +18,7 @@ test.describe('Note Creation', () => {
 		await authenticatedPage.waitForLoadState('networkidle');
 		await authenticatedPage.waitForTimeout(1000);
 
-		const titleInput = authenticatedPage.locator('input').first();
+		const titleInput = authenticatedPage.locator('#title');
 		await titleInput.type('Box E2E Test', { timeout: 10000 });
 
 		const editor = authenticatedPage.locator('[contenteditable="true"]').first();

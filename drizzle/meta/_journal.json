@@ -113,6 +113,62 @@
       "when": 1796466165330,
       "tag": "0015_panoramic_layla_miller",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1796692089811,
+      "tag": "0016_giant_firestar",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1796696964571,
+      "tag": "0017_yielding_justice",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796810197556,
+      "tag": "0018_qwen3_embedding_4096",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797136000000,
+      "tag": "0019_note_notification_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1797380000000,
+      "tag": "0020_note_embeddings_float8_1024",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "6",
+      "when": 1797372627291,
+      "tag": "0021_notes_content_doc",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "6",
+      "when": 1797701177586,
+      "tag": "0022_user_webhooks",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1797709078013,
+      "tag": "0023_theme_colors_json",
+      "breakpoints": true
     }
   ]
 }

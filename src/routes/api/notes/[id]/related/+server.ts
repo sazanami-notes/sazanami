@@ -6,7 +6,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { notes } from '$lib/server/db/schema';
 import { getSessionCached } from '$lib/server/auth-session';
-import { embedAndStoreNote, relatedNotes } from '$lib/server/embeddings';
+import { embedAndStoreNote, isEmbeddingConfigured, relatedNotes } from '$lib/server/embeddings';
 import { getBroadcastMode, publicNoteCondition } from '$lib/server/broadcast-mode';
 
 function parseLimit(raw: string | null): number {
@@ -24,8 +24,7 @@ export const GET: RequestHandler = async ({ params, request, platform, url }) =>
 	const noteId = params.id;
 	if (!noteId) return json({ message: 'Note ID is required' }, { status: 400 });
 
-	const ai = platform?.env?.AI;
-	if (!ai) {
+	if (!isEmbeddingConfigured(platform?.env)) {
 		return json({ related: [], reason: 'embeddings_unavailable' });
 	}
 
@@ -39,10 +38,10 @@ export const GET: RequestHandler = async ({ params, request, platform, url }) =>
 
 	try {
 		// このノートのベクトルが無ければ作る（開いたときに自己修復する）
-		await embedAndStoreNote(ai, note);
+		await embedAndStoreNote(platform?.env, note);
 
 		const limit = parseLimit(url.searchParams.get('limit'));
-		const hits = await relatedNotes(ai, session.user.id, note, limit);
+		const hits = await relatedNotes(platform?.env, session.user.id, note, limit);
 		if (hits.length === 0) return json({ related: [] });
 
 		// 配信モード中は「意味が近いノート」を公開ノート（公開かつBox）だけにする

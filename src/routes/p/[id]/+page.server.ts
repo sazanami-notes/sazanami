@@ -3,36 +3,27 @@ import type { PageServerLoad } from './$types';
 import { db } from '$lib/server/db/connection';
 import { notes, user, userSettings } from '$lib/server/db/schema';
 import { and, eq } from 'drizzle-orm';
+import {
+	buildDynamicOgImageUrl,
+	buildNoteOgTitle,
+	buildOgDescription,
+	buildOgImageUrl,
+	extractFirstImage,
+	OGP_DEFAULT_IMAGE,
+	OGP_DEFAULT_IMAGE_HEIGHT,
+	OGP_DEFAULT_IMAGE_WIDTH,
+	OGP_SITE_NAME,
+	twitterCardFor
+} from '$lib/utils/ogp';
+import { getPublicLinkedNotes, getPublicRelatedNotes } from '$lib/server/public-related';
 
-/**
- * Markdownをプレーンテキストに落として要約（meta description用）を作る。
- * 本文そのものは表示側でレンダリングする。
- */
-function toPlainText(markdown: string | null, maxLength = 120): string {
-	if (!markdown) return '';
-
-	const text = markdown
-		.replace(/```[\s\S]*?```/g, ' ')
-		.replace(/!\[\[([^\]]*)\]\]/g, '$1')
-		.replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-		.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-		.replace(/\[\[([^\]|]+)(\|[^\]]+)?\]\]/g, '$1')
-		.replace(/<[^>]+>/g, ' ')
-		.replace(/^[ \t]*(#{1,6}|>|[-*+]|\d+\.)[ \t]+/gm, '')
-		.replace(/[*_~`]/g, '')
-		.replace(/&nbsp;/g, ' ')
-		.replace(/\s+/g, ' ')
-		.trim();
-
-	return text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
-}
-
-export const load: PageServerLoad = async ({ params }) => {
+export const load: PageServerLoad = async ({ params, url, platform }) => {
 	// 公開条件: is_public=true かつ status='box' のノートだけを返す。
 	// 条件に合わない場合は「存在しない」のと同じ404にして、非公開ノートの存在を漏らさない。
 	const note = await db
 		.select({
 			id: notes.id,
+			userId: notes.userId,
 			title: notes.title,
 			content: notes.content,
 			createdAt: notes.createdAt,
@@ -53,11 +44,30 @@ export const load: PageServerLoad = async ({ params }) => {
 		throw error(404, { message: 'Note not found' });
 	}
 
+	const content = note.content ?? '';
+	// 本文の下に出す「リンクされているノート」「意味の近いノート（同じ人 / ほかの人）」。
+	// どれも公開ノートだけを返す。無いセクションは空配列で隠す。
+	const [linkedNotes, related] = await Promise.all([
+		getPublicLinkedNotes(note.id),
+		getPublicRelatedNotes(
+			platform?.env,
+			{ id: note.id, userId: note.userId, title: note.title, content },
+			{ excludeLinked: true }
+		)
+	]);
+
+	// og:image は本文の先頭画像。無ければ既定画像。
+	// URLはBETTER_AUTH_URLではなく、実際にアクセスされた origin から組む
+	// （プレビューURL・別ドメインでもカードが壊れないように）。
+	const imageUrl = extractFirstImage(content);
+	const description = buildOgDescription(content);
+	const title = buildNoteOgTitle(note.title, content);
+
 	return {
 		note: {
 			id: note.id,
 			title: note.title,
-			content: note.content ?? '',
+			content,
 			createdAt: note.createdAt,
 			updatedAt: note.updatedAt
 		},
@@ -68,6 +78,31 @@ export const load: PageServerLoad = async ({ params }) => {
 			image: note.authorImage,
 			bio: note.authorBio
 		},
-		excerpt: toPlainText(note.content)
+		excerpt: description,
+		related: {
+			linked: linkedNotes,
+			sameAuthor: related.sameAuthor,
+			otherAuthors: related.otherAuthors
+		},
+		ogp: {
+			type: 'article',
+			siteName: OGP_SITE_NAME,
+			title,
+			description,
+			url: `${url.origin}/p/${note.id}`,
+			// 本文画像があればそれを優先し、無ければタイトル入りの動的画像にする
+			// （既定画像は画像生成に失敗したときのフォールバック）。
+			image: imageUrl
+				? buildOgImageUrl(url.origin, imageUrl)
+				: buildDynamicOgImageUrl(url.origin, note.id, note.updatedAt),
+			imageAlt: title,
+			hasImage: Boolean(imageUrl),
+			twitterCard: imageUrl ? twitterCardFor(imageUrl) : 'summary_large_image',
+			// 本文画像のときは実寸が分からないため寸法を出さない。
+			// 動的画像のときは 1200x630 が確定するので伝える。
+			imageWidth: imageUrl ? null : OGP_DEFAULT_IMAGE_WIDTH,
+			imageHeight: imageUrl ? null : OGP_DEFAULT_IMAGE_HEIGHT,
+			defaultImagePath: OGP_DEFAULT_IMAGE
+		}
 	};
 };

@@ -10,9 +10,24 @@
 
 <svelte:head>
 	<title>{data.profile.name} (@{handle}) - Sazanami</title>
-	{#if data.profile.bio}
-		<meta name="description" content={data.profile.bio} />
-	{/if}
+	<meta name="description" content={data.ogp.description} />
+
+	<!-- OGP: プロフィールをSNSでカード表示させる -->
+	<meta property="og:type" content={data.ogp.type} />
+	<meta property="og:site_name" content={data.ogp.siteName} />
+	<meta property="og:locale" content="ja_JP" />
+	<meta property="og:title" content={data.ogp.title} />
+	<meta property="og:description" content={data.ogp.description} />
+	<meta property="og:url" content={data.ogp.url} />
+	<meta property="og:image" content={data.ogp.image} />
+	<meta property="og:image:alt" content={data.ogp.imageAlt} />
+	<meta property="og:image:width" content={String(data.ogp.imageWidth)} />
+	<meta property="og:image:height" content={String(data.ogp.imageHeight)} />
+
+	<meta name="twitter:card" content={data.ogp.twitterCard} />
+	<meta name="twitter:title" content={data.ogp.title} />
+	<meta name="twitter:description" content={data.ogp.description} />
+	<meta name="twitter:image" content={data.ogp.image} />
 </svelte:head>
 
 <div>

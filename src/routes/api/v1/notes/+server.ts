@@ -15,6 +15,7 @@ import {
 	toApiSummary
 } from '$lib/server/api-notes';
 import { generateSlug } from '$lib/utils/slug';
+import { resolveNotificationKind, scheduleNoteNotification } from '$lib/server/notify-webhook';
 
 export const OPTIONS: RequestHandler = () => preflight();
 
@@ -227,6 +228,21 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 
 	// 保存レスポンスは待たせず、裏で埋め込みを更新する
 	scheduleNoteEmbedding(platform, fresh ?? created);
+
+	// 公開状態で作成された時だけ Discord へ通知する
+	const noteForNotify = fresh ?? created;
+	const notifyKind = resolveNotificationKind(
+		{ isPublic: false, status: noteForNotify.status },
+		{ isPublic: Boolean(noteForNotify.isPublic), status: noteForNotify.status }
+	);
+	if (notifyKind) {
+		scheduleNoteNotification(platform, {
+			origin: new URL(request.url).origin,
+			note: noteForNotify,
+			kind: notifyKind,
+			userId: principal.userId
+		});
+	}
 
 	return apiJson({ note: toApiNote(fresh ?? created, tagNames) }, { status: 201 });
 };

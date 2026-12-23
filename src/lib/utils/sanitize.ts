@@ -69,6 +69,41 @@ export function sanitizeHtml(html: string): string {
 		'button',
 		'del',
 		's',
+		// KaTeX の出力（MathML + span + SVG + inline style）を消さないための最小限の許可リスト
+		'math',
+		'semantics',
+		'annotation',
+		'mrow',
+		'mi',
+		'mo',
+		'mn',
+		'msup',
+		'msub',
+		'msubsup',
+		'mfrac',
+		'msqrt',
+		'mroot',
+		'mtext',
+		'mspace',
+		'mover',
+		'munder',
+		'munderover',
+		'mtable',
+		'mtr',
+		'mtd',
+		'mstyle',
+		'mpadded',
+		'mphantom',
+		'menclose',
+		'merror',
+		'mglyph',
+		'mmultiscripts',
+		'mprescripts',
+		'none',
+		'maction',
+		'svg',
+		'path',
+		'line',
 		'sub',
 		'sup'
 	];
@@ -85,8 +120,8 @@ export function sanitizeHtml(html: string): string {
 		if (slash) return `</${tagName}>`;
 
 		const sanitizedAttrs: string[] = [];
-		// Improved attribute regex to handle various spacing and quotes
-		const attrRegex = /([a-z0-9-]+)\s*=\s*(["'])(.*?)\2/gi;
+		// Improved attribute regex to handle various spacing and quotes (values may contain newlines, e.g. SVG path d)
+		const attrRegex = /([a-z0-9-]+)\s*=\s*(["'])([\s\S]*?)\2/gi;
 		let attrMatch;
 
 		const allowedAttrs = [
@@ -109,11 +144,42 @@ export function sanitizeHtml(html: string): string {
 			'data-wiki-link',
 			'data-type',
 			'data-checked',
+			// ブックマークカード（OGP）。data-* は下の条件でも通るが、意図を明示しておく
+			'data-bookmark-card',
+			'aria-hidden',
 			// 表（GFMパイプテーブル）の属性。ここに無いと colspan/rowspan/align が静かに消える
 			'colspan',
 			'rowspan',
 			'align',
-			'scope'
+			'scope',
+			// KaTeX（MathML・HTML・SVG）の属性
+			'xmlns',
+			'display',
+			'displaystyle',
+			'scriptlevel',
+			'columnalign',
+			'columnspacing',
+			'rowspacing',
+			'rowalign',
+			'columnspan',
+			'stretchy',
+			'fence',
+			'notation',
+			'accent',
+			'accentunder',
+			'encoding',
+			'mathvariant',
+			'separator',
+			'linebreak',
+			'depth',
+			'viewbox',
+			'preserveaspectratio',
+			'd',
+			'x1',
+			'y1',
+			'x2',
+			'y2',
+			'stroke-width'
 		];
 
 		while ((attrMatch = attrRegex.exec(attrs)) !== null) {
@@ -137,7 +203,8 @@ export function sanitizeHtml(html: string): string {
 			}
 		}
 
+		const selfClosing = /\/\s*$/.test(attrs) && !['br', 'img', 'hr', 'input'].includes(tagName);
 		const attrString = sanitizedAttrs.join(' ');
-		return `<${tagName}${attrString ? ' ' + attrString : ''}>`;
+		return `<${tagName}${attrString ? ' ' + attrString : ''}${selfClosing ? ' /' : ''}>`;
 	});
 }

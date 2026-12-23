@@ -26,7 +26,8 @@ export const notes = sqliteTable(
 			.references(() => user.id, { onDelete: 'cascade' }),
 		title: text('title').notNull().default('Untitled Note'),
 		slug: text('slug').notNull(), // スラッグを追加 (デフォルト値はマイグレーションで処理)
-		content: text('content'), // Markdownコンテンツ
+		content: text('content'), // Markdownコンテンツ（content_doc から生成する派生スナップショット。検索・API・エクスポート用）
+		contentDoc: text('content_doc'), // 編集の正本: Tiptap/ProseMirror のドキュメントJSON（文字列）
 		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(), // 作成日時 (MSタイムスタンプ)
 		updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(), // 更新日時 (MSタイムスタンプ)
 		isPublic: integer('is_public', { mode: 'boolean' }).notNull().default(false),
@@ -70,6 +71,8 @@ export const tags = sqliteTable('tags', {
 		.primaryKey()
 		.$defaultFn(() => ulid()), // ULIDなどを想定
 	name: text('name').notNull().unique(), // タグの名前 (ユニーク制約)
+	// Boxのタグ絞り込みに出すタグをユーザーが選ぶためのピン留め
+	isPinned: integer('is_pinned', { mode: 'boolean' }).notNull().default(false),
 	createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull()
 });
 // インデックスはdrizzle-kitのgenerateで自動生成されることを期待
@@ -193,6 +196,8 @@ export const themes = sqliteTable('themes', {
 	accentColor: text('accent_color'),
 	backgroundColor: text('background_color'),
 	textColor: text('text_color'),
+	// DaisyUIテーマ変数名ベースの色JSON（{ primary: '#...', base100: '#...' }）
+	colorsJson: text('colors_json'),
 	createdAt: integer('created_at', { mode: 'timestamp_ms' })
 		.notNull()
 		.$defaultFn(() => new Date()),
@@ -244,13 +249,45 @@ export const apiTokens = sqliteTable(
 	(table) => [uniqueIndex('api_tokens_hash_unique').on(table.tokenHash)]
 );
 
+// LINK PREVIEWS テーブル（WebブックマークのOGPキャッシュ）
+// 同じURLを貼り付けるたびに相手サイトへ取りに行かないよう、取得結果を24時間キャッシュする。
+// 本文（notes.content）には保存せず、表示用のメタ情報だけをここに持つ。
+// url を主キーにすると別ユーザーの閲覧履歴が混ざる（誰がどのURLを見たか）ため、
+// (user_id, url) を一意にしてユーザーごとにキャッシュする。
+export const linkPreviews = sqliteTable(
+	'link_previews',
+	{
+		id: text('id')
+			.notNull()
+			.primaryKey()
+			.$defaultFn(() => ulid()),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		// 正規化済みURL（new URL().toString()）
+		url: text('url').notNull(),
+		title: text('title'),
+		description: text('description'),
+		imageUrl: text('image_url'),
+		siteName: text('site_name'),
+		fetchedAt: integer('fetched_at', { mode: 'timestamp_ms' }).notNull()
+	},
+	(table) => [
+		uniqueIndex('link_previews_user_url_unique').on(table.userId, table.url),
+		index('link_previews_fetched_idx').on(table.fetchedAt)
+	]
+);
+
 // NOTE EMBEDDINGS テーブル（意味検索用のベクトル）
-// Turso ネイティブのベクトル列（FLOAT32）に bge-m3（1024次元）の埋め込みを保存する。
-// ベクトルは JSON 文字列として受け渡し、Turso 側で FLOAT32(1024) にキャストする。
+// Turso ネイティブのベクトル列（FLOAT8）に qwen3-embedding-8b（1024次元・MRL短縮）の埋め込みを保存する。
+// 4096次元FLOAT32のJSONテキスト保存（1件38KB・全1920件で74MB、走査4.3秒）が検索のボトルネックだったため、
+// 1024次元×FLOAT8のバイナリ（1件1KB・全件2MB）に変更（走査0.05〜0.17秒・順位はFLOAT32とtop10完全一致を実測）。
+// ベクトルは JSON 文字列を SQL 側で vector8(vector32(...)) に変換して受け渡す。
 // インデックス（libsql_vector_idx）はマイグレーションSQLで手動作成する。
-const float32Vector = customType<{ data: string; driverData: string }>({
+// 次元は src/lib/server/embedding-text.ts の EMBEDDING_DIM と一致させること。
+const float8Vector = customType<{ data: string; driverData: string }>({
 	dataType() {
-		return 'FLOAT32(1024)';
+		return 'FLOAT8(1024)';
 	}
 });
 
@@ -259,10 +296,46 @@ export const noteEmbeddings = sqliteTable('note_embeddings', {
 		.notNull()
 		.primaryKey()
 		.references(() => notes.id, { onDelete: 'cascade' }),
-	// 埋め込みを生成したモデル（例: @cf/baai/bge-m3）。乗り換え時の再埋め込み判定に使う
+	// 埋め込みを生成したモデル（例: qwen/qwen3-embedding-8b）。乗り換え時の再埋め込み判定に使う
 	model: text('model').notNull(),
 	// 埋め込み対象テキストの SHA-256（内容が変わっていなければ再計算しない）
 	contentHash: text('content_hash').notNull(),
-	embedding: float32Vector('embedding').notNull(),
+	embedding: float8Vector('embedding').notNull(),
 	updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull()
+});
+
+/**
+ * ユーザーごとのWebhook通知先。
+ * URL は Discord の https Webhook のみ（アプリ側で isAllowedWebhookUrl により検証）。
+ * 同じユーザーに同じ URL は1件だけ（uniqueIndex）。
+ */
+export const userWebhooks = sqliteTable(
+	'user_webhooks',
+	{
+		id: integer('id').primaryKey({ autoIncrement: true }),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		// 任意ラベル（未設定なら null）
+		name: text('name'),
+		url: text('url').notNull(),
+		enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.default(sql`(cast(unixepoch('subsecond') * 1000 as integer))`)
+			.notNull()
+	},
+	(table) => [uniqueIndex('user_webhooks_user_url_unique').on(table.userId, table.url)]
+);
+
+/** 公開・更新の通知キュー（即送信せず、まとめ配信ジョブが2〜3時間ごとに送る） */
+export const noteNotificationQueue = sqliteTable('note_notification_queue', {
+	id: integer('id').primaryKey({ autoIncrement: true }),
+	noteId: text('note_id')
+		.notNull()
+		.references(() => notes.id, { onDelete: 'cascade' }),
+	// 'published' | 'updated'
+	kind: text('kind').notNull(),
+	createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+	// 送信済みなら日時、未送信なら NULL
+	sentAt: integer('sent_at', { mode: 'timestamp_ms' })
 });

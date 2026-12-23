@@ -29,6 +29,18 @@
 	let newAccentColor = '#37cdbe';
 	let newBackgroundColor = '#ffffff';
 	let newTextColor = '#1f2937';
+
+	// === テーマJSON取り込み用のステート ===
+	let importThemeJson = '';
+
+	async function handleThemeFileChange(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		if (!file) return;
+		importThemeJson = await file.text();
+		// テキスト欄の内容を正として送信する（ファイル入力はクリア）
+		input.value = '';
+	}
 </script>
 
 <h1 class="mb-6 text-2xl font-bold">外観設定 (Appearance)</h1>
@@ -221,6 +233,54 @@
 				{/each}
 			</div>
 		{/if}
+
+		<!-- テーマJSON取り込み -->
+		<div class="space-y-4 rounded-lg border p-6">
+			<div class="flex flex-wrap items-center justify-between gap-2">
+				<h3 class="text-lg font-bold">テーマをJSONで追加</h3>
+				<a class="btn btn-outline btn-sm" href="/themes/editor">テーマエディタを開く</a>
+			</div>
+			<p class="text-base-content/70 text-sm">
+				色を選んで作ったテーマJSON（<code>{'{ name, colors: { ... } }'}</code
+				>形式）を貼り付けるか、JSONファイルを選択して追加します。色の値だけを検証して保存します。
+			</p>
+			<form method="POST" action="?/importTheme" use:enhance class="space-y-4">
+				<div class="form-control w-full">
+					<label class="label" for="themeJson">
+						<span class="label-text font-medium">テーマJSON</span>
+					</label>
+					<textarea
+						id="themeJson"
+						name="themeJson"
+						rows="8"
+						bind:value={importThemeJson}
+						placeholder={'{\n  "name": "マイテーマ",\n  "colors": {\n    "primary": "#570df8",\n    "base100": "#ffffff"\n  }\n}'}
+						class="textarea textarea-bordered w-full font-mono text-sm"
+					></textarea>
+				</div>
+
+				<div class="form-control w-full">
+					<label class="label" for="themeFile">
+						<span class="label-text font-medium">JSONファイルを選択（任意）</span>
+					</label>
+					<input
+						id="themeFile"
+						name="themeFile"
+						type="file"
+						accept=".json,application/json"
+						class="file-input file-input-bordered w-full max-w-md"
+						on:change={handleThemeFileChange}
+					/>
+					<p class="text-base-content/60 mt-1 text-xs">
+						ファイルを選ぶと上の欄に内容が読み込まれます。テキスト欄の内容が送信されます。
+					</p>
+				</div>
+
+				<div class="pt-2">
+					<button class="btn btn-secondary" disabled={!importThemeJson.trim()}>テーマを追加</button>
+				</div>
+			</form>
+		</div>
 
 		<!-- テーマ作成フォーム -->
 		<div class="space-y-4 rounded-lg border p-6">

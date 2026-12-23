@@ -347,7 +347,7 @@
 	<div class="drawer-side z-30">
 		<label for="main-menu-drawer" aria-label="close sidebar" class="drawer-overlay"></label>
 		<ul
-			class="menu bg-base-200 text-base-content h-full w-80 gap-1 overflow-y-auto p-4 transition-all duration-200 {sidebarCollapsed
+			class="menu bg-base-200 text-base-content h-full w-80 flex-nowrap gap-1 overflow-y-auto p-4 transition-all duration-200 {sidebarCollapsed
 				? 'lg:w-20 lg:px-2'
 				: 'lg:w-72'}"
 		>

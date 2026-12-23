@@ -4,6 +4,7 @@ import { notes, noteTags, tags } from '$lib/server/db/schema';
 import { noteListSelect } from '$lib/server/db/note-list';
 import { and, eq, desc } from 'drizzle-orm';
 import { getSessionCached } from '$lib/server/auth-session';
+import { getBroadcastMode } from '$lib/server/broadcast-mode';
 export const load: ServerLoad = async ({ request }) => {
 	const sessionData = await getSessionCached(request.headers);
 
@@ -11,12 +12,21 @@ export const load: ServerLoad = async ({ request }) => {
 		throw redirect(302, '/login');
 	}
 
+	// 配信モード中はタイムラインにも非公開ノートを出さない（公開設定のノートだけ）
+	const broadcastMode = await getBroadcastMode(sessionData.user.id);
+
 	const notesResult = await db
 		.select({ ...noteListSelect })
 		.from(notes)
 		.leftJoin(noteTags, eq(notes.id, noteTags.noteId))
 		.leftJoin(tags, eq(noteTags.tagId, tags.id))
-		.where(and(eq(notes.userId, sessionData.user.id), eq(notes.status, 'inbox')))
+		.where(
+			and(
+				eq(notes.userId, sessionData.user.id),
+				eq(notes.status, 'inbox'),
+				...(broadcastMode ? [eq(notes.isPublic, true)] : [])
+			)
+		)
 		.groupBy(notes.id)
 		.orderBy(desc(notes.isPinned), desc(notes.updatedAt))
 		.limit(100);

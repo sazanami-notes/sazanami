@@ -1,8 +1,10 @@
 import { Marked, type Renderer, type Tokens } from 'marked';
 import { markedHighlight } from 'marked-highlight';
+import markedKatex from 'marked-katex-extension';
 import hljs from 'highlight.js/lib/common';
 import { renderWikiLinks } from '$lib/utils/note-utils';
 import { protectNoteEmbeds, restoreNoteEmbeds } from '$lib/utils/note-embeds';
+import { isBookmarkableUrl, renderBookmarkCardHtml } from '$lib/utils/bookmark-card';
 import { sanitizeHtml } from '$lib/utils/sanitize';
 
 export const customMarked = new Marked(
@@ -15,7 +17,55 @@ export const customMarked = new Marked(
 	})
 );
 
+/** インライントークン（markedの型が緩いので必要な分だけ） */
+type InlineToken = {
+	type?: string;
+	text?: string;
+	href?: string;
+	tokens?: InlineToken[];
+};
+
+/** インライントークンから装飾を落とした素のテキストを取り出す */
+function inlinePlainText(tokens: InlineToken[] | undefined): string {
+	if (!tokens || tokens.length === 0) return '';
+	return tokens
+		.map((token) => {
+			if (token.type === 'br') return ' ';
+			if (Array.isArray(token.tokens) && token.tokens.length > 0) {
+				return inlinePlainText(token.tokens);
+			}
+			return token.text ?? '';
+		})
+		.join('');
+}
+
+/**
+ * 段落がリンク1つだけかを見る。
+ * 「URLが単独段落のリンクならカード表示」＝本文に専用記法を増やさないための判定。
+ * 文中に混ざっているリンク（前後にテキストがある段落）はカードにしない。
+ */
+function standaloneLinkOf(token: Tokens.Paragraph): { url: string; title: string } | null {
+	const tokens = (token.tokens ?? []) as InlineToken[];
+	if (tokens.length !== 1) return null;
+	const link = tokens[0];
+	if (link.type !== 'link' || !link.href) return null;
+	if (!isBookmarkableUrl(link.href)) return null;
+	return { url: link.href, title: inlinePlainText(link.tokens).trim() };
+}
+
 export const renderer = {
+	/**
+	 * 単独段落のリンクはブックマークカードにする（本文の保存内容は変えない）。
+	 * 文中に埋もれているリンクは通常の <a> のまま。
+	 */
+	paragraph(this: Renderer, token: Tokens.Paragraph) {
+		const link = standaloneLinkOf(token);
+		if (link) {
+			const card = renderBookmarkCardHtml({ url: link.url, title: link.title });
+			if (card) return `${card}\n`;
+		}
+		return `<p>${this.parser.parseInline(token.tokens)}</p>\n`;
+	},
 	/**
 	 * 画像は遅延読み込みにする。
 	 * 一覧ページはカードが多いので、画面外の画像（外部URLの死んだリンクを含む）を
@@ -45,7 +95,7 @@ export const renderer = {
 			const checkbox = `<input type="checkbox" ${checked ? 'checked="" ' : ''}style="cursor: pointer; width: 1em; height: 1em; accent-color: var(--color-primary); margin: 0;">`;
 			const checkedAttr = checked ? 'data-checked="true"' : 'data-checked="false"';
 			const content = (text || '').replace(/^\[[ xX]\]\s*/, '');
-			return `<li data-type="taskItem" ${checkedAttr} style="display: flex; align-items: flex-start; margin-bottom: 0.25rem; padding-left: 0;"><label style="flex: 0 0 auto; margin-right: 0.5rem; user-select: none; display: flex; align-items: center; padding-top: 0; margin-top: 0.1rem;">${checkbox}</label><div style="flex: 1 1 auto;"><p style="margin: 0 !important;">${content}</p></div></li>\n`;
+			return `<li data-type="taskItem" ${checkedAttr} style="display: flex; align-items: flex-start; margin-bottom: 0.25rem; padding-left: 0;"><label style="flex: 0 0 auto; margin-right: 0.5rem; user-select: none; display: flex; align-items: center; height: 1lh; padding-top: 0; margin-top: 0;">${checkbox}</label><div style="flex: 1 1 auto;"><p style="margin: 0 !important;">${content}</p></div></li>\n`;
 		}
 		const content = tokens && tokens.length > 0 ? customMarked.parser(tokens) : text;
 		return `<li>${content}</li>\n`;
@@ -70,6 +120,9 @@ export const renderer = {
 };
 
 customMarked.use({ gfm: true, renderer });
+// 数式（インライン $...$ / ブロック $$...$$）を KaTeX で描画する。
+// nonStandard: 日本語のように $ の前後に空白を置かない本文でも認識させる。
+customMarked.use(markedKatex({ throwOnError: false, nonStandard: true }));
 
 /**
  * 本文がTiptap由来のHTMLかどうかの判定。

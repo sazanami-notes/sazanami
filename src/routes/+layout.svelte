@@ -1,8 +1,10 @@
 <script lang="ts">
+	import 'katex/dist/katex.min.css';
 	import '../app.css';
 	import type { LayoutData } from './$types';
 	import { browser } from '$app/environment';
 	import { isDarkModeFor, resolveThemeName } from '$lib/utils/theme';
+	import { themeColorsFromRecord, themeColorsToCssDeclarations } from '$lib/utils/theme-json';
 
 	// ルートレイアウトは「テーマ・フォント・共通CSS」だけを持ち、画面の枠は各グループに任せる。
 	// - (app)        … ログイン後のアプリ共通シェル（ヘッダー・ナビ・FAB）
@@ -32,6 +34,12 @@
 		const { name, customThemeId } = resolveThemeName(isDarkMode, lightThemeId, darkThemeId);
 		const custom = customThemeId ? data.userThemes.find((t) => t.id === customThemeId) || null : null;
 		return { name, custom };
+	});
+
+	// カスタムテーマの色は検証済みの値だけをCSS変数へ展開する（旧5色カラムのみのテーマも読める）
+	const customCssDeclarations = $derived.by(() => {
+		if (!themeInfo.custom) return '';
+		return themeColorsToCssDeclarations(themeColorsFromRecord(themeInfo.custom), true);
 	});
 
 	$effect(() => {
@@ -80,20 +88,11 @@
 			}
 		</style>
 	{/if}
-
-	{#if themeInfo.custom}
-		<style>
-			:root {
-				--color-primary: {themeInfo.custom.primaryColor} !important;
-				--color-secondary: {themeInfo.custom.secondaryColor} !important;
-				--color-accent: {themeInfo.custom.accentColor} !important;
-				--color-base-100: {themeInfo.custom.backgroundColor} !important;
-				--color-base-contentHtml: {themeInfo.custom.textColor} !important;
-			}
-		</style>
-	{/if}
 </svelte:head>
 
-<div class="bg-base-100 text-base-content min-h-[100dvh]">
+<div
+	class="bg-base-100 text-base-content min-h-[100dvh]"
+	style={customCssDeclarations || undefined}
+>
 	{@render children()}
 </div>

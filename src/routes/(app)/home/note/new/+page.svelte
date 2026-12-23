@@ -2,9 +2,11 @@
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
+	import AutoResizeTitleTextarea from '$lib/components/AutoResizeTitleTextarea.svelte';
 
 	let title = $state('');
 	let content = $state('');
+	let contentDoc = $state<string | null>(null);
 	let isPublic = $state(false);
 	let titleError = $state('');
 	let isCreating = $state(false);
@@ -27,8 +29,9 @@
 		}
 	}
 
-	const handleContentChange = (value: { markdown: string; html: string }) => {
+	const handleContentChange = (value: { markdown: string; html: string; doc?: string }) => {
 		content = value.markdown;
+		if (value.doc) contentDoc = value.doc;
 		// 入力を直したら自動作成を再開してよい（失敗したまま止めない）
 		createFailed = false;
 	};
@@ -69,6 +72,7 @@
 				body: JSON.stringify({
 					title: trimmedTitle || 'Untitled Note',
 					content: trimmedContent,
+					contentDoc,
 					isPublic,
 					// boxノートはタイムラインに載せない
 					skipTimeline: isBoxNote,
@@ -161,6 +165,13 @@
 		cancelAutoCreate();
 		await createNote({ auto: false });
 	};
+
+	// 1行入力だった頃と同じく、タイトル欄でのEnterでフォームを送信する
+	function handleTitleKeydown(event: KeyboardEvent) {
+		if (event.key === 'Enter' && !event.isComposing) {
+			(event.currentTarget as HTMLTextAreaElement | null)?.form?.requestSubmit();
+		}
+	}
 </script>
 
 <div class="mx-auto w-full max-w-3xl px-4 pt-4 pb-24 sm:px-6 sm:pt-6 lg:pb-8">
@@ -217,12 +228,12 @@
 					<span class="badge badge-warning badge-xs">必須</span>
 				{/if}
 			</div>
-			<input
-				type="text"
+			<AutoResizeTitleTextarea
 				id="title"
 				name="title"
 				bind:value={title}
 				oninput={() => (createFailed = false)}
+				onkeydown={handleTitleKeydown}
 				placeholder={isBoxNote ? 'タイトル（必須）' : 'タイトル（任意）'}
 				class="placeholder:text-base-content/40 w-full bg-transparent px-1 py-1 text-xl font-bold focus:outline-none sm:text-2xl"
 			/>
@@ -236,7 +247,12 @@
 		<!-- 本文 -->
 		<div class="card bg-base-100 border-base-200/70 rounded-box border shadow">
 			<div class="min-h-[45vh] w-full p-4 sm:min-h-[400px]">
-				<TiptapEditor {content} onchange={handleContentChange} placeholder="いま思ったことは…" />
+				<TiptapEditor
+					{content}
+					doc={contentDoc}
+					onchange={handleContentChange}
+					placeholder="いま思ったことは…"
+				/>
 			</div>
 		</div>
 

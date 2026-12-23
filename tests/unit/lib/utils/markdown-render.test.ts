@@ -19,7 +19,8 @@ describe('renderNoteHtml', () => {
 	});
 
 	it('renders links', () => {
-		const { html } = renderNoteHtml('[リンク](https://example.com)');
+		// 文中のリンクは通常の <a>（単独段落のリンクはブックマークカードになる）
+		const { html } = renderNoteHtml('これは [リンク](https://example.com) です');
 		expect(html).toContain('<a href="https://example.com">リンク</a>');
 	});
 
@@ -58,6 +59,52 @@ describe('renderNoteHtml', () => {
 		const { html } = renderNoteHtml('[x](javascript:alert(1)) <img src=x onerror="alert(1)">');
 		expect(html).not.toContain('javascript:');
 		expect(html).not.toContain('onerror');
+	});
+
+	describe('数式（KaTeX）', () => {
+		it('インライン数式とブロック数式を KaTeX で描画する', () => {
+			const inline = renderNoteHtml('式 $E=mc^2$ です').html;
+			expect(inline).toContain('class="katex"');
+			expect(inline).toContain('<math');
+			expect(inline).toContain('class="katex-html"');
+			expect(inline).toContain('style="height:'); // KaTeX のレイアウト用 inline style が残る
+
+			const block = renderNoteHtml('$$\n\\frac{a}{b}\n$$').html;
+			expect(block).toContain('class="katex-display"');
+			expect(block).toContain('<mfrac>'); // MathML がサニタイズで消えない
+			expect(block).toContain('<annotation');
+		});
+
+		it('SVG パスや MathML の属性をサニタイズで消さない', () => {
+			const { html } = renderNoteHtml('$$\\sqrt{x^2} + \\cancel{y}$$');
+
+			expect(html).toContain('<svg');
+			expect(html).toContain('<path d="M');
+			expect(html).toContain('<line');
+			expect(html).toContain('stroke-width="');
+			expect(html).toContain('viewbox="');
+			expect(html).toContain('preserveaspectratio="');
+		});
+
+		it('日本語に隣接した数式も描画する', () => {
+			const { html } = renderNoteHtml('数式$x^2$です');
+			expect(html).toContain('class="katex"');
+			// 数式以外のテキストはそのまま残る
+			expect(html).toContain('数式');
+			expect(html).toContain('です');
+		});
+
+		it('コード内の $...$ は数式にしない', () => {
+			const { html } = renderNoteHtml('`$x$` と $x$');
+			expect(html).toContain('<code>$x$</code>');
+			expect(html).toContain('class="katex"');
+		});
+
+		it('単独の通貨 $100 は数式にしない', () => {
+			const { html } = renderNoteHtml('価格は $100 です');
+			expect(html).not.toContain('katex');
+			expect(html).toContain('$100');
+		});
 	});
 
 	it('does not re-parse Tiptap HTML as markdown', () => {

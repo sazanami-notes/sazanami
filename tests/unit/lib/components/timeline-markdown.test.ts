@@ -71,10 +71,13 @@ describe('MemoCard markdown rendering (Box)', () => {
 });
 
 describe('QuickCapture input', () => {
-	it('uses a textarea so multi-line markdown can be typed', () => {
+	it('renders a lightweight textarea until focused (lazy Tiptap)', () => {
 		const { body } = render(QuickCapture, { props: {} });
 		expect(body).toContain('<textarea');
 		expect(body).not.toContain('<input');
+		expect(body).not.toContain('tiptap');
 		expect(body).toContain('Markdown');
+		expect(body).toContain('Ctrl+Enter');
+		expect(body).toContain('保存');
 	});
 });
