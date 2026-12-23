@@ -8,8 +8,13 @@
 
 	export let note: Note;
 	export let linkToDetail = false; // Default to false for modal behavior
+	// ピン留め中のノートにだけバッジを出す画面（ノート一覧）で true にする。
+	// ピンの付け外しはノート詳細ページで行う。
+	export let showPin = false;
 
 	const dispatch = createEventDispatcher<{ edit: Note }>();
+
+	const PIN_ICON = 'M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z';
 
 	// タイムライン（TimelinePost）と同じ描画経路を使う
 	$: rendered = renderNoteHtml(note.content, note.resolvedLinks);
@@ -128,7 +133,7 @@
 
 {#if linkToDetail}
 	<div
-		class="card bg-base-100 border-base-200/70 rounded-box block max-h-64 min-h-40 cursor-pointer overflow-hidden border p-3 shadow transition-shadow hover:shadow-md"
+		class="card bg-base-100 border-base-200/70 rounded-box relative block max-h-64 min-h-40 cursor-pointer overflow-hidden border p-3 shadow transition-shadow hover:shadow-md"
 		onclick={(e) => {
 			// WikiLinkへのクリックなら親の遷移を無視する
 			if ((e.target as HTMLElement).closest('a.wiki-link')) return;
@@ -136,11 +141,31 @@
 		}}
 		role="button"
 		tabindex="0"
-		onkeydown={(e) => {
-			if (e.key === 'Enter' && note.id) goto(`/home/note/${note.id}`);
-		}}
+		onkeydown={(e) => e.key === 'Enter' && note.id && goto(`/home/note/${note.id}`)}
 	>
-		<h2 class="card-title mb-1 line-clamp-2 text-base font-bold">{note.title}</h2>
+		{#if showPin && note.isPinned}
+			<span
+				class="text-primary pointer-events-none absolute top-1.5 right-1.5 z-10"
+				title="ピン留め中"
+				aria-label="ピン留め中"
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 24 24"
+					class="h-4 w-4"
+					fill="currentColor"
+				>
+					<path d={PIN_ICON} />
+				</svg>
+			</span>
+		{/if}
+		<h2
+			class="card-title mb-1 line-clamp-2 text-base font-bold {showPin && note.isPinned
+				? 'pr-6'
+				: ''}"
+		>
+			{note.title}
+		</h2>
 		<div
 			class="prose text-base-content/70 mb-2 line-clamp-3 text-sm"
 			use:enhanceProseContent={renderedContent}
@@ -156,14 +181,36 @@
 	</div>
 {:else}
 	<div
-		class="card bg-base-100 border-base-200/70 rounded-box max-h-64 min-h-40 cursor-pointer overflow-hidden border p-3 shadow transition-shadow hover:shadow-md"
+		class="card bg-base-100 border-base-200/70 rounded-box relative block max-h-64 min-h-40 cursor-pointer overflow-hidden border p-3 shadow transition-shadow hover:shadow-md"
 		onclick={handleClick}
 		role="button"
 		tabindex="0"
 		onkeydown={(e) => e.key === 'Enter' && handleClick()}
 		aria-label="メモを編集"
 	>
-		<h2 class="card-title mb-1 line-clamp-2 text-base font-bold">{note.title}</h2>
+		{#if showPin && note.isPinned}
+			<span
+				class="text-primary pointer-events-none absolute top-1.5 right-1.5 z-10"
+				title="ピン留め中"
+				aria-label="ピン留め中"
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					viewBox="0 0 24 24"
+					class="h-4 w-4"
+					fill="currentColor"
+				>
+					<path d={PIN_ICON} />
+				</svg>
+			</span>
+		{/if}
+		<h2
+			class="card-title mb-1 line-clamp-2 text-base font-bold {showPin && note.isPinned
+				? 'pr-6'
+				: ''}"
+		>
+			{note.title}
+		</h2>
 		<div
 			class="prose text-base-content/70 mb-2 line-clamp-3 text-sm"
 			use:enhanceProseContent={renderedContent}

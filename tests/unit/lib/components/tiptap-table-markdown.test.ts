@@ -10,7 +10,12 @@ import { TableHeader } from '@tiptap/extension-table-header';
 import { Markdown } from '@tiptap/markdown';
 import { customMarked } from '../../../../src/lib/utils/markdown-renderer';
 import { sanitizeHtml } from '../../../../src/lib/utils/sanitize';
-import { insertTableAtBlock } from '../../../../src/lib/utils/table-block';
+import {
+	activeTableInfo,
+	deleteTableWithEmptyParagraph,
+	insertTableAtBlock,
+	isTableOperationDisabled
+} from '../../../../src/lib/utils/table-block';
 
 // 表（テーブル）の挿入 → Markdown保存 → 読み直し（再水和）の往復を固定する回帰テスト。
 const editors: Editor[] = [];
@@ -154,5 +159,109 @@ describe('TiptapのテーブルMarkdown往復', () => {
 			});
 			expect(topLevelTables).toHaveLength(2);
 		});
+	});
+});
+
+describe('表の操作バー（行・列の追加と削除）', () => {
+	function firstTablePos(editor: Editor) {
+		let found = -1;
+		editor.state.doc.descendants((node, pos) => {
+			if (node.type.name === 'table') {
+				found = pos;
+				return false;
+			}
+			return true;
+		});
+		return found;
+	}
+
+	it('カーソルが表の外にあるときは表の情報を返さない', () => {
+		const editor = createEditor('ただの段落');
+		editor.commands.setTextSelection(1);
+
+		expect(activeTableInfo(editor)).toBeNull();
+	});
+
+	it('セル内では行数・列数を返す', () => {
+		const editor = createEditor('');
+		editor.commands.insertTable({ rows: 3, cols: 3, withHeaderRow: true });
+		editor.commands.setTextSelection(3);
+
+		expect(activeTableInfo(editor)).toMatchObject({ rows: 3, cols: 3 });
+	});
+
+	it('行を下に追加・列を右に追加でき、保存→再水和しても崩れない', () => {
+		const editor = createEditor('');
+		editor.commands.insertTable({ rows: 3, cols: 3, withHeaderRow: true });
+		editor.commands.setTextSelection(3);
+
+		editor.chain().focus().addRowAfter().run();
+		editor.chain().focus().addColumnAfter().run();
+
+		expect(activeTableInfo(editor)).toMatchObject({ rows: 4, cols: 4 });
+
+		const markdown = editor.getMarkdown();
+		const lines = markdown.trim().split('\n').filter(Boolean);
+		// ヘッダ行 + 区切り行 + 本文3行
+		expect(lines).toHaveLength(5);
+		// 各区切り線にセルが4つ並ぶ
+		expect(lines[1].split('|').filter((part) => part.trim()).length).toBe(4);
+
+		const reloaded = createEditor(markdown);
+		reloaded.commands.setTextSelection(3);
+		expect(activeTableInfo(reloaded)).toMatchObject({ rows: 4, cols: 4 });
+		expect(reloaded.getMarkdown().trim()).toBe(markdown.trim());
+	});
+
+	it('行・列を削除でき、1行1列のときは削除ボタンを無効にする', () => {
+		const editor = createEditor('');
+		editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: true });
+		const tablePos = firstTablePos(editor);
+		editor.commands.setTextSelection(tablePos + 3);
+
+		editor.chain().focus().deleteRow().run();
+		editor.chain().focus().deleteColumn().run();
+
+		expect(activeTableInfo(editor)).toMatchObject({ rows: 1, cols: 1 });
+
+		const info = activeTableInfo(editor);
+		expect(isTableOperationDisabled('deleteRow', info)).toBe(true);
+		expect(isTableOperationDisabled('deleteColumn', info)).toBe(true);
+		// 追加系は1行1列でも使える
+		expect(isTableOperationDisabled('addRowAfter', info)).toBe(false);
+		expect(isTableOperationDisabled('deleteTable', info)).toBe(false);
+		// 表の外では全部無効
+		expect(isTableOperationDisabled('addRowAfter', null)).toBe(true);
+	});
+
+	it('表が唯一のブロックでも、削除すると空の段落が残る', () => {
+		const editor = createEditor('');
+		editor.commands.insertTable({ rows: 2, cols: 2, withHeaderRow: true });
+		editor.commands.setTextSelection(firstTablePos(editor) + 3);
+
+		expect(deleteTableWithEmptyParagraph(editor)).toBe(true);
+
+		const types: string[] = [];
+		editor.state.doc.forEach((child) => types.push(child.type.name));
+		expect(types).toEqual(['paragraph']);
+		expect(editor.state.doc.firstChild?.content.size).toBe(0);
+		expect(editor.getMarkdown().trim()).toBe('');
+	});
+
+	it('前後に段落がある表を削除すると、削除位置に空の段落が残る', () => {
+		const editor = createEditor('前の段落\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n後の段落');
+		editor.commands.setTextSelection(firstTablePos(editor) + 3);
+
+		expect(deleteTableWithEmptyParagraph(editor)).toBe(true);
+
+		const types: string[] = [];
+		editor.state.doc.forEach((child) => types.push(child.type.name));
+		expect(types).toEqual(['paragraph', 'paragraph', 'paragraph']);
+		expect(editor.state.doc.child(1).content.size).toBe(0);
+
+		const markdown = editor.getMarkdown();
+		expect(markdown).toContain('前の段落');
+		expect(markdown).toContain('後の段落');
+		expect(markdown).not.toContain('| --- |');
 	});
 });

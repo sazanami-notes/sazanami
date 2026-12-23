@@ -30,7 +30,7 @@
 	</div>
 
 	{#if allTags.length === 0}
-		<p class="text-sm opacity-50">利用可能なタグがありません</p>
+		<p class="text-base-content/60 text-sm">タグ一覧でピン留めすると、ここに表示されます</p>
 	{:else}
 		<div class="flex flex-wrap gap-2">
 			{#each allTags as tag (tag)}

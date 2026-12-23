@@ -4,7 +4,7 @@ Sazanami（個人用メモアプリ）の公開 REST API **v1** を [MCP](https:
 Claude Desktop / Hermes Agent などの MCP クライアントから、ノートの一覧・検索・取得・作成・更新・リンク取得ができます。
 
 - API 契約: [`../docs/api-v1.md`](../docs/api-v1.md)
-- ベースURL: `https://sazanami-dev.kaedesato.work`（`/api/v1` 配下）
+- ベースURL: `https://sazanami-note.app`（`/api/v1` 配下。ベータは `https://beta.sazanami-note.app`、開発は `https://dev.sazanami-note.app`）
 - 認証: `Authorization: Bearer sznm_...`（個人アクセストークン）
 
 ## セットアップ

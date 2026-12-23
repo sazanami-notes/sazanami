@@ -3,37 +3,62 @@
 	"name": "sazanami",
 	"main": ".svelte-kit/cloudflare/_worker.js",
 	"compatibility_date": "2025-05-12",
+	// Turso(ap-northeast-1)に近い場所でWorkerを実行する（DB往復の遅延を削る）
+	"placement": { "mode": "smart" },
 	"compatibility_flags": ["nodejs_compat"],
 	"vars": {
 		"STORAGE_DRIVER": "r2",
-		"BETTER_AUTH_URL": "https://sazanami.kaedesato.work",
+		"BETTER_AUTH_URL": "https://sazanami-note.app",
 		"EMAIL_DRIVER": "plunk"
 	},
+	// 安定版 = sazanami-note.app。旧ドメインはアプリ側で308リダイレクト（ALIAS_HOSTS）
+	"routes": [
+		{ "pattern": "sazanami-note.app", "custom_domain": true },
+		{ "pattern": "sazanami.kaedesato.work/*", "zone_name": "kaedesato.work" }
+	],
 	"r2_buckets": [
 		{
 			"binding": "R2",
 			"bucket_name": "sazanami-images"
 		}
 	],
-	"ai": {
-		"binding": "AI"
-	},
+	// 埋め込みはOpenRouter（OPENROUTER_API_KEY は `wrangler secret put` で設定）。Workers AI は使わない。
 	"assets": {
 		"directory": ".svelte-kit/cloudflare",
 		"binding": "ASSETS",
 		"run_worker_first": true
 	},
 	"env": {
-		"dev": {
-			"name": "sazanami-dev",
-			"ai": {
-				"binding": "AI"
-			},
+		// ベータ = beta.sazanami-note.app
+		"beta": {
+			"name": "sazanami-beta",
+			"placement": { "mode": "smart" },
 			"vars": {
 				"STORAGE_DRIVER": "r2",
-				"BETTER_AUTH_URL": "https://sazanami-dev.kaedesato.work",
+				"BETTER_AUTH_URL": "https://beta.sazanami-note.app",
 				"EMAIL_DRIVER": "plunk"
 			},
+			"routes": [{ "pattern": "beta.sazanami-note.app", "custom_domain": true }],
+			"r2_buckets": [
+				{
+					"binding": "R2",
+					"bucket_name": "sazanami-images"
+				}
+			]
+		},
+		// 開発 = dev.sazanami-note.app（すべてのコミット）
+		"dev": {
+			"name": "sazanami-dev",
+			"placement": { "mode": "smart" },
+			"vars": {
+				"STORAGE_DRIVER": "r2",
+				"BETTER_AUTH_URL": "https://dev.sazanami-note.app",
+				"EMAIL_DRIVER": "plunk"
+			},
+			"routes": [
+				{ "pattern": "dev.sazanami-note.app", "custom_domain": true },
+				{ "pattern": "sazanami-dev.kaedesato.work/*", "zone_name": "kaedesato.work" }
+			],
 			"r2_buckets": [
 				{
 					"binding": "R2",

@@ -4,71 +4,75 @@ import { db } from '$lib/server/db/connection';
 import { notes, noteTags, tags } from '$lib/server/db/schema';
 import { desc, eq, sql } from 'drizzle-orm';
 import { error, redirect, isRedirect } from '@sveltejs/kit';
-import type { Note } from '$lib/types';
 import { scheduleNoteViewed } from '$lib/server/viewed';
+import { emptyNoteLinks, getNoteLinks } from '$lib/server/note-links';
 
-export const load: PageServerLoad = async ({ params, locals, fetch, platform }) => {
+export const load: PageServerLoad = async ({ params, locals, platform }) => {
 	if (!locals.user) {
 		throw error(401, 'Unauthorized');
 	}
 
+	const userId = locals.user.id;
+
+	// ノート本体・タグ・リンクは互いに独立なので、直列に待たず同時に投げる。
+	// タグはノート取得前でも params.id で引けるため、ノートの到着を待たない。
+	// タグの取得に失敗してもノート本文は読めるべきなので、失敗時は空で続行する。
+	const tagsPromise = (async () => {
+		try {
+			const [noteTagRows, allTagRows] = await Promise.all([
+				db
+					.select({ name: tags.name })
+					.from(noteTags)
+					.innerJoin(tags, eq(noteTags.tagId, tags.id))
+					.where(eq(noteTags.noteId, params.id)),
+				db
+					.select({ name: tags.name, count: sql<number>`COUNT(DISTINCT ${noteTags.noteId})` })
+					.from(tags)
+					.innerJoin(noteTags, eq(noteTags.tagId, tags.id))
+					.innerJoin(notes, eq(noteTags.noteId, notes.id))
+					.where(eq(notes.userId, userId))
+					.groupBy(tags.id, tags.name)
+					.orderBy(desc(sql`COUNT(DISTINCT ${noteTags.noteId})`), tags.name)
+			]);
+			return { noteTagRows, allTagRows };
+		} catch (tagError) {
+			console.error('Failed to load tags for note:', tagError);
+			return {
+				noteTagRows: [] as { name: string }[],
+				allTagRows: [] as { name: string; count: number }[]
+			};
+		}
+	})();
+
+	// リンクは /api/notes/[id]/links を fetch せず、同じ関数を直接呼ぶ。
+	// 内部HTTP呼び出しはワーカー内でも往復し、その中でセッション解決（DB数クエリ）が
+	// もう一度走るため、ノート1枚開くたびに数百ms〜数秒の待ちになっていた。
+	// リンクの失敗でノート本文を読めなくしない。
+	const linksPromise = getNoteLinks(userId, params.id).catch((linkError) => {
+		console.error('Failed to load links for note:', linkError);
+		return emptyNoteLinks();
+	});
+
 	try {
-		const note = await getNoteById(locals.user.id, params.id);
+		const [note, tagData, links] = await Promise.all([
+			getNoteById(userId, params.id),
+			tagsPromise,
+			linksPromise
+		]);
 		if (!note) {
 			throw error(404, 'Note not found');
 		}
 
 		// 閲覧履歴を記録（一覧の「閲覧日（新しい順）」ソート用）。
 		// await しない: 1回の書き込みのために画面表示を遅らせない。
-		scheduleNoteViewed(platform, locals.user.id, note.id);
-
-		// このノートのタグと、サジェスト用のタグ一覧（件数つき）を取得。
-		// タグの取得に失敗してもノート本文は読めるべきなので、失敗時は空で続行する。
-		let noteTagRows: { name: string }[] = [];
-		let allTagRows: { name: string; count: number }[] = [];
-		try {
-			[noteTagRows, allTagRows] = await Promise.all([
-				db
-					.select({ name: tags.name })
-					.from(noteTags)
-					.innerJoin(tags, eq(noteTags.tagId, tags.id))
-					.where(eq(noteTags.noteId, note.id)),
-				db
-					.select({ name: tags.name, count: sql<number>`COUNT(DISTINCT ${noteTags.noteId})` })
-					.from(tags)
-					.innerJoin(noteTags, eq(noteTags.tagId, tags.id))
-					.innerJoin(notes, eq(noteTags.noteId, notes.id))
-					.where(eq(notes.userId, locals.user.id))
-					.groupBy(tags.id, tags.name)
-					.orderBy(desc(sql`COUNT(DISTINCT ${noteTags.noteId})`), tags.name)
-			]);
-		} catch (tagError) {
-			console.error('Failed to load tags for note:', tagError);
-		}
+		scheduleNoteViewed(platform, userId, note.id);
 
 		const noteWithTags = {
 			...note,
 			// 旧スキーマで重複行があっても表示は1つに畳む
-			tags: [...new Set(noteTagRows.map((row) => row.name).filter(Boolean))]
+			tags: [...new Set(tagData.noteTagRows.map((row) => row.name).filter(Boolean))]
 		};
-		const allTags = allTagRows.map((row) => ({ name: row.name, count: Number(row.count) }));
-
-		// Fetch link data
-		const linksResponse = await fetch(`/api/notes/${note.id}/links`);
-		if (!linksResponse.ok) {
-			// Don't fail the whole page, just log the error and return empty links
-			console.error('Failed to fetch links:', await linksResponse.text());
-			return {
-				note: noteWithTags,
-				allTags,
-				links: { oneHopLinks: [], backlinks: [], twoHopLinks: [] }
-			};
-		}
-		const links = (await linksResponse.json()) as {
-			oneHopLinks: Note[];
-			backlinks: Note[];
-			twoHopLinks: Note[];
-		};
+		const allTags = tagData.allTagRows.map((row) => ({ name: row.name, count: Number(row.count) }));
 
 		return { note: noteWithTags, allTags, links };
 	} catch (err) {

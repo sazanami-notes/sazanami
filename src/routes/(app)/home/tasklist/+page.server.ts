@@ -3,6 +3,7 @@ import { db } from '$lib/server/db';
 import { notes, noteTags, tags } from '$lib/server/db/schema';
 import { noteListSelect } from '$lib/server/db/note-list';
 import { and, eq, desc, like, or } from 'drizzle-orm';
+import { getBroadcastMode, publicOnly } from '$lib/server/broadcast-mode';
 import { getSessionCached } from '$lib/server/auth-session';
 export const load: ServerLoad = async ({ request }) => {
 	const sessionData = await getSessionCached(request.headers);
@@ -10,6 +11,9 @@ export const load: ServerLoad = async ({ request }) => {
 	if (!sessionData?.session) {
 		throw redirect(302, '/login');
 	}
+
+	// 配信モードONなら非公開ノートはタスク一覧にも出さない
+	const broadcast = await getBroadcastMode(sessionData.user.id);
 
 	const notesResult = await db
 		.select({ ...noteListSelect })
@@ -20,6 +24,7 @@ export const load: ServerLoad = async ({ request }) => {
 			and(
 				eq(notes.userId, sessionData.user.id),
 				eq(notes.status, 'inbox'),
+				...publicOnly(broadcast),
 				or(
 					like(notes.content, '%data-type="taskList"%'),
 					like(notes.content, '%data-type="taskItem"%'),

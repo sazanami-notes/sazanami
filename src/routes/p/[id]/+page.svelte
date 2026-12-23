@@ -18,14 +18,30 @@
 </script>
 
 <svelte:head>
-	<title>{data.note.title || '無題のノート'} - {data.author.name} - Sazanami</title>
-	{#if data.excerpt}
-		<meta name="description" content={data.excerpt} />
+	<title>{data.ogp.title} - {data.author.name} - Sazanami</title>
+	<meta name="description" content={data.ogp.description} />
+
+	<!-- OGP: SNSでカード表示させるためのメタ情報（公開ノートのみ到達できる） -->
+	<meta property="og:type" content={data.ogp.type} />
+	<meta property="og:site_name" content={data.ogp.siteName} />
+	<meta property="og:locale" content="ja_JP" />
+	<meta property="og:title" content={data.ogp.title} />
+	<meta property="og:description" content={data.ogp.description} />
+	<meta property="og:url" content={data.ogp.url} />
+	<meta property="og:image" content={data.ogp.image} />
+	<meta property="og:image:alt" content={data.ogp.imageAlt} />
+	{#if !data.ogp.hasImage}
+		<meta property="og:image:type" content="image/png" />
 	{/if}
-	<meta property="og:title" content={data.note.title || '無題のノート'} />
-	{#if data.excerpt}
-		<meta property="og:description" content={data.excerpt} />
+	{#if data.ogp.imageWidth && data.ogp.imageHeight}
+		<meta property="og:image:width" content={String(data.ogp.imageWidth)} />
+		<meta property="og:image:height" content={String(data.ogp.imageHeight)} />
 	{/if}
+
+	<meta name="twitter:card" content={data.ogp.twitterCard} />
+	<meta name="twitter:title" content={data.ogp.title} />
+	<meta name="twitter:description" content={data.ogp.description} />
+	<meta name="twitter:image" content={data.ogp.image} />
 </svelte:head>
 
 <article>
@@ -48,6 +64,68 @@
 			{/if}
 		</div>
 	</div>
+
+	{#snippet relatedCard(item: (typeof data.related.linked)[number], showAuthor: boolean)}
+		<a
+			href={`/p/${item.id}`}
+			class="card bg-base-100 border-base-200/70 rounded-box block border p-3 shadow transition-shadow hover:shadow-md"
+		>
+			<h3 class="line-clamp-2 text-sm font-bold">{item.title || '無題のノート'}</h3>
+			{#if item.excerpt}
+				<p class="text-base-content/60 mt-1 line-clamp-2 text-xs">{item.excerpt}</p>
+			{/if}
+			<div class="text-base-content/40 mt-2 flex items-center gap-2 text-[11px]">
+				{#if showAuthor}
+					<span class="truncate">@{item.authorUsername || item.authorName}</span>
+				{/if}
+				<span class="ml-auto shrink-0">
+					{format(new Date(item.updatedAt), 'yyyy/M/d', { locale: ja })}
+				</span>
+			</div>
+		</a>
+	{/snippet}
+
+	{#if data.related.linked.length > 0}
+		<section class="mt-8">
+			<h2 class="text-base-content/60 mb-3 text-sm font-semibold">
+				🔗 このノートからのリンク
+				<span class="text-base-content/40 font-normal">{data.related.linked.length}</span>
+			</h2>
+			<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+				{#each data.related.linked as item (item.id)}
+					{@render relatedCard(item, false)}
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if data.related.sameAuthor.length > 0}
+		<section class="mt-8">
+			<h2 class="text-base-content/60 mb-3 text-sm font-semibold">
+				🧭 この人の関連ノート
+				<span class="text-base-content/40 font-normal">{data.related.sameAuthor.length}</span>
+			</h2>
+			<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+				{#each data.related.sameAuthor as item (item.id)}
+					{@render relatedCard(item, false)}
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if data.related.otherAuthors.length > 0}
+		<section class="mt-8">
+			<h2 class="text-base-content/60 mb-3 text-sm font-semibold">
+				🌐 ほかの人の関連ノート
+				<span class="text-base-content/40 font-normal">{data.related.otherAuthors.length}</span>
+			</h2>
+			<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+				{#each data.related.otherAuthors as item (item.id)}
+					{@render relatedCard(item, true)}
+				{/each}
+			</div>
+		</section>
+	{/if}
 
 	<footer class="mt-8">
 		<a

@@ -1,0 +1,107 @@
+# ブランチ = 環境
+#   dev  → dev.sazanami-note.app   （すべてのコミットを反映）
+#   beta → beta.sazanami-note.app  （ベータ）
+#   main → sazanami-note.app       （安定版・GitHubへリリース）
+stages:
+  - test
+  - migrate
+  - deploy
+  - release
+
+default:
+  image: oven/bun:1
+  # node_modules をキャッシュ（bunのinstallが速いのでkeyはlockfile基準）
+  cache:
+    key:
+      files:
+        - bun.lock
+    paths:
+      - node_modules/
+
+test:
+  stage: test
+  script:
+    - bun install --frozen-lockfile
+    - bun run check
+    - bunx eslint src/ tests/ scripts/ e2e/
+    - bun run test
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+    - if: '$CI_COMMIT_BRANCH == "beta"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+# 本番DBマイグレーション（main へ drizzle/ か schema.ts が入った時だけ）
+db-migrate:
+  stage: migrate
+  script:
+    - bun install --frozen-lockfile
+    - bun run db:migrate
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - drizzle/**/*
+        - src/lib/server/db/schema.ts
+
+.deploy:
+  stage: deploy
+  script:
+    - bun install --frozen-lockfile
+    - bun run build
+    - bunx wrangler deploy $WRANGLER_ENV
+
+deploy-dev:
+  extends: .deploy
+  variables:
+    WRANGLER_ENV: "--env dev"
+  environment:
+    name: dev
+    url: https://dev.sazanami-note.app
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+
+deploy-beta:
+  extends: .deploy
+  variables:
+    WRANGLER_ENV: "--env beta"
+  environment:
+    name: beta
+    url: https://beta.sazanami-note.app
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "beta"'
+
+deploy-prod:
+  extends: .deploy
+  variables:
+    WRANGLER_ENV: ""
+  environment:
+    name: prod
+    url: https://sazanami-note.app
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+# 安定版（main）だけを GitHub に反映し、リリースを作る
+release-github:
+  stage: release
+  image: alpine:3.20
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - apk add --no-cache git curl
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+  script:
+    - BRANCH_SHA="$CI_COMMIT_SHA"
+    - git config --global user.email "mizuki@kaedesato.work"
+    - git config --global user.name "mizuki"
+    - git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/sazanami-notes/sazanami.git" "HEAD:refs/heads/main"
+    - |
+      TAG="v$(date -u +%Y.%m.%d)-${CI_COMMIT_SHORT_SHA}"
+      HTTP=$(curl -sS -o /tmp/release.json -w "%{http_code}" -X POST \
+        -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+        -H "Accept: application/vnd.github+json" \
+        -H "Content-Type: application/json" \
+        "https://api.github.com/repos/sazanami-notes/sazanami/releases" \
+        -d "{\"tag_name\":\"${TAG}\",\"target_commitish\":\"${BRANCH_SHA}\",\"name\":\"Sazanami ${TAG}\",\"body\":\"安定版リリース（main ${CI_COMMIT_SHORT_SHA}）\"}")
+      echo "GitHub Release ${TAG}: HTTP ${HTTP}"
+      test "$HTTP" = "201"

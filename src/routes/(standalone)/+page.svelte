@@ -1,3 +1,33 @@
+<script lang="ts">
+	import { page } from '$app/state';
+
+	// ランディングページのOGP。画像は既定のブランド画像を使う。
+	const description = '思考のさざなみを、すべて書き留める。Markdownで書けるメモアプリ Sazanami。';
+	const origin = $derived(page.url.origin);
+	const image = $derived(`${origin}/ogp-default.png`);
+</script>
+
+<svelte:head>
+	<title>Sazanami | 思考のさざなみを、すべて書き留める</title>
+	<meta name="description" content={description} />
+
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="Sazanami" />
+	<meta property="og:locale" content="ja_JP" />
+	<meta property="og:title" content="Sazanami" />
+	<meta property="og:description" content={description} />
+	<meta property="og:url" content={`${origin}/`} />
+	<meta property="og:image" content={image} />
+	<meta property="og:image:alt" content="Sazanami" />
+	<meta property="og:image:width" content="1200" />
+	<meta property="og:image:height" content="630" />
+
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:title" content="Sazanami" />
+	<meta name="twitter:description" content={description} />
+	<meta name="twitter:image" content={image} />
+</svelte:head>
+
 <div class="bg-base-100 flex min-h-screen flex-col items-center">
 	<!-- Hero Section -->
 	<section
@@ -169,7 +199,11 @@
 	<footer class="w-full px-4 py-20 text-center">
 		<h2 class="mb-8 text-3xl font-bold">さあ、ノートを書き始めましょう</h2>
 		<a href="/login?mode=register" class="btn btn-primary btn-lg px-12">今すぐ登録</a>
-		<p class="text-base-content/50 mt-8 text-sm">© 2024 Sazanami. All rights reserved.</p>
+		<p class="text-base-content/50 mt-8 text-sm">
+			<a href="/about" class="link link-hover">Sazanamiについて</a>
+			<span class="mx-2" aria-hidden="true">·</span>
+			© 2024 Sazanami. All rights reserved.
+		</p>
 	</footer>
 </div>
 

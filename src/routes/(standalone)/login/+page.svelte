@@ -185,6 +185,11 @@
 	};
 </script>
 
+<svelte:head>
+	<title>ログイン - Sazanami</title>
+	<meta name="description" content="Sazanamiにログイン、または新規登録する。" />
+</svelte:head>
+
 <div class="container" style="max-width: 400px; margin: 2rem auto;">
 	<LoginForm
 		bind:mode

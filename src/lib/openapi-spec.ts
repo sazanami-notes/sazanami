@@ -22,12 +22,16 @@ export const openApiSpec = {
 	},
 	servers: [
 		{
-			url: 'https://sazanami-dev.kaedesato.work',
-			description: '開発環境'
+			url: 'https://sazanami-note.app',
+			description: '本番環境（安定版）'
 		},
 		{
-			url: 'https://sazanami.kaedesato.work',
-			description: '本番環境'
+			url: 'https://beta.sazanami-note.app',
+			description: 'ベータ環境'
+		},
+		{
+			url: 'https://dev.sazanami-note.app',
+			description: '開発環境'
 		}
 	],
 	tags: [

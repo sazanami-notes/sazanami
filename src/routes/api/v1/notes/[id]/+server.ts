@@ -8,6 +8,7 @@ import { syncNoteAttachments } from '$lib/server/note-attachments';
 import { apiJson, apiError, preflight } from '$lib/server/api-response';
 import { NOTE_STATUSES, getTagsMap, isNoteStatus, toApiNote } from '$lib/server/api-notes';
 import { generateSlug } from '$lib/utils/slug';
+import { resolveNotificationKind, scheduleNoteNotification } from '$lib/server/notify-webhook';
 
 export const OPTIONS: RequestHandler = () => preflight();
 
@@ -150,6 +151,27 @@ export const PUT: RequestHandler = async ({ request, params, platform }) => {
 	const fresh = await loadNote(principal.userId, noteId);
 	const tagMap = await getTagsMap([noteId]);
 	scheduleNoteEmbedding(platform, fresh ?? existing);
+
+	// 公開通知: false→true は「公開」、既に公開のノートの更新は「更新」。
+	// 非公開化・変更なしでは送らない。
+	const notifyKind = changed
+		? resolveNotificationKind(
+				{ isPublic: Boolean(existing.isPublic), status: existing.status },
+				{
+					isPublic: Boolean((fresh ?? existing).isPublic),
+					status: (fresh ?? existing).status
+				}
+			)
+		: null;
+	if (notifyKind) {
+		scheduleNoteNotification(platform, {
+			origin: new URL(request.url).origin,
+			note: fresh ?? existing,
+			kind: notifyKind,
+			userId: principal.userId
+		});
+	}
+
 	return apiJson({ note: toApiNote(fresh ?? existing, tagMap.get(noteId) ?? []) });
 };
 

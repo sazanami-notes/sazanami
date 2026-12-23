@@ -1,5 +1,5 @@
 // src/routes/api/v1/search/semantic/+server.ts
-// 意味検索（埋め込みベクトルの近傍探索）。bge-m3 でクエリを埋め込み、
+// 意味検索（埋め込みベクトルの近傍探索）。qwen3-embedding-8b でクエリを埋め込み、
 // Turso の vector_top_k でノートを距離順に返す。
 import type { RequestHandler } from './$types';
 import { db } from '$lib/server/db';
@@ -9,7 +9,7 @@ import { getPrincipal, hasScope } from '$lib/server/api-auth';
 import { apiError, apiJson, preflight } from '$lib/server/api-response';
 import { getTagsMap, toApiSummary } from '$lib/server/api-notes';
 import { getBroadcastMode, publicNoteCondition } from '$lib/server/broadcast-mode';
-import { EMBEDDING_MODEL, semanticSearch } from '$lib/server/embeddings';
+import { EMBEDDING_MODEL, isEmbeddingConfigured, semanticSearch } from '$lib/server/embeddings';
 
 function parseLimit(raw: string | null): number {
 	const parsed = Number.parseInt(raw ?? '', 10);
@@ -28,13 +28,13 @@ export const GET: RequestHandler = async ({ url, request, platform }) => {
 	const q = (url.searchParams.get('q') ?? '').trim();
 	if (!q) return apiError(400, 'q_required', '検索クエリ q が必要です');
 
-	const ai = platform?.env?.AI;
-	if (!ai) return apiError(503, 'embeddings_unavailable', 'この環境では意味検索が利用できません');
+	if (!isEmbeddingConfigured(platform?.env))
+		return apiError(503, 'embeddings_unavailable', 'この環境では意味検索が利用できません');
 
 	const limit = parseLimit(url.searchParams.get('limit'));
 
 	try {
-		const hits = await semanticSearch(ai, principal.userId, q, limit);
+		const hits = await semanticSearch(platform?.env, principal.userId, q, limit);
 		if (hits.length === 0) {
 			return apiJson({ notes: [], total: 0, q, model: EMBEDDING_MODEL });
 		}

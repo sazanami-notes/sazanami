@@ -8,6 +8,7 @@
 	import { sanitizeHtml, escapeHtml } from '$lib/utils/sanitize';
 	import { customMarked, renderNoteHtml } from '$lib/utils/markdown-renderer';
 	import { offlineFetch } from '$lib/offline-queue';
+	import LazyTiptapEditor from '$lib/components/LazyTiptapEditor.svelte';
 
 	export let note: Note & { tags: string[] };
 	export let mode: 'timeline' | 'archive' | 'trash' = 'timeline';
@@ -249,7 +250,7 @@
 		}
 		// Don't start swipe if touching an interactive element
 		const target = e.target as HTMLElement;
-		if (target.closest('button, input, a, [role="button"]')) {
+		if (target.closest('button, input, a, textarea, [contenteditable="true"], [role="button"]')) {
 			isSwiping = false;
 			return;
 		}
@@ -364,8 +365,16 @@
 	let replyText = '';
 	let isSubmittingReply = false;
 
+	/**
+	 * エディタのMarkdownは末尾に改行を含むため、送信前に末尾の空白だけ落とす。
+	 * 先頭のインデントはコードブロックを壊さないよう残す。
+	 */
+	function normalizeReplyInput(value: string) {
+		return value.replace(/\r\n/g, '\n').replace(/^\n+/, '').replace(/\s+$/, '');
+	}
+
 	async function submitReply() {
-		const content = replyText.trim();
+		const content = normalizeReplyInput(replyText);
 		if (!content || isSubmittingReply) return;
 		isSubmittingReply = true;
 		try {
@@ -609,13 +618,13 @@
 
 		{#if showReplyForm}
 			<div class="border-base-300 mt-3 border-t pt-3">
-				<textarea
-					class="textarea textarea-bordered w-full text-sm"
-					rows="2"
+				<LazyTiptapEditor
+					bind:content={replyText}
 					placeholder="返信を書く..."
-					bind:value={replyText}
-					onclick={(e) => e.stopPropagation()}
-				></textarea>
+					minHeightClass="min-h-[72px]"
+					disabled={isSubmittingReply}
+					onsubmit={submitReply}
+				/>
 				<div class="mt-2 flex justify-end gap-2">
 					<button
 						class="btn btn-ghost btn-xs"

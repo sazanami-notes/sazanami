@@ -27,3 +27,19 @@ type PublicNoteColumns = { isPublic: SQLiteColumn; status: SQLiteColumn };
 export function publicNoteCondition(table: PublicNoteColumns = notes): SQL {
 	return and(eq(table.isPublic, true), eq(table.status, 'box'))!;
 }
+
+/** publicOnly が受け取る最小限の形（notes とそのエイリアスの両方を受ける） */
+type PublicOnlyColumns = { isPublic: SQLiteColumn };
+
+/**
+ * 配信モードONのときだけ「is_public = true」の条件を返す。OFFなら空配列。
+ *
+ * `and()` にそのまま spread できる形にしてある:
+ *   `and(eq(notes.userId, userId), ...publicOnly(broadcast))`
+ *
+ * status は問わない。Box一覧・アーカイブ・ゴミ箱・タスク一覧のように
+ * 画面ごとに status が違うため、status 条件は各呼び出し側で付ける。
+ */
+export function publicOnly(broadcast: boolean, table: PublicOnlyColumns = notes): SQL[] {
+	return broadcast ? [eq(table.isPublic, true)] : [];
+}

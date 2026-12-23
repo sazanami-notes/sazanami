@@ -1,18 +1,22 @@
 <script lang="ts">
 	import type { PageData } from './$types';
+	import { goto } from '$app/navigation';
 	import LinkExplorer from '$lib/components/LinkExplorer.svelte';
 	import RelatedNotes from '$lib/components/RelatedNotes.svelte';
 	import ContextSection from '$lib/components/ContextSection.svelte';
-	import { onDestroy, tick } from 'svelte';
+	import { onDestroy, onMount, tick } from 'svelte';
 	import TiptapEditor from '$lib/components/TiptapEditor.svelte';
 	import TagInput from '$lib/components/TagInput.svelte';
+	import AutoResizeTitleTextarea from '$lib/components/AutoResizeTitleTextarea.svelte';
 	import { offlineFetch } from '$lib/offline-queue';
+	import { BOX_LIST_PATH, getBoxListReturnUrl } from '$lib/utils/box-list-return';
 	import { format } from 'date-fns';
 	import { ja } from 'date-fns/locale';
 
 	let { data }: { data: PageData } = $props();
 
 	let content = $state('');
+	let contentDoc = $state<string | null>(null);
 	let title = $state('');
 	let saveTimeout: ReturnType<typeof setTimeout>;
 	let isSaving = $state(false);
@@ -21,16 +25,27 @@
 	let titleError = $state('');
 	let lastSavedTitle = '';
 	let lastSavedContent = '';
+	let lastSavedContentDoc: string | null = null;
 	let currentNoteId = $state('');
 	let editorKey = $state(0);
 
 	let isCopying = $state(false);
+	let publicLinkCopied = $state(false);
+	let publicLinkCopyTimer: ReturnType<typeof setTimeout> | undefined;
 	let isPublic = $state(false);
 	let isUpdatingPublic = $state(false);
+	let isPinned = $state(false);
+	let isUpdatingPin = $state(false);
 
 	let tagList = $state<string[]>([]);
 	let isSavingTags = $state(false);
 	let tagError = $state('');
+
+	// 一覧に戻る時は、開く前の並び替え・絞り込み（URLクエリ）を復元する
+	let listReturnUrl = $state(BOX_LIST_PATH);
+	onMount(() => {
+		listReturnUrl = getBoxListReturnUrl();
+	});
 
 	$effect(() => {
 		const nextNoteId = data.note.id;
@@ -41,6 +56,7 @@
 			currentNoteId = nextNoteId;
 			editorKey += 1;
 			content = data.note.content ?? '';
+			contentDoc = data.note.contentDoc ?? null;
 			title = data.note.title ?? '';
 			titleError = '';
 			isMenuOpen = false;
@@ -49,12 +65,15 @@
 			isCopying = false;
 			isPublic = Boolean(data.note.isPublic);
 			isUpdatingPublic = false;
+			isPinned = Boolean(data.note.isPinned);
+			isUpdatingPin = false;
 			tagList = [...((data.note.tags as string[] | undefined) ?? [])];
 			tagError = '';
 			isSavingTags = false;
 
 			lastSavedTitle = data.note.title ?? '';
 			lastSavedContent = data.note.content ?? '';
+			lastSavedContentDoc = data.note.contentDoc ?? null;
 
 			// 長いノートを開いたときに前のページのスクロール位置を引き継がない
 			scrollPageToTop();
@@ -108,6 +127,20 @@
 		return expandedMarkdown;
 	}
 
+	async function copyPublicLink() {
+		const url = `${window.location.origin}/p/${data.note.id}`;
+		try {
+			await navigator.clipboard.writeText(url);
+			publicLinkCopied = true;
+			clearTimeout(publicLinkCopyTimer);
+			publicLinkCopyTimer = setTimeout(() => {
+				publicLinkCopied = false;
+			}, 2000);
+		} catch (err) {
+			console.error('Failed to copy public link: ', err);
+		}
+	}
+
 	async function copyAsMarkdown(options?: { expandEmbeds?: boolean }) {
 		isCopying = true;
 		try {
@@ -140,7 +173,11 @@
 				return;
 			}
 
-			if (title === lastSavedTitle && content === lastSavedContent) {
+			if (
+				title === lastSavedTitle &&
+				content === lastSavedContent &&
+				contentDoc === lastSavedContentDoc
+			) {
 				return;
 			}
 
@@ -149,7 +186,7 @@
 				const response = await offlineFetch(`/api/notes/${data.note.id}`, {
 					method: 'PUT',
 					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify({ title, content })
+					body: JSON.stringify({ title, content, contentDoc })
 				});
 
 				if ('queued' in response) {
@@ -164,9 +201,14 @@
 					const updatedNote = (await response.json()) as {
 						title?: string;
 						content?: string;
+						contentDoc?: string | null;
 					};
 					lastSavedTitle = updatedNote.title ?? title;
 					lastSavedContent = updatedNote.content ?? content;
+					if (updatedNote.contentDoc !== undefined) {
+						lastSavedContentDoc = updatedNote.contentDoc;
+						contentDoc = updatedNote.contentDoc;
+					}
 					// タイトル、更新日時だけでなく、resolvedLinksなども含めて更新する
 					Object.assign(data.note, updatedNote);
 					// 下のLinkExplorerなどを最新にするためにデータを再取得
@@ -199,13 +241,13 @@
 		};
 	});
 
-	const handleContentChange = (event: { markdown: string }) => {
+	const handleContentChange = (event: { markdown: string; doc?: string }) => {
 		content = event.markdown;
+		if (event.doc) contentDoc = event.doc;
 		triggerAutoSave();
 	};
 
-	const handleTitleInput = (event: Event) => {
-		title = (event.target as HTMLInputElement).value;
+	const handleTitleInput = () => {
 		triggerAutoSave();
 	};
 
@@ -237,7 +279,7 @@
 
 			isMenuOpen = false;
 			const { goto } = await import('$app/navigation');
-			await goto('/home/box');
+			await goto(getBoxListReturnUrl());
 		} catch (error) {
 			console.error('Error updating note status:', error);
 			alert('ステータスの更新に失敗しました');
@@ -267,6 +309,25 @@
 			alert('公開設定の更新に失敗しました');
 		} finally {
 			isUpdatingPublic = false;
+		}
+	}
+
+	// ピン留めの付け外し（楽観更新。失敗したら元に戻す）
+	async function togglePin() {
+		if (isUpdatingPin) return;
+		const next = !isPinned;
+		isUpdatingPin = true;
+		isPinned = next;
+		try {
+			const response = await fetch(`/api/notes/${data.note.id}/pin`, { method: 'POST' });
+			if (!response.ok) throw new Error(`status ${response.status}`);
+			const result = (await response.json()) as { isPinned?: boolean };
+			if (typeof result.isPinned === 'boolean') isPinned = result.isPinned;
+		} catch (error) {
+			console.error('Error toggling pin:', error);
+			isPinned = !next;
+		} finally {
+			isUpdatingPin = false;
 		}
 	}
 
@@ -302,7 +363,12 @@
 <div class="mb-4 flex items-center justify-between">
 	<div class="flex items-center gap-2">
 		<a
-			href="/home/box"
+			href={listReturnUrl}
+			onclick={(e) => {
+				// クリック時点の保存値を使う（表示後にクエリが変わっていても追従する）
+				e.preventDefault();
+				goto(getBoxListReturnUrl());
+			}}
 			class="btn btn-ghost btn-sm btn-square"
 			title="一覧に戻る"
 			aria-label="一覧に戻る"
@@ -325,6 +391,26 @@
 		<span class="text-base-content/50 text-xs">{formattedUpdatedAt}</span>
 	</div>
 	<div class="flex items-center gap-1">
+		<!-- ピン留めトグル -->
+		<button
+			class="btn btn-ghost btn-sm btn-square {isPinned ? 'text-primary' : 'text-base-content/40'}"
+			title={isPinned ? 'ピン留め中（クリックで外す）' : 'ピン留め（一覧の先頭に固定）'}
+			aria-label={isPinned ? 'ピンを外す' : 'ピン留め'}
+			aria-pressed={isPinned}
+			disabled={isUpdatingPin}
+			onclick={() => togglePin()}
+			type="button"
+		>
+			<svg
+				xmlns="http://www.w3.org/2000/svg"
+				viewBox="0 0 24 24"
+				class="h-4 w-4"
+				fill="currentColor"
+			>
+				<path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" />
+			</svg>
+		</button>
+
 		<!-- 公開/非公開トグル -->
 		<button
 			class="btn btn-ghost btn-sm btn-square {isPublic ? 'text-primary' : 'text-base-content/40'}"
@@ -474,7 +560,31 @@
 </div>
 
 {#if isPublic && data.note.status === 'box'}
-	<div class="mb-2 flex justify-end">
+	<div class="mb-2 flex justify-end gap-1">
+		<button
+			type="button"
+			class="btn btn-ghost btn-xs text-primary gap-1"
+			title="公開ページのリンクをコピー"
+			aria-label="公開ページのリンクをコピー"
+			onclick={copyPublicLink}
+		>
+			<svg
+				xmlns="http://www.w3.org/2000/svg"
+				fill="none"
+				viewBox="0 0 24 24"
+				stroke-width="1.5"
+				stroke="currentColor"
+				class="h-3.5 w-3.5"
+				aria-hidden="true"
+			>
+				<path
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z"
+				/>
+			</svg>
+			{publicLinkCopied ? 'コピーしました' : 'リンクをコピー'}
+		</button>
 		<a
 			href={`/p/${data.note.id}`}
 			target="_blank"
@@ -504,8 +614,7 @@
 
 <div class="prose max-w-none">
 	<div class="mb-4">
-		<input
-			type="text"
+		<AutoResizeTitleTextarea
 			id="title"
 			name="title"
 			bind:value={title}
@@ -533,10 +642,11 @@
 
 	<div class="mb-4">
 		<div class="card bg-base-100 border-base-200/70 rounded-box border shadow">
-			<div class="min-h-[400px] w-full p-4">
+			<div class="w-full">
 				{#key editorKey}
 					<TiptapEditor
 						{content}
+						doc={contentDoc}
 						onchange={handleContentChange}
 						showBlockHandle={data.settings?.blockHandleEnabled ?? true}
 					/>

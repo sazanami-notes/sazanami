@@ -4,6 +4,16 @@ import { db } from '$lib/server/db/connection';
 import { userSettings, themes } from '$lib/server/db/schema';
 import { getSessionCached } from '$lib/server/auth-session';
 import { eq, and } from 'drizzle-orm';
+import {
+	MAX_THEME_JSON_LENGTH,
+	MAX_THEME_NAME_LENGTH,
+	buildThemeColorsJson,
+	isValidThemeColor,
+	parseThemeJson,
+	toLegacyThemeColumns,
+	type ThemeColorKey,
+	type ThemeColors
+} from '$lib/utils/theme-json';
 
 export const load: PageServerLoad = async ({ request }) => {
 	const session = await getSessionCached(request.headers);
@@ -94,32 +104,97 @@ export const actions: Actions = {
 		}
 
 		const formData = await request.formData();
-		const name = formData.get('name') as string;
-		if (!name || name.trim() === '') {
+		const name =
+			typeof formData.get('name') === 'string' ? (formData.get('name') as string).trim() : '';
+		if (!name) {
 			return fail(400, { message: 'テーマ名を入力してください。' });
 		}
+		if (name.length > MAX_THEME_NAME_LENGTH) {
+			return fail(400, {
+				message: `テーマ名は${MAX_THEME_NAME_LENGTH}文字以内にしてください。`
+			});
+		}
 
-		const primaryColor = formData.get('primaryColor') as string | null;
-		const secondaryColor = formData.get('secondaryColor') as string | null;
-		const accentColor = formData.get('accentColor') as string | null;
-		const backgroundColor = formData.get('backgroundColor') as string | null;
-		const textColor = formData.get('textColor') as string | null;
+		// 旧フォームの5色。空欄は許容し、値があるものだけ検証して保存する
+		const legacyFields: Array<[ThemeColorKey, string]> = [
+			['primary', 'primaryColor'],
+			['secondary', 'secondaryColor'],
+			['accent', 'accentColor'],
+			['base100', 'backgroundColor'],
+			['baseContent', 'textColor']
+		];
+		const colors: ThemeColors = {};
+		for (const [key, field] of legacyFields) {
+			const raw = formData.get(field);
+			if (typeof raw !== 'string') continue;
+			const value = raw.trim();
+			if (!value) continue;
+			if (!isValidThemeColor(value)) {
+				return fail(400, { message: '色の値（例: #336699）を正しく入力してください。' });
+			}
+			colors[key] = value;
+		}
 
 		try {
 			await db.insert(themes).values({
 				userId: session.user.id,
 				name,
-				primaryColor: primaryColor || null,
-				secondaryColor: secondaryColor || null,
-				accentColor: accentColor || null,
-				backgroundColor: backgroundColor || null,
-				textColor: textColor || null
+				...toLegacyThemeColumns(colors),
+				colorsJson: buildThemeColorsJson(colors)
 			});
 
 			return { success: true, message: '新しいテーマを作成しました。' };
 		} catch (e) {
 			console.error('Failed to create theme:', e);
 			return fail(500, { message: 'テーマの作成に失敗しました。' });
+		}
+	},
+
+	importTheme: async ({ request }) => {
+		const session = await getSessionCached(request.headers);
+
+		if (!session) {
+			return fail(401, { message: 'Unauthorized' });
+		}
+
+		const formData = await request.formData();
+		let rawJson = '';
+
+		// ファイル選択があれば優先する（JSONファイルのみ。中身は文字列として検証する）
+		const fileValue = formData.get('themeFile');
+		if (fileValue && typeof fileValue !== 'string' && fileValue.size > 0) {
+			if (fileValue.size > MAX_THEME_JSON_LENGTH * 2) {
+				return fail(400, { message: 'テーマJSONが大きすぎます（64KB以内にしてください）。' });
+			}
+			rawJson = await fileValue.text();
+		}
+
+		if (!rawJson.trim()) {
+			const textValue = formData.get('themeJson');
+			if (typeof textValue === 'string') rawJson = textValue;
+		}
+
+		const parsed = parseThemeJson(rawJson);
+		if (!parsed.ok) {
+			return fail(400, { message: parsed.error });
+		}
+
+		const { theme } = parsed;
+		try {
+			await db.insert(themes).values({
+				userId: session.user.id,
+				name: theme.name,
+				...toLegacyThemeColumns(theme.colors),
+				colorsJson: buildThemeColorsJson(theme.colors)
+			});
+
+			return {
+				success: true,
+				message: `テーマ「${theme.name}」を追加しました。`
+			};
+		} catch (e) {
+			console.error('Failed to import theme:', e);
+			return fail(500, { message: 'テーマの追加に失敗しました。' });
 		}
 	},
 

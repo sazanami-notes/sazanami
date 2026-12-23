@@ -1,6 +1,7 @@
 import { Node, mergeAttributes, nodeInputRule } from '@tiptap/core';
 import { marked } from 'marked';
 import { markedHighlight } from 'marked-highlight';
+import { customMarked } from '../../utils/markdown-renderer';
 import { sanitizeHtml } from '../../utils/sanitize';
 import hljs from 'highlight.js/lib/common';
 
@@ -119,7 +120,7 @@ export const NoteEmbedNode = Node.create({
 						})
 						.then((data) => {
 							// WikiLinkを再帰的に解決するかは一旦スキップし、そのままマークダウンパース
-							const parsed = marked.parse(data.content || '') as string;
+							const parsed = customMarked.parse(data.content || '') as string;
 							content.innerHTML = sanitizeHtml(parsed);
 						})
 						.catch(() => {

@@ -4,8 +4,12 @@
 	const tabs = [
 		{ href: '/settings/account', ja: 'アカウント', en: 'Account' },
 		{ href: '/settings/appearance', ja: '外観', en: 'Appearance' },
-		{ href: '/settings/import', ja: 'インポート', en: 'Import' }
+		{ href: '/settings/webhooks', ja: '通知', en: 'Notifications' },
+		{ href: '/settings/import', ja: 'インポート', en: 'Import' },
+		{ href: '/settings/export', ja: 'エクスポート', en: 'Export' }
 	];
+
+	const links = [{ label: 'Sazanami について', href: '/about' }];
 </script>
 
 <!-- モバイルでは下タブナビに隠れないよう下部に余白を取る -->
@@ -27,4 +31,18 @@
 	<div class="mt-4">
 		<slot />
 	</div>
+
+	<!-- 設定ページ共通のリンク -->
+	<section class="bg-base-200 mt-10 space-y-2 rounded-lg p-4 text-sm">
+		<h2 class="text-base-content/70 font-semibold">リンク</h2>
+		<ul class="space-y-1">
+			{#each links as link (link.href)}
+				<li>
+					<a class="link link-hover" href={link.href}>
+						{link.label}
+					</a>
+				</li>
+			{/each}
+		</ul>
+	</section>
 </div>

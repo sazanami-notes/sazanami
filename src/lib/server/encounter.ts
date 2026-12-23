@@ -10,6 +10,7 @@
 import { db } from '$lib/server/db';
 import { notes } from '$lib/server/db/schema';
 import { eq, and, inArray, sql } from 'drizzle-orm';
+import { getBroadcastMode } from '$lib/server/broadcast-mode';
 
 export const COOL_OFF_MS = 24 * 60 * 60 * 1000; // 24時間
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -34,6 +35,9 @@ export async function pickEncounter(userId: string): Promise<EncounterCandidate 
 	const now = Date.now();
 	const coolOffCutoff = new Date(now - COOL_OFF_MS);
 
+	// 配信モード中は公開ノート（is_public）だけを出会いの候補にする
+	const broadcastMode = await getBroadcastMode(userId);
+
 	const candidates = await db
 		.select({
 			id: notes.id,
@@ -50,6 +54,7 @@ export async function pickEncounter(userId: string): Promise<EncounterCandidate 
 			and(
 				eq(notes.userId, userId),
 				inArray(notes.status, ['inbox', 'box']),
+				...(broadcastMode ? [eq(notes.isPublic, true)] : []),
 				sql`(${notes.lastEncounteredAt} IS NULL OR ${notes.lastEncounteredAt} < ${coolOffCutoff.getTime()})`
 			)
 		);

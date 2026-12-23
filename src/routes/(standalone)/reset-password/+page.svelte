@@ -52,6 +52,10 @@
 	}
 </script>
 
+<svelte:head>
+	<title>パスワード再設定 - Sazanami</title>
+</svelte:head>
+
 <div class="container" style="max-width: 400px; margin: 2rem auto;">
 	<div class="card bg-base-100 shadow-xl">
 		<div class="card-body">

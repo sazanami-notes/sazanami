@@ -3,6 +3,7 @@ import type { RequestHandler } from '@sveltejs/kit';
 import { db } from '$lib/server/db';
 import { notes } from '$lib/server/db/schema';
 import { eq, and, like, ne, desc, type SQL } from 'drizzle-orm';
+import { getBroadcastMode, publicOnly } from '$lib/server/broadcast-mode';
 import { getSessionCached } from '$lib/server/auth-session';
 /**
  * GET /api/notes/suggestions?q=xxx
@@ -24,6 +25,10 @@ export const GET: RequestHandler = async ({ url, request }) => {
 		if (scope === 'box') {
 			conditions.push(eq(notes.status, 'box'));
 		}
+
+		// 配信モードONなら非公開ノートのタイトルは候補に出さない
+		const broadcast = await getBroadcastMode(session.session.userId);
+		conditions.push(...publicOnly(broadcast));
 
 		if (q) {
 			conditions.push(like(notes.title, `%${q}%`));

@@ -6,10 +6,12 @@
 	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 
+	type SearchMode = 'keyword' | 'semantic' | 'hybrid';
+
 	type SearchPageData = {
 		notes: Note[];
 		q: string;
-		mode?: 'keyword' | 'semantic';
+		mode?: SearchMode;
 		semanticAvailable?: boolean;
 		pagination: {
 			page: number;
@@ -18,18 +20,76 @@
 		};
 	};
 
+	type SearchApiResponse = {
+		q: string;
+		mode: SearchMode;
+		semanticAvailable: boolean;
+		notes: Note[];
+		pagination: SearchPageData['pagination'];
+	};
+
 	let { data }: { data: SearchPageData } = $props();
 
 	let editingNoteId: string | null = $state(null);
 	let sortKey: SortKey = $state('updatedAt_desc');
 
-	const rawNotes = $derived(data.notes || []);
-	const isSemantic = $derived(data.mode === 'semantic');
-	// 意味検索の並びはスコア順なので、クライアント側で並べ替えない
-	const notes = $derived(isSemantic ? rawNotes : sortNotes(rawNotes, sortKey));
+	// 現在のクエリ・モード。データが差し替わったら非同期取得の結果を捨てる
+	const currentMode = $derived<SearchMode>(data.mode ?? 'hybrid');
+	const requestKey = $derived(`${data.q}\u0000${currentMode}`);
+
+	// 非同期に取得したハイブリッド／ベクトル検索の結果（キーが一致する時だけ使う）
+	let rankedResult = $state<{ key: string; result: SearchApiResponse } | null>(null);
+	let loadingKey = $state<string | null>(null);
+	let requestSeq = 0;
+
+	$effect(() => {
+		const q = data.q;
+		const mode = currentMode;
+		const key = requestKey;
+		const semanticAvailable = data.semanticAvailable ?? false;
+
+		const seq = ++requestSeq;
+		loadingKey = null;
+
+		// キーワード検索は SSR の load で取得済みなので非同期取得は不要
+		if (!q.trim() || mode === 'keyword' || !semanticAvailable) return;
+
+		loadingKey = key;
+		const controller = new AbortController();
+		(async () => {
+			try {
+				const params = new URLSearchParams({ q, mode });
+				const response = await fetch(`/api/search?${params.toString()}`, {
+					signal: controller.signal
+				});
+				if (!response.ok) throw new Error(`search request failed: ${response.status}`);
+				const result = (await response.json()) as SearchApiResponse;
+				if (seq !== requestSeq) return;
+				rankedResult = { key, result };
+				loadingKey = null;
+			} catch {
+				if (seq !== requestSeq) return;
+				// 失敗しても静かに無視して、キーワード検索の結果を表示したままにする
+				loadingKey = null;
+			}
+		})();
+
+		return () => controller.abort();
+	});
+
+	const ranked = $derived(
+		rankedResult && rankedResult.key === requestKey ? rankedResult.result : null
+	);
+	const loadingRanked = $derived(loadingKey === requestKey && ranked === null);
+
+	const rawNotes = $derived(ranked?.notes ?? data.notes ?? []);
+	// 意味・ハイブリッドの並びはスコア順なので、クライアント側で並べ替えない
+	const isRanked = $derived(currentMode === 'semantic' || currentMode === 'hybrid');
+	const notes = $derived(isRanked ? rawNotes : sortNotes(rawNotes, sortKey));
+	const pagination = $derived(ranked?.pagination ?? data.pagination);
 	const hasQuery = $derived(data.q.trim().length > 0);
-	const hasPrev = $derived(data.pagination.page > 1);
-	const hasNext = $derived(data.pagination.page < data.pagination.totalPages);
+	const hasPrev = $derived(pagination.page > 1);
+	const hasNext = $derived(pagination.page < pagination.totalPages);
 
 	function handleEdit(event: CustomEvent<Note>) {
 		editingNoteId = event.detail.id;
@@ -43,10 +103,10 @@
 		sortKey = event.detail;
 	}
 
-	function modeLink(mode: 'keyword' | 'semantic') {
+	function modeLink(mode: SearchMode) {
 		const params = new SvelteURLSearchParams();
 		if (data.q) params.set('q', data.q);
-		if (mode === 'semantic') params.set('mode', 'semantic');
+		params.set('mode', mode);
 		return `/home/search?${params.toString()}`;
 	}
 
@@ -54,6 +114,9 @@
 		const params = new SvelteURLSearchParams();
 		if (data.q) {
 			params.set('q', data.q);
+		}
+		if (data.mode) {
+			params.set('mode', data.mode);
 		}
 		params.set('page', String(nextPage));
 		return `/home/search?${params.toString()}`;
@@ -77,7 +140,7 @@
 				<h1 class="text-2xl font-bold">検索結果</h1>
 				{#if hasQuery}
 					<p class="text-base-content/70 mt-1 text-sm">
-						「{data.q}」の検索結果: {data.pagination.total}件
+						「{data.q}」の検索結果: {pagination.total}件
 					</p>
 				{:else}
 					<p class="text-base-content/70 mt-1 text-sm">検索キーワードを入力してください。</p>
@@ -88,21 +151,37 @@
 					<div class="join">
 						<a
 							class="btn btn-xs join-item"
-							class:btn-active={data.mode !== 'semantic'}
+							class:btn-active={data.mode === 'keyword'}
 							href={modeLink('keyword')}>キーワード</a
 						>
 						<a
 							class="btn btn-xs join-item"
+							class:btn-active={data.mode === 'hybrid'}
+							href={modeLink('hybrid')}>ハイブリッド</a
+						>
+						<a
+							class="btn btn-xs join-item"
 							class:btn-active={data.mode === 'semantic'}
-							href={modeLink('semantic')}>意味</a
+							href={modeLink('semantic')}>ベクトル</a
 						>
 					</div>
 				{/if}
-				{#if !isSemantic}
+				{#if !isRanked}
 					<SortSelector bind:value={sortKey} on:sort={handleSort} />
 				{/if}
 			</div>
 		</div>
+
+		{#if hasQuery && loadingRanked}
+			<div
+				class="text-base-content/70 mb-3 flex items-center justify-center gap-2 text-sm"
+				role="status"
+				aria-live="polite"
+			>
+				<span class="loading loading-spinner loading-sm"></span>
+				<span>{currentMode === 'semantic' ? 'ベクトル検索中…' : 'ハイブリッド検索中…'}</span>
+			</div>
+		{/if}
 
 		<div class="flex flex-col space-y-4">
 			{#if !hasQuery}
@@ -120,16 +199,16 @@
 			{/if}
 		</div>
 
-		{#if hasQuery && data.pagination.totalPages > 1}
+		{#if hasQuery && !isRanked && pagination.totalPages > 1}
 			<div class="mt-6 flex items-center justify-center gap-2">
 				{#if hasPrev}
-					<a class="btn btn-sm" href={buildPageLink(data.pagination.page - 1)}>前へ</a>
+					<a class="btn btn-sm" href={buildPageLink(pagination.page - 1)}>前へ</a>
 				{/if}
 				<span class="text-base-content/70 text-sm">
-					{data.pagination.page} / {data.pagination.totalPages}
+					{pagination.page} / {pagination.totalPages}
 				</span>
 				{#if hasNext}
-					<a class="btn btn-sm" href={buildPageLink(data.pagination.page + 1)}>次へ</a>
+					<a class="btn btn-sm" href={buildPageLink(pagination.page + 1)}>次へ</a>
 				{/if}
 			</div>
 		{/if}

@@ -127,6 +127,7 @@ export async function createTables() {
       title TEXT NOT NULL DEFAULT 'Untitled Note',
       slug TEXT NOT NULL,
       content TEXT,
+      content_doc TEXT,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL,
       is_public INTEGER DEFAULT 0 NOT NULL,
@@ -151,7 +152,8 @@ export async function createTables() {
 		CREATE TABLE tags (
 			id TEXT PRIMARY KEY NOT NULL,
 			name TEXT NOT NULL,
-			created_at INTEGER NOT NULL
+			created_at INTEGER NOT NULL,
+			is_pinned INTEGER NOT NULL DEFAULT 0
 		);
 	`);
 	await client.execute(`CREATE UNIQUE INDEX tags_name_unique ON tags (name);`);
@@ -217,6 +219,7 @@ export async function createTables() {
 			accent_color TEXT,
 			background_color TEXT,
 			text_color TEXT,
+			colors_json TEXT,
 			created_at INTEGER NOT NULL,
 			updated_at INTEGER NOT NULL,
 			FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
@@ -235,10 +238,57 @@ export async function createTables() {
 			FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
 		);
 	`);
+	await client.execute(`
+		CREATE TABLE link_previews (
+			id TEXT PRIMARY KEY NOT NULL,
+			user_id TEXT NOT NULL,
+			url TEXT NOT NULL,
+			title TEXT,
+			description TEXT,
+			image_url TEXT,
+			site_name TEXT,
+			fetched_at INTEGER NOT NULL,
+			FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
+		);
+	`);
+	await client.execute(
+		`CREATE UNIQUE INDEX link_previews_user_url_unique ON link_previews (user_id, url);`
+	);
+	await client.execute(`CREATE INDEX link_previews_fetched_idx ON link_previews (fetched_at);`);
+	await client.execute(
+		`CREATE TABLE user_webhooks (
+			id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+			user_id TEXT NOT NULL,
+			name TEXT,
+			url TEXT NOT NULL,
+			enabled INTEGER DEFAULT 1 NOT NULL,
+			created_at INTEGER NOT NULL,
+			FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
+		);`
+	);
+	await client.execute(
+		`CREATE UNIQUE INDEX user_webhooks_user_url_unique ON user_webhooks (user_id, url);`
+	);
+	await client.execute(
+		`CREATE TABLE note_notification_queue (
+			id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+			note_id TEXT NOT NULL,
+			kind TEXT NOT NULL,
+			created_at INTEGER NOT NULL,
+			sent_at INTEGER,
+			FOREIGN KEY (note_id) REFERENCES notes(id) ON DELETE CASCADE
+		);`
+	);
+	await client.execute(
+		`CREATE INDEX note_notification_queue_unsent_idx ON note_notification_queue (sent_at, created_at);`
+	);
 }
 
 // Function to drop tables for test cleanup
 export async function dropTables() {
+	await client.execute(`DROP TABLE IF EXISTS note_notification_queue;`);
+	await client.execute(`DROP TABLE IF EXISTS user_webhooks;`);
+	await client.execute(`DROP TABLE IF EXISTS link_previews;`);
 	await client.execute(`DROP TABLE IF EXISTS api_tokens;`);
 	await client.execute(`DROP TABLE IF EXISTS user_settings;`);
 	await client.execute(`DROP TABLE IF EXISTS themes;`);

@@ -16,22 +16,64 @@
 	import { WikiLinkMark } from './extensions/WikiLinkMark';
 	import { NoteEmbedNode } from './extensions/NoteEmbedNode';
 	import { YoutubeNode, isYoutubeUrl } from './extensions/YoutubeNode';
+	import { BookmarkNode } from './extensions/BookmarkNode';
+	import { RawMarkdownBlock, RawMarkdownInline } from './extensions/RawMarkdownNodes';
+	import { Mathematics } from '@tiptap/extension-mathematics';
+	import { MathInputRules } from './extensions/MathInputRules';
 	import { Markdown } from '@tiptap/markdown';
+	import {
+		applyMarkdownEscapePolicy,
+		maskLossyMarkdown,
+		normalizeMarkdown,
+		postProcessMarkdown
+	} from '$lib/utils/markdown-roundtrip';
 	import type { Node as PMNode } from '@tiptap/pm/model';
+	import { TextSelection } from '@tiptap/pm/state';
 	import DragHandle from '@tiptap/extension-drag-handle';
 	import { goto } from '$app/navigation';
 	import { toAvifOrOriginal } from '$lib/utils/image-convert';
 	import { fetchLinkTitle } from '$lib/utils/link-title';
-	import { insertTableAtBlock } from '$lib/utils/table-block';
+	import { fetchLinkPreview } from '$lib/utils/link-preview';
+	import {
+		insertBookmarkCardAtSelection,
+		normalizeBookmarkBlocks,
+		replaceBlockWithBookmarkCard,
+		setBookmarkTitle
+	} from '$lib/utils/bookmark-block';
+	import {
+		activeTableInfo,
+		deleteTableWithEmptyParagraph,
+		insertTableAtBlock,
+		isTableOperationDisabled,
+		type TableOperationId
+	} from '$lib/utils/table-block';
+	import {
+		computeSuggestionPosition,
+		suggestionContainerOrigin
+	} from '$lib/utils/suggest-position';
+	import {
+		filterSlashCommands,
+		matchSlashQuery,
+		type SlashCommand
+	} from '$lib/utils/slash-command';
+	import { matchNoteLinkTrigger } from '$lib/utils/note-link-trigger';
 
 	const lowlight = createLowlight(all);
 
 	type Props = {
 		content?: string;
+		/** 編集の正本（TiptapのドキュメントJSON文字列）。あればMarkdownより優先して読み込む */
+		doc?: string | null;
 		editable?: boolean;
 		placeholder?: string;
 		showBlockHandle?: boolean;
-		onchange?: (event: { markdown: string; html: string }) => void;
+		/** エディタ本体の最小高さ（Tailwindのクラス名） */
+		minHeightClass?: string;
+		/** マウント後に末尾へフォーカスする（遅延読み込みからの差し替え用） */
+		autofocus?: boolean;
+		/** Ctrl/Cmd+Enter で呼ばれる（クイックキャプチャ・返信の保存） */
+		onsubmit?: () => void;
+		onchange?: (event: { markdown: string; html: string; doc: string }) => void;
 	};
 
 	/** 切り出し時点の選択範囲。作成が成功するまで本文は変更しない */
@@ -39,9 +81,13 @@
 
 	let {
 		content = '',
+		doc = null,
 		editable = true,
-		placeholder = 'Write something...',
+		placeholder = '「/」でコマンド、または入力…',
 		showBlockHandle = true,
+		minHeightClass = 'min-h-[200px]',
+		autofocus = false,
+		onsubmit,
 		onchange
 	}: Props = $props();
 
@@ -55,11 +101,9 @@
 
 	// 画像アップロード関連
 	let isUploading = $state(false);
-	let uploadProgress = $state(0);
 	let fileInputEl = $state<HTMLInputElement>();
 
 	// ノートコンパイザ（選択範囲を切り出して新規ノート化 → 元の位置に埋め込み）
-	let hasSelection = $state(false);
 	let showExtractDialog = $state(false);
 	let extractTitle = $state('');
 	let extractPreview = $state('');
@@ -71,11 +115,80 @@
 	let toastKind = $state<'success' | 'error'>('success');
 	let toastTimer: ReturnType<typeof setTimeout>;
 
-	function normalizeMarkdown(markdown: string) {
-		return markdown
-			.replace(/\u00a0/g, ' ')
-			.replace(/^[^\S\n]*&nbsp;[^\S\n]*$/gm, '')
-			.replace(/&nbsp;/g, ' ');
+	// --- 数式（インライン/ブロック）のTeX編集ダイアログ ---
+	type MathNodeKind = 'inline' | 'block';
+	let mathEdit = $state<{ kind: MathNodeKind; pos: number } | null>(null);
+	let mathEditLatex = $state('');
+	let mathEditInputEl = $state<HTMLTextAreaElement>();
+
+	function openMathEdit(
+		kind: MathNodeKind,
+		node: { attrs?: Record<string, unknown> },
+		pos: number
+	) {
+		if (!editable) return;
+		mathEditLatex = String(node.attrs?.latex ?? '');
+		mathEdit = { kind, pos };
+		void tick().then(() => {
+			mathEditInputEl?.focus();
+			mathEditInputEl?.select();
+		});
+	}
+
+	function closeMathEdit() {
+		mathEdit = null;
+		editor?.view.focus();
+	}
+
+	/** クリックした数式ノードのTeXを更新する（位置がずれていたら何もしない） */
+	function confirmMathEdit() {
+		const ed = editor;
+		const current = mathEdit;
+		if (!ed || !current) return;
+		const latex = mathEditLatex.trim();
+		if (!latex) return;
+		const node = ed.state.doc.nodeAt(current.pos);
+		const expectedType = current.kind === 'inline' ? 'inlineMath' : 'blockMath';
+		if (!node || node.type.name !== expectedType) {
+			mathEdit = null;
+			return;
+		}
+		if (current.kind === 'inline') {
+			ed.chain().focus().updateInlineMath({ latex, pos: current.pos }).run();
+		} else {
+			ed.chain().focus().updateBlockMath({ latex, pos: current.pos }).run();
+		}
+		mathEdit = null;
+	}
+
+	// 貼り付けたURLの横に出す「ブックマークカードにする」チップ
+	let bookmarkChip = $state<{
+		x: number;
+		y: number;
+		url: string;
+		title: string;
+		from: number;
+		to: number;
+	} | null>(null);
+	let bookmarkChipShownAt = 0;
+	let bookmarkChipTimer: ReturnType<typeof setTimeout>;
+
+	/** 保存・比較に使う形（読み込み時の正規化＋保存時の後処理） */
+	function toStoredMarkdown(markdown: string) {
+		return postProcessMarkdown(normalizeMarkdown(markdown));
+	}
+
+	/** content_doc（JSON文字列）を読む。壊れていたら null（Markdownへフォールバック） */
+	function parseContentDoc(raw?: string | null): Record<string, unknown> | null {
+		if (!raw) return null;
+		try {
+			const parsed = JSON.parse(raw) as unknown;
+			return parsed && typeof parsed === 'object' && 'type' in parsed
+				? (parsed as Record<string, unknown>)
+				: null;
+		} catch {
+			return null;
+		}
 	}
 
 	/**
@@ -99,11 +212,14 @@
 			tr.replaceWith(t.pos, t.pos + t.size, state.schema.nodes.youtube.create({ src: t.src }));
 		}
 		tr.setMeta('addToHistory', false);
+		// addToHistory:false は onUpdate を止めない。読み込み時の変換で保存を走らせないため preventUpdate を付ける
+		tr.setMeta('preventUpdate', true);
 		ed.view.dispatch(tr);
 	}
 
 	// --- 画像アップロード処理 ---
 	async function uploadImageFile(file: File): Promise<string | null> {
+		if (isUploading) return null;
 		if (!file.type.startsWith('image/')) return null;
 		if (file.size > 10 * 1024 * 1024) {
 			alert('画像ファイルのサイズは10MB以下にしてください。');
@@ -111,7 +227,6 @@
 		}
 
 		isUploading = true;
-		uploadProgress = 0;
 
 		try {
 			// JPEG/PNG/WebPはブラウザ側でAVIFに変換してから送る（失敗時は元ファイル）
@@ -128,11 +243,6 @@
 			const url = await new Promise<string>((resolve, reject) => {
 				const xhr = new XMLHttpRequest();
 				xhr.open('POST', '/api/attachments');
-				xhr.upload.onprogress = (e) => {
-					if (e.lengthComputable) {
-						uploadProgress = Math.round((e.loaded / e.total) * 100);
-					}
-				};
 				xhr.onload = () => {
 					if (xhr.status === 201) {
 						const data = JSON.parse(xhr.responseText);
@@ -160,7 +270,6 @@
 			return null;
 		} finally {
 			isUploading = false;
-			uploadProgress = 0;
 		}
 	}
 
@@ -175,11 +284,540 @@
 		fileInputEl?.click();
 	}
 
-	/** ツールバーの「表」ボタン: カーソル位置のブロックに3x3の表を挿入する */
-	function insertTableFromToolbar() {
-		if (!editor || !editable) return;
-		insertTableAtBlock(editor, editor.state.selection.from);
+	// ソフトウェアキーボードに覆われている高さ（visualViewportが縮んだ分）。
+	// resizes-content が効かない環境でも、下部固定のツールバーをキーボードの上に出すための保険
+	let keyboardInset = $state(0);
+
+	$effect(() => {
+		if (typeof window === 'undefined') return;
+		const vv = window.visualViewport;
+		if (!vv) return;
+		const update = () => {
+			keyboardInset = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+		};
+		update();
+		vv.addEventListener('resize', update);
+		vv.addEventListener('scroll', update);
+		return () => {
+			vv.removeEventListener('resize', update);
+			vv.removeEventListener('scroll', update);
+		};
+	});
+
+	// --- 選択バブルツールバー ---
+
+	function syncSelectionToolbar(ed: Editor) {
+		if (!editable || !ed.isEditable) {
+			selectionToolbar = null;
+			return;
+		}
+		const selection = ed.state.selection;
+		const { from, to, empty } = selection;
+		// 表のセル選択・ノード選択では出さない（テキストの範囲選択の時だけ）
+		if (!(selection instanceof TextSelection) || empty) {
+			selectionToolbar = null;
+			return;
+		}
+		if (ed.state.doc.textBetween(from, to, ' ').trim().length === 0) {
+			selectionToolbar = null;
+			return;
+		}
+		// タッチ端末（Android等）は OS の選択メニューが選択範囲の上に出るため、
+		// 自前ツールバーは画面下部に固定して重ならないようにする
+		if (window.matchMedia('(pointer: coarse)').matches) {
+			selectionToolbar = { top: 0, left: 0, docked: true };
+			return;
+		}
+		let startCoords: { top: number; left: number };
+		let endCoords: { top: number; right: number };
+		try {
+			startCoords = ed.view.coordsAtPos(from);
+			endCoords = ed.view.coordsAtPos(to);
+		} catch {
+			selectionToolbar = null;
+			return;
+		}
+		const toolbarHeight = 36;
+		const toolbarWidth = 244;
+		const top = Math.min(startCoords.top, endCoords.top) - toolbarHeight - 8;
+		const center = (startCoords.left + endCoords.right) / 2;
+		selectionToolbar = {
+			top: Math.max(8, top),
+			left: Math.max(8, Math.min(center - toolbarWidth / 2, window.innerWidth - toolbarWidth - 8)),
+			docked: false
+		};
 	}
+
+	function runInline(format: 'bold' | 'italic' | 'strike' | 'code') {
+		const ed = editor;
+		if (!ed) return;
+		if (format === 'bold') ed.chain().focus().toggleBold().run();
+		else if (format === 'italic') ed.chain().focus().toggleItalic().run();
+		else if (format === 'strike') ed.chain().focus().toggleStrike().run();
+		else ed.chain().focus().toggleCode().run();
+	}
+
+	// --- リンク編集ポップオーバー（Notion風） ---
+
+	/** pos を含むマーク（link / wikiLink）の連続範囲を返す。無ければ null */
+	function findMarkRangeAt(ed: Editor, pos: number, markName: 'link' | 'wikiLink') {
+		const markType = ed.schema.marks[markName];
+		if (!markType) return null;
+		const { doc } = ed.state;
+		if (pos < 0 || pos > doc.content.size) return null;
+		const resolved = doc.resolve(pos);
+		let depth = resolved.depth;
+		while (depth > 0 && !resolved.node(depth).isTextblock) depth -= 1;
+		if (depth === 0) return null;
+		const block = resolved.node(depth);
+		const contentStart = resolved.before(depth) + 1;
+		const runs: { from: number; to: number }[] = [];
+		let runFrom: number | null = null;
+		let runTo = 0;
+		block.descendants((node, offset) => {
+			if (node.isText && markType.isInSet(node.marks)) {
+				const absFrom = contentStart + offset;
+				const absTo = absFrom + (node.text?.length ?? 0);
+				if (runFrom === null) runFrom = absFrom;
+				runTo = absTo;
+			} else if (runFrom !== null) {
+				runs.push({ from: runFrom, to: runTo });
+				runFrom = null;
+			}
+			return true;
+		});
+		if (runFrom !== null) runs.push({ from: runFrom, to: runTo });
+		return runs.find((r) => pos >= r.from && pos <= r.to) ?? null;
+	}
+
+	function clampPopoverPosition(rect: DOMRect) {
+		const width = 340;
+		const height = 120;
+		return {
+			top: Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - height)),
+			left: Math.max(8, Math.min(rect.left, window.innerWidth - width))
+		};
+	}
+
+	/** クリックしたリンク要素のポップオーバーを開く（link / wikiLink 両対応） */
+	function openLinkPopoverFromElement(el: Element, pos: number) {
+		const ed = editor;
+		if (!ed || !editable) return;
+		const isWiki = el.matches('a[data-wiki-link="true"]');
+		const markName = isWiki ? 'wikiLink' : 'link';
+		const range =
+			findMarkRangeAt(ed, pos, markName) ??
+			findMarkRangeAt(ed, pos + 1, markName) ??
+			findMarkRangeAt(ed, pos - 1, markName);
+		if (!range) return;
+		const { top, left } = clampPopoverPosition(el.getBoundingClientRect());
+		linkPopover = {
+			kind: isWiki ? 'wiki' : 'link',
+			from: range.from,
+			to: range.to,
+			top,
+			left
+		};
+		linkValue = isWiki ? (el.textContent ?? '') : (el.getAttribute('href') ?? '');
+		selectionToolbar = null;
+		void tick().then(() => {
+			linkInputEl?.focus();
+			linkInputEl?.select();
+		});
+	}
+
+	/** 選択範囲にかかっているリンクを調べてポップオーバーを開く（ツールバーの「リンク」ボタン） */
+	function openLinkPopoverForSelection() {
+		const ed = editor;
+		if (!ed || !editable) return;
+		const { from, to } = ed.state.selection;
+		if (from === to) return;
+		const wikiRange = findMarkRangeAt(ed, from, 'wikiLink');
+		const linkRange = findMarkRangeAt(ed, from, 'link');
+		const bar = selectionToolbar;
+		const kind: LinkPopoverKind = wikiRange ? 'wiki' : linkRange ? 'link' : 'new';
+		linkPopover = {
+			kind,
+			from: wikiRange?.from ?? linkRange?.from ?? from,
+			to: wikiRange?.to ?? linkRange?.to ?? to,
+			top: Math.max(8, (bar?.top ?? 80) + 44),
+			left: bar?.left ?? 80
+		};
+		if (kind === 'wiki') {
+			linkValue = ed.state.doc.textBetween(linkPopover.from, linkPopover.to, '');
+		} else if (kind === 'link') {
+			linkValue = String(ed.getAttributes('link').href ?? '');
+		} else {
+			linkValue = '';
+		}
+		selectionToolbar = null;
+		void tick().then(() => {
+			linkInputEl?.focus();
+			linkInputEl?.select();
+		});
+	}
+
+	function closeLinkPopover(focusEditor = false) {
+		linkPopover = null;
+		if (focusEditor) editor?.view.focus();
+	}
+
+	function normalizeHref(raw: string) {
+		const value = raw.trim();
+		if (!value) return '';
+		if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return value;
+		return `https://${value}`;
+	}
+
+	function applyLinkPopover() {
+		const ed = editor;
+		const pop = linkPopover;
+		if (!ed || !pop) return;
+		const value = linkValue.trim();
+		if (!value) {
+			closeLinkPopover(true);
+			return;
+		}
+		const { state } = ed;
+		if (pop.to > state.doc.content.size) {
+			closeLinkPopover();
+			return;
+		}
+		if (pop.kind === 'wiki') {
+			// wikiLink は「マークしたテキスト＝リンク先のタイトル」。タイトルを書き換える
+			const mark = state.schema.marks.wikiLink?.create();
+			if (!mark) {
+				closeLinkPopover();
+				return;
+			}
+			const tr = state.tr.replaceWith(pop.from, pop.to, state.schema.text(value, [mark]));
+			ed.view.dispatch(tr);
+			ed.view.focus();
+			closeLinkPopover();
+			return;
+		}
+		const href = normalizeHref(value);
+		ed.chain().focus().setTextSelection({ from: pop.from, to: pop.to }).setLink({ href }).run();
+		closeLinkPopover();
+	}
+
+	function removeLinkFromPopover() {
+		const ed = editor;
+		const pop = linkPopover;
+		if (!ed || !pop) return;
+		if (pop.kind === 'new') {
+			closeLinkPopover(true);
+			return;
+		}
+		const { state } = ed;
+		if (pop.to > state.doc.content.size) {
+			closeLinkPopover();
+			return;
+		}
+		if (pop.kind === 'wiki') {
+			ed.chain()
+				.focus()
+				.setTextSelection({ from: pop.from, to: pop.to })
+				.unsetMark('wikiLink')
+				.run();
+		} else {
+			ed.chain()
+				.focus()
+				.setTextSelection({ from: pop.from, to: pop.to })
+				.extendMarkRange('link')
+				.unsetLink()
+				.run();
+		}
+		closeLinkPopover();
+	}
+
+	function openLinkFromPopover() {
+		const pop = linkPopover;
+		if (!pop) return;
+		if (pop.kind === 'wiki') {
+			openNoteByTitle(linkValue.trim());
+			closeLinkPopover();
+			return;
+		}
+		if (pop.kind === 'link') {
+			const href = normalizeHref(linkValue);
+			if (/^https?:\/\//i.test(href)) window.open(href, '_blank', 'noopener,noreferrer');
+		}
+	}
+
+	/** ノートタイトルからノートを開く（wikiLinkのCtrl+クリック・ポップオーバーの「開く」で共用） */
+	function openNoteByTitle(title: string) {
+		if (!title) return;
+		fetch(`/api/notes/embed?title=${encodeURIComponent(title)}`)
+			.then((res) => {
+				if (res.ok) return res.json() as Promise<{ id?: string }>;
+				throw new Error('Not found');
+			})
+			.then((data) => {
+				if (data && data.id) goto(`/home/note/${data.id}`);
+			})
+			.catch(() => showToast('リンク先のノートが見つかりませんでした', 'error'));
+	}
+
+	// ポップオーバー外のクリックで閉じる
+	$effect(() => {
+		if (!linkPopover || typeof window === 'undefined') return;
+		const handler = (e: MouseEvent) => {
+			const target = e.target as HTMLElement | null;
+			if (target?.closest('.link-popover')) return;
+			closeLinkPopover();
+		};
+		document.addEventListener('mousedown', handler);
+		return () => document.removeEventListener('mousedown', handler);
+	});
+
+	// --- スラッシュコマンド（/ でブロック挿入メニュー） ---
+
+	function syncSlashMenu(ed: Editor) {
+		if (!editable || !ed.isEditable) {
+			slashMenu = null;
+			return;
+		}
+		const { state } = ed;
+		const { from, empty } = state.selection;
+		if (!empty) {
+			slashMenu = null;
+			return;
+		}
+		const resolved = state.doc.resolve(from);
+		const parent = resolved.parent;
+		if (!parent.isTextblock || parent.type.name === 'codeBlock') {
+			slashMenu = null;
+			return;
+		}
+		// ブロックの末尾にカーソルがあり、ブロックが「/」で始まり空白を含まない時だけ
+		if (resolved.parentOffset !== parent.content.size) {
+			slashMenu = null;
+			return;
+		}
+		const query = matchSlashQuery(parent.textBetween(0, resolved.parentOffset, '\n'));
+		if (query === null) {
+			slashMenu = null;
+			return;
+		}
+		const items = filterSlashCommands(query);
+		if (items.length === 0) {
+			slashMenu = null;
+			return;
+		}
+		let coords: { bottom: number; left: number };
+		try {
+			coords = ed.view.coordsAtPos(from);
+		} catch {
+			slashMenu = null;
+			return;
+		}
+		const width = 260;
+		slashMenu = {
+			query,
+			items,
+			index:
+				slashMenu && slashMenu.query === query ? Math.min(slashMenu.index, items.length - 1) : 0,
+			top: Math.max(8, Math.min(coords.bottom + 6, window.innerHeight - 320)),
+			left: Math.max(8, Math.min(coords.left, window.innerWidth - width - 8))
+		};
+	}
+
+	function selectSlashCommand(item: SlashCommand) {
+		const ed = editor;
+		if (!ed || !slashMenu) return;
+		const { state } = ed;
+		const resolved = state.selection.$from;
+		const depth = resolved.depth;
+		const blockPos = resolved.before(depth);
+		const blockStart = resolved.start(depth);
+		const cursor = state.selection.from;
+		slashMenu = null;
+
+		// 「/クエリ」を消してから挿入する
+		ed.chain().focus().deleteRange({ from: blockStart, to: cursor }).run();
+
+		if (item.id === 'divider') {
+			ed.chain().focus().setHorizontalRule().run();
+			return;
+		}
+		if (item.id === 'image') {
+			handleImageButtonClick();
+			return;
+		}
+		activeBlockPos = blockPos;
+		convertBlock(item.id);
+	}
+
+	// 選択範囲が動いた／変わったらツールバーを追従させる
+	$effect(() => {
+		if (!selectionToolbar || typeof window === 'undefined') return;
+		const hide = () => (selectionToolbar = null);
+		window.addEventListener('scroll', hide, true);
+		window.addEventListener('resize', hide);
+		return () => {
+			window.removeEventListener('scroll', hide, true);
+			window.removeEventListener('resize', hide);
+		};
+	});
+
+	// --- 表の操作バー（カーソルが表のセル内にあるときだけ表示） ---
+	let selectionToolbar = $state<{ top: number; left: number; docked: boolean } | null>(null);
+	let slashMenu = $state<{
+		query: string;
+		items: SlashCommand[];
+		index: number;
+		top: number;
+		left: number;
+	} | null>(null);
+	type LinkPopoverKind = 'link' | 'wiki' | 'new';
+	let linkPopover = $state<{
+		kind: LinkPopoverKind;
+		from: number;
+		to: number;
+		top: number;
+		left: number;
+	} | null>(null);
+	let linkValue = $state('');
+	let linkInputEl = $state<HTMLInputElement>();
+
+	type TableOp = { id: TableOperationId; label: string; paths: string[]; divider?: boolean };
+
+	type TableBarState = { top: number; left: number; rows: number; cols: number };
+
+	// Heroiconsの線画（stroke）を基準にした24x24のパス。表の帯＋矢印で追加系、帯＋×で削除系。
+	const tableOps: TableOp[] = [
+		{
+			id: 'addRowBefore',
+			label: '行を上に追加',
+			paths: ['M3.75 3.75h16.5', 'M12 20.25V9.75', 'M8.25 13.5 12 9.75l3.75 3.75']
+		},
+		{
+			id: 'addRowAfter',
+			label: '行を下に追加',
+			paths: ['M3.75 20.25h16.5', 'M12 3.75v10.5', 'M8.25 10.5 12 14.25l3.75-3.75']
+		},
+		{
+			id: 'addColumnBefore',
+			label: '列を左に追加',
+			paths: ['M3.75 3.75v16.5', 'M20.25 12H9.75', 'M13.5 8.25 9.75 12l3.75 3.75']
+		},
+		{
+			id: 'addColumnAfter',
+			label: '列を右に追加',
+			paths: ['M20.25 3.75v16.5', 'M3.75 12h10.5', 'M10.5 8.25 14.25 12l-3.75 3.75']
+		},
+		{
+			id: 'deleteRow',
+			label: '行を削除',
+			paths: ['M4.5 8.25h15v7.5h-15z', 'M9.75 10.75l4.5 4.5', 'M14.25 10.75l-4.5 4.5'],
+			divider: true
+		},
+		{
+			id: 'deleteColumn',
+			label: '列を削除',
+			paths: ['M8.25 4.5h7.5v15h-7.5z', 'M10.2 10.2l3.6 3.6', 'M13.8 10.2l-3.6 3.6']
+		},
+		{
+			id: 'deleteTable',
+			label: '表を削除',
+			paths: [
+				'M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0'
+			]
+		}
+	];
+
+	const TABLE_BAR_WIDTH = 244;
+	const TABLE_BAR_HEIGHT = 32;
+
+	let tableBar = $state<TableBarState | null>(null);
+
+	/** カーソル位置に対応するDOM上のtable要素を返す */
+	function tableElementAt(ed: Editor, pos: number): HTMLElement | null {
+		const at = ed.view.domAtPos(pos);
+		const node: Node | null = at.node;
+		const el =
+			node && node.nodeType === Node.TEXT_NODE
+				? (node.parentElement as HTMLElement | null)
+				: (node as HTMLElement | null);
+		return el?.closest('table') ?? null;
+	}
+
+	/** 表の中にカーソルがあるときだけ操作バーの位置と行列数を更新する */
+	function syncTableBar(ed: Editor) {
+		if (!editable || typeof window === 'undefined') {
+			tableBar = null;
+			return;
+		}
+		const info = activeTableInfo(ed);
+		if (!info) {
+			tableBar = null;
+			return;
+		}
+		const el = tableElementAt(ed, ed.state.selection.from);
+		if (!el) {
+			tableBar = null;
+			return;
+		}
+		const rect = el.getBoundingClientRect();
+		const above = rect.top - TABLE_BAR_HEIGHT - 6;
+		const below = rect.bottom + 6;
+		const top =
+			above >= 4 ? above : Math.max(4, Math.min(below, window.innerHeight - TABLE_BAR_HEIGHT - 4));
+		const maxLeft = Math.max(8, window.innerWidth - TABLE_BAR_WIDTH - 8);
+		tableBar = {
+			top,
+			left: Math.max(8, Math.min(rect.left, maxLeft)),
+			rows: info.rows,
+			cols: info.cols
+		};
+	}
+
+	function runTableOp(id: TableOperationId) {
+		if (!editor || !editable) return;
+		if (id === 'deleteTable') {
+			// 表を消しても空の段落が残るようにする（本文が空にならない）
+			deleteTableWithEmptyParagraph(editor);
+			syncTableBar(editor);
+			return;
+		}
+		const chain = editor.chain().focus();
+		switch (id) {
+			case 'addRowBefore':
+				chain.addRowBefore().run();
+				break;
+			case 'addRowAfter':
+				chain.addRowAfter().run();
+				break;
+			case 'addColumnBefore':
+				chain.addColumnBefore().run();
+				break;
+			case 'addColumnAfter':
+				chain.addColumnAfter().run();
+				break;
+			case 'deleteRow':
+				chain.deleteRow().run();
+				break;
+			case 'deleteColumn':
+				chain.deleteColumn().run();
+				break;
+		}
+		syncTableBar(editor);
+	}
+
+	// スクロール・リサイズでバーが表からずれないように追従させる
+	$effect(() => {
+		if (!tableBar || typeof window === 'undefined') return;
+		const reposition = () => {
+			if (editor) syncTableBar(editor);
+		};
+		window.addEventListener('scroll', reposition, true);
+		window.addEventListener('resize', reposition);
+		return () => {
+			window.removeEventListener('scroll', reposition, true);
+			window.removeEventListener('resize', reposition);
+		};
+	});
 
 	async function handleFileInputChange(e: Event) {
 		const input = e.target as HTMLInputElement;
@@ -194,6 +832,8 @@
 	let showBlockMenu = $state(false);
 	let blockMenuPos = $state({ top: 0, left: 0 });
 	let activeBlockPos = $state<number | null>(null);
+	// ハンドルが指しているノードの入れ子の深さ（0=最上位のブロック、1以上=リスト項目など）
+	let activeBlockDepth = 0;
 
 	const blockTypes = [
 		{ id: 'paragraph', label: 'テキスト' },
@@ -297,21 +937,91 @@
 			.replace(/'/g, '&#39;');
 	}
 
+	/** カーソル位置のリンクURLをカードにする（チップのボタンから呼ぶ） */
+	function convertChipToCard() {
+		const chip = bookmarkChip;
+		const ed = editor;
+		bookmarkChip = null;
+		clearTimeout(bookmarkChipTimer);
+		if (!chip || !ed) return;
+
+		const maxPos = ed.state.doc.content.size;
+		const inside = Math.min(Math.max(chip.from + 1, 0), maxPos);
+		const resolvedPos = ed.state.doc.resolve(inside);
+		let depth = resolvedPos.depth;
+		while (depth > 0 && resolvedPos.node(depth).type.name !== 'paragraph') depth -= 1;
+		if (resolvedPos.node(depth).type.name !== 'paragraph') return;
+
+		replaceBlockWithBookmarkCard(ed, resolvedPos.before(depth), chip.url, chip.title);
+	}
+
+	/** 貼り付けたURLの横に出す「カードにする」チップ */
+	function showBookmarkChip(from: number, to: number, url: string, title: string) {
+		const ed = editor;
+		if (!ed) return;
+		let coords: { left: number; bottom: number; top: number } | null = null;
+		try {
+			coords = ed.view.coordsAtPos(Math.min(to, ed.state.doc.content.size));
+		} catch {
+			coords = null;
+		}
+		if (!coords) return;
+		const below = coords.bottom + 6;
+		// 画面下にはみ出す場合は上に出す
+		const y = below > window.innerHeight - 48 ? Math.max(8, coords.top - 40) : below;
+		const x = Math.min(Math.max(8, coords.left), Math.max(8, window.innerWidth - 220));
+		bookmarkChip = { x, y, url, title, from, to };
+		bookmarkChipShownAt = Date.now();
+		clearTimeout(bookmarkChipTimer);
+		bookmarkChipTimer = setTimeout(() => (bookmarkChip = null), 10_000);
+	}
+
+	/** 空の段落に貼ったURLをカードとして挿入し、タイトルが取れたら反映する */
+	async function insertBookmarkCard(url: string) {
+		const ed = editor;
+		if (!ed) return;
+
+		insertBookmarkCardAtSelection(ed, url);
+
+		const preview = await fetchLinkPreview(url);
+		if (!preview?.title || editor !== ed) return;
+
+		// 取得待ちの間にユーザーが編集していたら触らない（同じURLのカードが残っている時だけ）
+		setBookmarkTitle(ed, url, preview.title);
+	}
+
 	/**
-	 * URLを貼った時にページタイトルを取得して [タイトル](URL) に差し替える。
-	 * 先に素のURLテキストを挿入しておくので、取得できなければそのまま（既存挙動を壊さない）。
-	 * 取得結果は fetchLinkTitle 側でキャッシュされる。
+	 * URLを貼った時の処理。
+	 * - 空の段落に貼った（＝URL単独行になる）→ ブックマークカード
+	 * - 文中に貼った → 従来どおり [タイトル](URL) に差し替え、横に「カードにする」チップを出す
+	 * 取得できなければ素のURL／URLテキストのまま（既存挙動を壊さない）。
+	 * 取得結果は fetchLinkTitle / fetchLinkPreview 側でキャッシュされる。
 	 */
 	async function insertUrlWithTitle(url: string) {
 		const ed = editor;
 		if (!ed) return;
+
+		const anchorBlock = ed.state.selection.$from.parent;
+		if (anchorBlock.type.name === 'paragraph' && anchorBlock.content.size === 0) {
+			void insertBookmarkCard(url);
+			return;
+		}
+
 		const insertAt = ed.state.selection.from;
+		// 段落以外（リスト項目・見出し等）ではカードにできないのでチップも出さない
+		const canCardify = anchorBlock.type.name === 'paragraph';
 
 		// 取得を待たずにURLを挿入する（失敗時＝URLテキストのまま、が既定の挙動）
 		ed.chain().focus().insertContent(`${url} `).run();
 
 		const title = await fetchLinkTitle(url);
-		if (!title || editor !== ed) return;
+		if (editor !== ed) return;
+
+		if (!title) {
+			// タイトルが取れなくてもカードにはできる（素のURL範囲を対象にチップを出す）
+			if (canCardify) showBookmarkChip(insertAt, insertAt + url.length, url, '');
+			return;
+		}
 
 		// 取得待ちの間にユーザーが編集していたら触らない（同じ位置にURLが残っている時だけ差し替え）
 		const { doc } = ed.state;
@@ -326,6 +1036,8 @@
 				`<a href="${escapeHtml(url)}">${escapeHtml(title)}</a>`
 			)
 			.run();
+
+		showBookmarkChip(insertAt, insertAt + title.length, url, title);
 	}
 
 	/** 短い通知を4秒表示する */
@@ -509,11 +1221,12 @@
 		const { view } = editor;
 		const { from } = view.state.selection;
 		const coords = view.coordsAtPos(from);
-		const editorRect = element.getBoundingClientRect();
-		suggestionPos = {
-			top: coords.bottom - editorRect.top + 4,
-			left: coords.left - editorRect.left
-		};
+		// ポップアップは absolute なので、実際の containing block（element を包む relative ラッパー）基準で計算する
+		suggestionPos = computeSuggestionPosition({
+			cursor: coords,
+			container: suggestionContainerOrigin(element),
+			viewportWidth: window.innerWidth
+		});
 	}
 
 	function selectSuggestion(suggestion: Suggestion) {
@@ -521,11 +1234,11 @@
 		const { state } = editor;
 		const { from } = state.selection;
 		const textBefore = state.doc.textBetween(Math.max(0, from - 50), from, '\n');
-		const match = textBefore.match(/(!?)\[\[([^\]\n]*)$/);
-		if (!match) return;
+		const trigger = matchNoteLinkTrigger(textBefore);
+		if (!trigger) return;
 
-		const isEmbed = match[1] === '!';
-		const deleteFrom = from - match[0].length;
+		const isEmbed = trigger.kind === 'embed';
+		const deleteFrom = from - trigger.length;
 
 		if (isEmbed) {
 			// 埋め込みノードとして挿入する（Tiptapのコマンドでブロック分割を安全に行う）
@@ -560,6 +1273,29 @@
 	}
 
 	function handleKeyDown(e: KeyboardEvent): boolean {
+		// IME変換中のEnter等はメニュー確定に使わない（日本語入力の邪魔をしない）
+		if (e.isComposing) return false;
+		// スラッシュコマンドのメニュー操作を最優先で消費する
+		if (slashMenu && slashMenu.items.length > 0) {
+			if (e.key === 'ArrowDown') {
+				e.preventDefault();
+				slashMenu.index = (slashMenu.index + 1) % slashMenu.items.length;
+				return true;
+			} else if (e.key === 'ArrowUp') {
+				e.preventDefault();
+				slashMenu.index = (slashMenu.index - 1 + slashMenu.items.length) % slashMenu.items.length;
+				return true;
+			} else if (e.key === 'Enter') {
+				e.preventDefault();
+				const item = slashMenu.items[slashMenu.index];
+				if (item) selectSlashCommand(item);
+				return true;
+			} else if (e.key === 'Escape') {
+				e.preventDefault();
+				slashMenu = null;
+				return true;
+			}
+		}
 		if (!showSuggestions || suggestions.length === 0) return false;
 		if (e.key === 'ArrowDown') {
 			e.preventDefault();
@@ -587,6 +1323,7 @@
 		try {
 			// Yjs初期化なし（Collaboration無効のため）
 
+			const userDoc = parseContentDoc(doc);
 			// Build extensions array
 			const extensions: Extensions = [
 				StarterKit.configure({
@@ -598,7 +1335,9 @@
 				}),
 				Link.configure({
 					openOnClick: false,
-					autolink: true
+					autolink: true,
+					// [テキスト](URL) を打つ／貼るとリンクになる（Notion風に記法を覚えなくてもリンクにできる）
+					markdownLinks: true
 				}),
 				Image,
 				Table.configure({
@@ -617,6 +1356,19 @@
 				WikiLinkMark,
 				NoteEmbedNode,
 				YoutubeNode,
+				BookmarkNode,
+				RawMarkdownBlock,
+				RawMarkdownInline,
+				Mathematics.configure({
+					katexOptions: { throwOnError: false },
+					inlineOptions: {
+						onClick: (node, pos) => openMathEdit('inline', node, pos)
+					},
+					blockOptions: {
+						onClick: (node, pos) => openMathEdit('block', node, pos)
+					}
+				}),
+				MathInputRules,
 				Markdown
 			];
 
@@ -624,6 +1376,10 @@
 			if (showBlockHandle && editable) {
 				extensions.push(
 					DragHandle.configure({
+						// リスト項目など入れ子のブロックにもハンドルを出す（ドラッグで並び替えできる）
+						nested: {
+							allowedContainers: ['bulletList', 'orderedList', 'taskList']
+						},
 						render: () => {
 							const el = document.createElement('div');
 							el.className = 'block-drag-handle';
@@ -633,6 +1389,8 @@
 							el.addEventListener('click', (e) => {
 								e.preventDefault();
 								e.stopPropagation();
+								// リスト項目などの入れ子ノードはドラッグ移動だけ（種類変更メニューは出さない）
+								if (activeBlockDepth > 0) return;
 								openBlockMenu(el);
 							});
 							return el;
@@ -640,6 +1398,7 @@
 						onNodeChange: ({ node }) => {
 							if (!node || !editor) {
 								activeBlockPos = null;
+								activeBlockDepth = 0;
 								return;
 							}
 							let found = -1;
@@ -650,7 +1409,10 @@
 								}
 								return true;
 							});
-							if (found >= 0) activeBlockPos = found;
+							if (found >= 0) {
+								activeBlockPos = found;
+								activeBlockDepth = editor.state.doc.resolve(found).depth;
+							}
 						}
 					})
 				);
@@ -660,14 +1422,26 @@
 				element: element,
 				editable,
 				extensions,
-				content: normalizeMarkdown(content || ''),
-				contentType: 'markdown',
+				content: userDoc ? userDoc : maskLossyMarkdown(normalizeMarkdown(content || '')),
+				contentType: userDoc ? 'json' : 'markdown',
 				editorProps: {
 					attributes: {
-						class:
-							'prose dark:prose-invert prose-sm sm:prose-base lg:prose-lg xl:prose-xl focus:outline-none max-w-none min-h-[300px] p-4'
+						class: `prose dark:prose-invert prose-sm sm:prose-base lg:prose-lg xl:prose-xl focus:outline-none max-w-none ${minHeightClass} p-4`
 					},
 					handleKeyDown(_, event) {
+						// Ctrl/Cmd + Enter: クイックキャプチャ・返信の保存
+						if (
+							onsubmit &&
+							!event.isComposing &&
+							(event.ctrlKey || event.metaKey) &&
+							!event.shiftKey &&
+							!event.altKey &&
+							event.key === 'Enter'
+						) {
+							event.preventDefault();
+							onsubmit();
+							return true;
+						}
 						// Ctrl/Cmd + Shift + X: 選択範囲を新しいノートに切り出す
 						if (
 							(event.ctrlKey || event.metaKey) &&
@@ -682,27 +1456,32 @@
 						return handleKeyDown(event);
 					},
 					handleClick(view, pos, event) {
-						if (event.ctrlKey || event.metaKey) {
-							const target = event.target as HTMLElement;
-							const link = target.closest('a[data-wiki-link="true"]');
-							if (link) {
+						const target = event.target as HTMLElement;
+						// ノート埋め込み等の非編集ノードの中のリンクには干渉しない
+						if (target.closest('[contenteditable="false"]')) return false;
+						const wiki = target.closest('a[data-wiki-link="true"]');
+						if (wiki) {
+							if (event.ctrlKey || event.metaKey) {
 								event.preventDefault();
-								const title = link.textContent;
-								if (title) {
-									fetch(`/api/notes/embed?title=${encodeURIComponent(title)}`)
-										.then((res) => {
-											if (res.ok) return res.json() as Promise<{ id?: string }>;
-											throw new Error('Not found');
-										})
-										.then((data) => {
-											if (data && data.id) {
-												goto(`/home/note/${data.id}`);
-											}
-										})
-										.catch((err) => console.error('Failed to open Note:', err));
+								openNoteByTitle(wiki.textContent ?? '');
+								return true;
+							}
+							// クリックでリンク編集ポップオーバーを開く（カーソルも置く）
+							if (editable) openLinkPopoverFromElement(wiki, pos);
+							return false;
+						}
+						const anchor = target.closest('a[href]');
+						if (anchor) {
+							const href = anchor.getAttribute('href') ?? '';
+							if (event.ctrlKey || event.metaKey) {
+								event.preventDefault();
+								if (/^https?:\/\//i.test(href)) {
+									window.open(href, '_blank', 'noopener,noreferrer');
 								}
 								return true;
 							}
+							if (editable) openLinkPopoverFromElement(anchor, pos);
+							return false;
 						}
 						return false;
 					},
@@ -762,19 +1541,32 @@
 						return true;
 					}
 				},
+				// エディタから離れたら操作バーを消す（編集中の表にだけ出す）
+				onBlur() {
+					tableBar = null;
+					setTimeout(() => {
+						if (typeof document === 'undefined') return;
+						const active = document.activeElement as HTMLElement | null;
+						if (active?.closest('.link-popover') || active?.closest('.selection-toolbar')) return;
+						selectionToolbar = null;
+					}, 120);
+				},
 				onSelectionUpdate: ({ editor: e }) => {
-					const { from, to } = e.state.selection;
-					hasSelection = from !== to && e.state.doc.textBetween(from, to, ' ').trim().length > 0;
+					syncSelectionToolbar(e);
+					syncSlashMenu(e);
+					syncTableBar(e);
 				},
 				onTransaction: ({ editor: e }) => {
 					// トランザクションのたびにサジェスト状態を更新
 					if (!editable) return;
+					syncSelectionToolbar(e);
+					syncSlashMenu(e);
 					const { state } = e;
 					const { from } = state.selection;
 					const textBefore = state.doc.textBetween(Math.max(0, from - 50), from, '\n');
-					const match = textBefore.match(/(!?)\[\[([^\]\n]*)$/);
-					if (match) {
-						const query = match[2];
+					const trigger = matchNoteLinkTrigger(textBefore);
+					if (trigger) {
+						const query = trigger.query;
 						updateSuggestionPosition();
 						showSuggestions = true;
 						if (query !== suggestionQuery) {
@@ -787,14 +1579,22 @@
 					}
 				},
 				onUpdate: ({ editor: e }) => {
+					// 貼り付けた直後以外の編集でチップを引っ込める
+					if (bookmarkChip && Date.now() - bookmarkChipShownAt > 400) {
+						bookmarkChip = null;
+						clearTimeout(bookmarkChipTimer);
+					}
 					// Use Tiptap Markdown natively to export clean MD
-					const md = normalizeMarkdown(e.getMarkdown());
+					const md = toStoredMarkdown(e.getMarkdown());
 					lastSyncedMarkdown = md;
+					syncTableBar(e);
 					// 親への通知はonchange経由のみ（contentは読み取り専用prop）
 
 					if (onchange) {
 						const html = e.getHTML();
-						onchange({ markdown: md, html });
+						// 編集の正本（JSONドキュメント）。Markdownはそこから生成した派生
+						const doc = JSON.stringify(e.getJSON());
+						onchange({ markdown: md, html, doc });
 					}
 				}
 			});
@@ -805,9 +1605,17 @@
 				w.__sznmEditors = [...(w.__sznmEditors ?? []), editor];
 				w.__sznmEditor = editor;
 			}
-			lastSyncedMarkdown = normalizeMarkdown(editor.getMarkdown());
 			// 既存メモにURLだけ書かれている場合は埋め込みノードに変換する
 			normalizeYoutubeBlocks(editor);
+			// リンクだけの段落はブックマークカードとして表示する（保存内容は変えない）
+			normalizeBookmarkBlocks(editor);
+			applyMarkdownEscapePolicy(
+				(editor.storage as unknown as { markdown?: { manager?: unknown } }).markdown?.manager
+			);
+			lastSyncedMarkdown = toStoredMarkdown(editor.getMarkdown());
+			if (autofocus) {
+				editor?.commands.focus('end');
+			}
 		} catch (error) {
 			console.error('Editor init error:', error);
 			alert('エディタの読み込みに失敗しました: ' + (error as Error).message);
@@ -815,7 +1623,7 @@
 	});
 
 	export function getMarkdownContent() {
-		return editor ? editor.getMarkdown() : content;
+		return editor ? toStoredMarkdown(editor.getMarkdown()) : (content ?? '');
 	}
 
 	export function getHTMLContent() {
@@ -828,6 +1636,7 @@
 		}
 		clearTimeout(debounceTimer);
 		clearTimeout(toastTimer);
+		clearTimeout(bookmarkChipTimer);
 	});
 
 	$effect(() => {
@@ -840,15 +1649,18 @@
 
 	$effect(() => {
 		if (editor && content !== undefined && !isUpdatingInternal) {
-			const normalizedIncoming = normalizeMarkdown(content);
-			const normalizedEditor = normalizeMarkdown(editor.getMarkdown());
+			const normalizedIncoming = toStoredMarkdown(content);
+			const normalizedEditor = toStoredMarkdown(editor.getMarkdown());
 
 			// Skip internal echo updates and only apply true external changes.
 			if (normalizedIncoming !== normalizedEditor && normalizedIncoming !== lastSyncedMarkdown) {
 				isUpdatingInternal = true;
 				lastSyncedMarkdown = normalizedIncoming;
-				editor.commands.setContent(normalizedIncoming, { contentType: 'markdown' });
+				editor.commands.setContent(maskLossyMarkdown(normalizeMarkdown(content)), {
+					contentType: 'markdown'
+				});
 				normalizeYoutubeBlocks(editor);
+				normalizeBookmarkBlocks(editor);
 				setTimeout(() => {
 					isUpdatingInternal = false;
 				}, 10);
@@ -859,9 +1671,17 @@
 
 <svelte:window
 	onkeydown={(e) => {
+		if (mathEdit && e.key === 'Escape') {
+			e.preventDefault();
+			closeMathEdit();
+		}
 		if (showExtractDialog && e.key === 'Escape') {
 			e.preventDefault();
 			closeExtractDialog();
+		}
+		if (bookmarkChip && e.key === 'Escape') {
+			bookmarkChip = null;
+			clearTimeout(bookmarkChipTimer);
 		}
 	}}
 />
@@ -869,110 +1689,308 @@
 <div
 	class="focus-within:border-primary focus-within:ring-primary bg-base-100 border-base-300 relative rounded-md border shadow-sm focus-within:ring-1"
 >
-	<!-- 画像アップロードボタン（編集モードのみ表示） -->
-	{#if editable}
-		<div class="border-base-300 flex items-center gap-1 border-b px-2 py-1">
+	<!-- ファイル選択（非表示）: スラッシュメニューの「画像」から開く -->
+	<input
+		bind:this={fileInputEl}
+		type="file"
+		accept="image/*"
+		class="hidden"
+		onchange={handleFileInputChange}
+	/>
+
+	<div bind:this={element} class="w-full"></div>
+
+	<!-- スラッシュコマンド（/ でブロック挿入） -->
+	{#if editable && slashMenu}
+		<div
+			class="slash-menu border-base-300 bg-base-100 fixed z-[100] w-[260px] overflow-hidden rounded-lg border py-1 shadow-lg"
+			style="top: {slashMenu.top}px; left: {slashMenu.left}px;"
+			role="listbox"
+			aria-label="ブロックを挿入"
+			data-testid="slash-menu"
+		>
+			{#each slashMenu.items as item, i (item.id)}
+				<button
+					type="button"
+					class="slash-menu-item flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm
+						{i === slashMenu.index ? 'bg-base-200' : 'hover:bg-base-200'}"
+					role="option"
+					aria-selected={i === slashMenu.index}
+					data-command={item.id}
+					onmousedown={(e) => {
+						e.preventDefault();
+						selectSlashCommand(item);
+					}}
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						class="h-4 w-4 shrink-0 opacity-70"
+						fill="none"
+						viewBox="0 0 24 24"
+						stroke="currentColor"
+						stroke-width="1.6"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						{#each item.paths as d (d)}
+							<path {d} />
+						{/each}
+					</svg>
+					<span>{item.label}</span>
+				</button>
+			{/each}
+		</div>
+	{/if}
+
+	<!-- 選択バブルツールバー（テキスト選択時に出る） -->
+	{#if editable && selectionToolbar}
+		<div
+			class="selection-toolbar border-base-300 bg-base-100 fixed z-[95] flex items-center gap-0.5 rounded-lg border px-1 py-0.5 shadow-lg"
+			style={selectionToolbar.docked
+				? keyboardInset > 0
+					? `bottom: calc(0.5rem + ${keyboardInset}px); left: 50%; transform: translateX(-50%);`
+					: 'bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%);'
+				: `top: ${selectionToolbar.top}px; left: ${selectionToolbar.left}px;`}
+			role="toolbar"
+			aria-label="文字の書式"
+			data-testid="selection-toolbar"
+		>
 			<button
 				type="button"
-				onclick={handleImageButtonClick}
-				disabled={isUploading}
-				class="btn btn-ghost btn-sm tooltip tooltip-bottom gap-1"
-				data-tip="画像を挿入"
-				title="画像をアップロード"
-				aria-label="画像をアップロード"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0 {editor?.isActive('bold') ? 'text-primary' : ''}"
+				title="太字 (Ctrl+B)"
+				aria-label="太字"
+				onmousedown={(e) => e.preventDefault()}
+				onclick={() => runInline('bold')}
 			>
-				{#if isUploading}
-					<span class="loading loading-spinner loading-xs"></span>
-					<span class="text-xs">{uploadProgress}%</span>
-				{:else}
-					<!-- Image icon -->
+				<span class="text-sm font-bold">B</span>
+			</button>
+			<button
+				type="button"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0 {editor?.isActive('italic') ? 'text-primary' : ''}"
+				title="斜体 (Ctrl+I)"
+				aria-label="斜体"
+				onmousedown={(e) => e.preventDefault()}
+				onclick={() => runInline('italic')}
+			>
+				<span class="text-sm italic">I</span>
+			</button>
+			<button
+				type="button"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0 {editor?.isActive('strike') ? 'text-primary' : ''}"
+				title="打ち消し線"
+				aria-label="打ち消し線"
+				onmousedown={(e) => e.preventDefault()}
+				onclick={() => runInline('strike')}
+			>
+				<span class="text-sm line-through">S</span>
+			</button>
+			<button
+				type="button"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0 {editor?.isActive('code') ? 'text-primary' : ''}"
+				title="インラインコード"
+				aria-label="インラインコード"
+				onmousedown={(e) => e.preventDefault()}
+				onclick={() => runInline('code')}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="h-4 w-4"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke="currentColor"
+					stroke-width="1.6"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13 5l-2 14" />
+				</svg>
+			</button>
+			<span class="bg-base-300 mx-0.5 h-4 w-px" aria-hidden="true"></span>
+			<button
+				type="button"
+				class="btn btn-ghost btn-xs h-7 w-7 p-0 {editor?.isActive('link') ? 'text-primary' : ''}"
+				title="リンク"
+				aria-label="リンク"
+				data-testid="selection-toolbar-link"
+				onmousedown={(e) => e.preventDefault()}
+				onclick={openLinkPopoverForSelection}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="h-4 w-4"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke="currentColor"
+					stroke-width="1.6"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path
+						d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244"
+					/>
+				</svg>
+			</button>
+			<button
+				type="button"
+				class="btn btn-ghost btn-xs h-7 gap-1 px-1.5"
+				title="選択範囲を新しいノートに切り出す (Ctrl+Shift+X)"
+				aria-label="選択範囲を新しいノートに切り出す"
+				data-testid="selection-toolbar-extract"
+				onmousedown={(e) => e.preventDefault()}
+				onclick={openExtractDialog}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="h-4 w-4"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke="currentColor"
+					stroke-width="1.6"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
+					<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />
+				</svg>
+				<span class="text-xs">切り出し</span>
+			</button>
+		</div>
+	{/if}
+
+	<!-- リンク編集ポップオーバー（リンクをクリック / 選択ツールバーの「リンク」） -->
+	{#if editable && linkPopover}
+		<form
+			class="link-popover border-base-300 bg-base-100 fixed z-[110] flex items-center gap-1 rounded-lg border p-1.5 shadow-lg"
+			style="top: {linkPopover.top}px; left: {linkPopover.left}px;"
+			onsubmit={(e) => {
+				e.preventDefault();
+				applyLinkPopover();
+			}}
+			data-testid="link-popover"
+		>
+			<input
+				bind:this={linkInputEl}
+				bind:value={linkValue}
+				class="input input-bordered input-xs w-52 text-sm"
+				placeholder={linkPopover.kind === 'wiki' ? 'ノートのタイトル' : 'https://example.com'}
+				aria-label={linkPopover.kind === 'wiki' ? 'リンク先のノート' : 'リンク先のURL'}
+				onkeydown={(e) => {
+					if (e.isComposing) return;
+					if (e.key === 'Enter') {
+						e.preventDefault();
+						applyLinkPopover();
+					} else if (e.key === 'Escape') {
+						e.preventDefault();
+						e.stopPropagation();
+						closeLinkPopover(true);
+					}
+				}}
+			/>
+			{#if linkPopover.kind !== 'new'}
+				<button
+					type="button"
+					class="btn btn-ghost btn-xs"
+					title="リンク先を開く"
+					onclick={openLinkFromPopover}
+				>
+					開く
+				</button>
+				<button
+					type="button"
+					class="btn btn-ghost btn-xs"
+					title="リンクを解除"
+					onclick={removeLinkFromPopover}
+				>
+					解除
+				</button>
+			{/if}
+			<button type="submit" class="btn btn-primary btn-xs">適用</button>
+		</form>
+	{/if}
+
+	<!-- 貼り付けたURLの横に出す「ブックマークカードにする」チップ -->
+	{#if editable && bookmarkChip}
+		<div
+			class="bookmark-chip border-base-300 bg-base-100 fixed z-[95] flex items-center gap-1 rounded-lg border px-1.5 py-1 shadow-md"
+			style="top: {bookmarkChip.y}px; left: {bookmarkChip.x}px;"
+			data-testid="bookmark-chip"
+		>
+			<button
+				type="button"
+				class="btn btn-ghost btn-xs gap-1"
+				title="ブックマークとして貼り付ける"
+				aria-label="ブックマークとして貼り付ける"
+				onmousedown={(e) => e.preventDefault()}
+				onclick={convertChipToCard}
+			>
+				<svg
+					xmlns="http://www.w3.org/2000/svg"
+					class="h-3.5 w-3.5"
+					fill="none"
+					viewBox="0 0 24 24"
+					stroke="currentColor"
+					aria-hidden="true"
+				>
+					<path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M6 4h12a1 1 0 011 1v15l-7-4-7 4V5a1 1 0 011-1z"
+					/>
+				</svg>
+				<span class="text-xs">カードにする</span>
+			</button>
+		</div>
+	{/if}
+
+	<!-- 表の操作バー: カーソルが表のセル内にあるときだけ描画する -->
+	{#if editable && tableBar}
+		<div
+			class="table-ops-bar border-base-300 bg-base-100 fixed z-[90] flex items-center gap-0.5 rounded-lg border px-1 py-0.5 shadow-md"
+			style="top: {tableBar.top}px; left: {tableBar.left}px;"
+			role="toolbar"
+			aria-label="表の操作"
+			data-testid="table-ops-bar"
+			data-rows={tableBar.rows}
+			data-cols={tableBar.cols}
+		>
+			{#each tableOps as op (op.id)}
+				{#if op.divider}
+					<span class="bg-base-300 mx-0.5 h-4 w-px" aria-hidden="true"></span>
+				{/if}
+				<button
+					type="button"
+					class="btn btn-ghost btn-xs h-7 w-7 p-0"
+					title={op.label}
+					aria-label={op.label}
+					data-table-op={op.id}
+					disabled={isTableOperationDisabled(op.id, tableBar)}
+					onmousedown={(e) => e.preventDefault()}
+					onclick={() => runTableOp(op.id)}
+				>
 					<svg
 						xmlns="http://www.w3.org/2000/svg"
 						class="h-4 w-4"
 						fill="none"
 						viewBox="0 0 24 24"
 						stroke="currentColor"
+						stroke-width="1.6"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
 					>
-						<path
-							stroke-linecap="round"
-							stroke-linejoin="round"
-							stroke-width="2"
-							d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-						/>
+						{#each op.paths as d (d)}
+							<path {d} />
+						{/each}
 					</svg>
-					<span class="hidden text-xs sm:inline">画像</span>
-				{/if}
-			</button>
-
-			<button
-				type="button"
-				onclick={openExtractDialog}
-				onmousedown={(e) => e.preventDefault()}
-				disabled={!hasSelection}
-				class="btn btn-ghost btn-sm tooltip tooltip-bottom gap-1"
-				data-tip="選択範囲を新しいノートに切り出す（Ctrl+Shift+X）"
-				title="選択範囲をノートに切り出す"
-				aria-label="選択範囲を新しいノートに切り出す"
-			>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					class="h-4 w-4"
-					fill="none"
-					viewBox="0 0 24 24"
-					stroke="currentColor"
-					aria-hidden="true"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"
-					/>
-				</svg>
-				<span class="hidden text-xs sm:inline">切り出し</span>
-			</button>
-
-			<button
-				type="button"
-				onclick={insertTableFromToolbar}
-				onmousedown={(e) => e.preventDefault()}
-				disabled={!editable}
-				class="btn btn-ghost btn-sm tooltip tooltip-bottom gap-1"
-				data-tip="表を挿入（3x3）"
-				title="表を挿入"
-				aria-label="表を挿入"
-			>
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					class="h-4 w-4"
-					fill="none"
-					viewBox="0 0 24 24"
-					stroke="currentColor"
-					aria-hidden="true"
-				>
-					<path
-						stroke-linecap="round"
-						stroke-linejoin="round"
-						stroke-width="2"
-						d="M4 5h16v14H4zM4 10h16M4 15h16M9 5v14M15 5v14"
-					/>
-				</svg>
-				<span class="hidden text-xs sm:inline">表</span>
-			</button>
-
-			<span class="text-base-content/40 text-xs"> 画像のペースト・ドロップも対応 </span>
+				</button>
+			{/each}
 		</div>
-		<!-- ファイル選択（非表示） -->
-		<input
-			bind:this={fileInputEl}
-			type="file"
-			accept="image/*"
-			class="hidden"
-			onchange={handleFileInputChange}
-		/>
 	{/if}
-
-	<div bind:this={element} class="w-full"></div>
 
 	{#if showBlockMenu}
 		<div
@@ -1092,6 +2110,57 @@
 		</div>
 	{/if}
 
+	<!-- 数式のTeX編集ダイアログ -->
+	{#if mathEdit}
+		<div
+			class="modal modal-open z-[200]"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="math-dialog-title"
+			data-testid="math-edit-dialog"
+		>
+			<form
+				class="modal-box border-base-200/70 max-w-lg border"
+				onsubmit={(e) => {
+					e.preventDefault();
+					confirmMathEdit();
+				}}
+			>
+				<h3 id="math-dialog-title" class="text-base font-bold">
+					{mathEdit.kind === 'inline' ? 'インライン数式を編集' : 'ブロック数式を編集'}
+				</h3>
+				<p class="text-base-content/60 mt-1 text-xs">
+					TeX（LaTeX）で入力します。{mathEdit.kind === 'inline'
+						? 'インラインは $...$、ブロックは $$...$$ として保存されます。'
+						: 'ブロック数式は複数行の TeX を書けます。'}
+				</p>
+				<label class="mt-3 block">
+					<span class="label-text text-xs">TeX</span>
+					<textarea
+						bind:this={mathEditInputEl}
+						bind:value={mathEditLatex}
+						class="textarea textarea-bordered mt-1 w-full font-mono text-sm"
+						rows={mathEdit.kind === 'inline' ? 3 : 6}
+						placeholder={mathEdit.kind === 'inline' ? 'E=mc^2' : '\\sum_{i=1}^{n} x_i'}
+						aria-label="TeX"
+						disabled={!editable}
+					></textarea>
+				</label>
+				<div class="modal-action">
+					<button type="button" class="btn btn-ghost btn-sm" onclick={closeMathEdit}>
+						キャンセル
+					</button>
+					<button type="submit" class="btn btn-primary btn-sm" disabled={!mathEditLatex.trim()}>
+						保存
+					</button>
+				</div>
+			</form>
+			<button type="button" class="modal-backdrop" onclick={closeMathEdit} aria-label="閉じる">
+				close
+			</button>
+		</div>
+	{/if}
+
 	{#if toastMessage}
 		<div class="toast toast-top toast-center z-[210]">
 			<div class="alert py-2 text-sm {toastKind === 'error' ? 'alert-error' : 'alert-success'}">
@@ -1170,6 +2239,14 @@
 		cursor: grabbing;
 	}
 
+	/* Notion風: 本文中の通常リンクはアクセント色＋下線（wiki-linkは独自クラスで同じ見た目） */
+	:global(.tiptap a[href]) {
+		color: var(--sznm-link);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+		cursor: pointer;
+	}
+
 	/* 挿入された画像のスタイル */
 	:global(.tiptap img) {
 		max-width: 100%;
@@ -1181,5 +2258,17 @@
 	:global(.tiptap img.ProseMirror-selectednode) {
 		outline: 2px solid var(--color-primary);
 		outline-offset: 2px;
+	}
+
+	/* 数式ノード（クリックでTeX編集） */
+	:global(.tiptap-mathematics-render) {
+		cursor: pointer;
+	}
+	:global(.tiptap-mathematics-render--editable:hover) {
+		background-color: var(--color-base-200);
+		border-radius: 0.25rem;
+	}
+	:global(.tiptap .tiptap-mathematics-render[data-type='block-math']) {
+		margin: 0.75rem 0;
 	}
 </style>

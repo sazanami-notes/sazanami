@@ -33,10 +33,21 @@ export function createAuth(platformEnv?: Record<string, string>) {
 		secret: authSecret,
 		// セッションは4週間（既定は7日）。ブラウザを閉じてもログインが残るよう、
 		// cookie の Max-Age もこの expiresIn に追従する（better-auth の既定挙動）。
-		// updateAge=1日: 1日以上あけて訪問すると有効期限が28日先へ延長される（スライディング）。
+		// updateAge は expiresIn と同じにして「期限直前まで更新しない」＝トークン再発行を
+		// 起こさない。updateAge を24時間にすると毎日トークンが再発行され、その Set-Cookie を
+		// 取りこぼした端末（PWA・SW経由のアクセス等）が約1日でログアウトする事象が出る。
 		session: {
 			expiresIn: 60 * 60 * 24 * 28,
-			updateAge: 60 * 60 * 24
+			updateAge: 60 * 60 * 24 * 28,
+			// Worker→Turso(東京)のセッション照会だけで実測 0.8秒かかっていた（2026-12-12）。
+			// セッションを暗号化Cookieに載せ、その間はDBを引かない。
+			// 5分だと期限切れ直後の1リクエストが毎回 +1秒になる（実測 auth 963ms）ため30分に。
+			// 失効・ログアウトの反映は最大30分遅れる（シングルユーザーなので許容）。
+			cookieCache: {
+				enabled: true,
+				maxAge: 60 * 30,
+				strategy: 'jwe' as const
+			}
 		},
 		emailAndPassword: {
 			enabled: true,
@@ -93,6 +104,9 @@ export function createAuth(platformEnv?: Record<string, string>) {
 		// 両方のURLでアクセスされる。hooks.server.ts で /api/auth/* をオリジンに依らず
 		// better-auth に委譲するため、許可するオリジンをここで明示する。
 		trustedOrigins: [
+			'https://sazanami-note.app',
+			'https://beta.sazanami-note.app',
+			'https://dev.sazanami-note.app',
 			'https://app.sznm.f5.si',
 			'https://dev.sznm.f5.si',
 			'https://sazanami.214kaedesato.workers.dev',

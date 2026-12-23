@@ -3,6 +3,7 @@ import type { RequestHandler } from './$types';
 import { db } from '$lib/server/db';
 import { notes } from '$lib/server/db/schema';
 import { and, eq, sql } from 'drizzle-orm';
+import { getBroadcastMode, publicOnly } from '$lib/server/broadcast-mode';
 import { getSessionCached } from '$lib/server/auth-session';
 export const GET: RequestHandler = async ({ url, request }) => {
 	const session = await getSessionCached(request.headers);
@@ -20,10 +21,18 @@ export const GET: RequestHandler = async ({ url, request }) => {
 		//（以前は全ノートの id/title/content を読み出してJSで探しており、
 		//  埋め込みを含むノートを開くたびに本文全体を転送していた）
 		const lowerTitle = title.toLowerCase();
+		// 配信モードONなら非公開ノートの本文は埋め込まない（404として扱う）
+		const broadcast = await getBroadcastMode(session.user.id);
 		const rows = await db
 			.select({ id: notes.id, title: notes.title, content: notes.content })
 			.from(notes)
-			.where(and(eq(notes.userId, session.user.id), eq(sql`lower(${notes.title})`, lowerTitle)))
+			.where(
+				and(
+					eq(notes.userId, session.user.id),
+					eq(sql`lower(${notes.title})`, lowerTitle),
+					...publicOnly(broadcast)
+				)
+			)
 			.limit(1);
 
 		const note = rows[0];

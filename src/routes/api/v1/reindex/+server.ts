@@ -7,7 +7,7 @@ import { notes } from '$lib/server/db/schema';
 import { and, asc, eq, gt } from 'drizzle-orm';
 import { getPrincipal, hasScope } from '$lib/server/api-auth';
 import { apiError, apiJson, preflight } from '$lib/server/api-response';
-import { embedAndStoreNote, EMBEDDING_MODEL } from '$lib/server/embeddings';
+import { embedAndStoreNote, EMBEDDING_MODEL, isEmbeddingConfigured } from '$lib/server/embeddings';
 
 const MAX_BATCH = 50;
 
@@ -19,8 +19,8 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 	if (!hasScope(principal, 'write'))
 		return apiError(403, 'insufficient_scope', 'writeスコープが必要です');
 
-	const ai = platform?.env?.AI;
-	if (!ai) return apiError(503, 'embeddings_unavailable', 'この環境では埋め込みを利用できません');
+	if (!isEmbeddingConfigured(platform?.env))
+		return apiError(503, 'embeddings_unavailable', 'この環境では埋め込みを利用できません');
 
 	let body: { limit?: number; cursor?: string } = {};
 	try {
@@ -49,7 +49,7 @@ export const POST: RequestHandler = async ({ request, platform }) => {
 
 	for (const row of rows) {
 		try {
-			const result = await embedAndStoreNote(ai, row);
+			const result = await embedAndStoreNote(platform?.env, row);
 			if (result === 'updated') updated++;
 			else if (result === 'unchanged') unchanged++;
 			else empty++;
