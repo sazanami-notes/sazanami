@@ -80,7 +80,10 @@ deploy-prod:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
 
-# 安定版（main）だけを GitHub に反映し、リリースを作る
+# 安定版（main）だけを GitHub に反映し、リリースを作る。
+# GitHub の main は PR 必須・強制push不可のルールがあるため、
+# 「GitHub main の HEAD を親にしたスナップショットコミット」を release ブランチに push →
+# PR を API で merge → Release 作成、の順で行う。
 release-github:
   stage: release
   image: alpine:3.20
@@ -91,17 +94,41 @@ release-github:
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
   script:
-    - BRANCH_SHA="$CI_COMMIT_SHA"
-    - git config --global user.email "mizuki@kaedesato.work"
-    - git config --global user.name "mizuki"
-    - git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/sazanami-notes/sazanami.git" "HEAD:refs/heads/main"
     - |
-      TAG="v$(date -u +%Y.%m.%d)-${CI_COMMIT_SHORT_SHA}"
-      HTTP=$(curl -sS -o /tmp/release.json -w "%{http_code}" -X POST \
+      set -e
+      REPO="sazanami-notes/sazanami"
+      AUTH="https://x-access-token:${GITHUB_TOKEN}@github.com/${REPO}.git"
+      STAMP="$(date -u +%Y.%m.%d)"
+      SHORT="${CI_COMMIT_SHORT_SHA}"
+      TAG="v${STAMP}-${SHORT}"
+      git config --global user.email "mizuki@kaedesato.work"
+      git config --global user.name "mizuki"
+      git fetch -q "$AUTH" main
+      BASE="$(git rev-parse FETCH_HEAD)"
+      TREE="$(git rev-parse "${CI_COMMIT_SHA}^{tree}")"
+      NEW="$(git commit-tree "$TREE" -p "$BASE" -m "release: Sazanami ${STAMP} (main ${SHORT})")"
+      git push -q --force "$AUTH" "${NEW}:refs/heads/release"
+      PR="$(curl -sS -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" \
+        "https://api.github.com/repos/${REPO}/pulls?head=sazanami-notes:release&state=open" \
+        | grep -o '"number": *[0-9]*' | head -1 | grep -o '[0-9]*' || true)"
+      if [ -z "$PR" ]; then
+        PR="$(curl -sS -X POST -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" \
+          -d "{\"title\":\"release: Sazanami ${STAMP} (main ${SHORT})\",\"head\":\"release\",\"base\":\"main\",\"body\":\"安定版リリース（main ${CI_COMMIT_SHA}）\"}" \
+          "https://api.github.com/repos/${REPO}/pulls" \
+          | grep -o '"number": *[0-9]*' | head -1 | grep -o '[0-9]*')"
+      fi
+      test -n "$PR"
+      MERGED="$(curl -sS -X PUT -H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" \
+        -d '{"merge_method":"merge"}' \
+        "https://api.github.com/repos/${REPO}/pulls/${PR}/merge")"
+      echo "$MERGED" | grep -q '"merged": *true' || { echo "PR merge failed: $MERGED"; exit 1; }
+      SHA="$(echo "$MERGED" | grep -o '"sha": *"[a-f0-9]*"' | grep -o '[a-f0-9]\{40\}' | head -1)"
+      HTTP="$(curl -sS -o /tmp/release.json -w '%{http_code}' -X POST \
         -H "Authorization: Bearer ${GITHUB_TOKEN}" \
         -H "Accept: application/vnd.github+json" \
-        -H "Content-Type: application/json" \
-        "https://api.github.com/repos/sazanami-notes/sazanami/releases" \
-        -d "{\"tag_name\":\"${TAG}\",\"target_commitish\":\"${BRANCH_SHA}\",\"name\":\"Sazanami ${TAG}\",\"body\":\"安定版リリース（main ${CI_COMMIT_SHORT_SHA}）\"}")
+        -d "{\"tag_name\":\"${TAG}\",\"target_commitish\":\"${SHA}\",\"name\":\"Sazanami ${TAG}\",\"body\":\"安定版リリース（main ${SHORT}）\"}" \
+        "https://api.github.com/repos/${REPO}/releases")"
       echo "GitHub Release ${TAG}: HTTP ${HTTP}"
       test "$HTTP" = "201"
+      curl -sS -o /dev/null -X DELETE -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+        "https://api.github.com/repos/${REPO}/git/refs/heads/release" || true
