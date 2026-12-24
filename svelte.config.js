@@ -19,8 +19,9 @@ const config = {
 					'wasm-unsafe-eval',
 					'https://cdn.jsdelivr.net',
 					'https://challenges.cloudflare.com',
-					'https://www.googletagmanager.com'
-				], // /docs の Scalar / Turnstile / GA4
+					'https://www.googletagmanager.com',
+					'https://static.cloudflareinsights.com'
+				], // /docs の Scalar / Turnstile / GA4 / Cloudflare RUM
 				'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
 				'img-src': ['self', 'data:', 'blob:', 'https:'],
 				'font-src': ['self', 'data:', 'https://fonts.gstatic.com'],
@@ -28,8 +29,9 @@ const config = {
 					'self',
 					'https://*.google-analytics.com',
 					'https://*.analytics.google.com',
-					'https://*.googletagmanager.com'
-				], // GA4 計測ビーコン
+					'https://*.googletagmanager.com',
+					'https://cloudflareinsights.com'
+				], // GA4 計測ビーコン / Cloudflare Web Analytics (RUM)
 				'media-src': ['self', 'https:'],
 				'frame-src': [
 					'https://www.youtube-nocookie.com',
