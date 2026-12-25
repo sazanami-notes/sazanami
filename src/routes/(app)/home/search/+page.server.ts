@@ -2,7 +2,6 @@ import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { getSessionCached } from '$lib/server/auth-session';
 import { isEmbeddingConfigured } from '$lib/server/embedding-env';
-import { getBroadcastMode } from '$lib/server/broadcast-mode';
 import { keywordSearch, parseSearchMode, SEARCH_PAGE_LIMIT } from '$lib/server/search-keyword';
 
 export const load: PageServerLoad = async ({ request, url, platform, setHeaders }) => {
@@ -19,11 +18,8 @@ export const load: PageServerLoad = async ({ request, url, platform, setHeaders 
 		throw redirect(302, '/login');
 	}
 
-	// 配信モード中は公開ノート（公開かつBox）だけを出す
-	const tBroadcast = performance.now();
-	const broadcastMode = await getBroadcastMode(sessionData.user.id);
-	mark('broadcast', tBroadcast);
-
+	// 配信モード中は公開ノート（公開かつBox）だけを出す。
+	// 判定は keywordSearch 内で user_settings のサブクエリとして同梱する（別往復なし）。
 	const q = (url.searchParams.get('q') || '').trim();
 	const mode = parseSearchMode(url.searchParams.get('mode'));
 	const page = Math.max(1, Number.parseInt(url.searchParams.get('page') || '1', 10));
@@ -35,7 +31,6 @@ export const load: PageServerLoad = async ({ request, url, platform, setHeaders 
 	const result = await keywordSearch({
 		userId: sessionData.user.id,
 		q,
-		broadcastMode,
 		page,
 		limit: SEARCH_PAGE_LIMIT
 	});

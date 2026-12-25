@@ -1,174 +1,165 @@
 # Sazanami
 
-Sazanamiは「Markdownで書けるScrapbox」を基本コンセプトとした、おひとり様用のノートテイキングアプリです。Obsidianの複雑さ、Notionの動作の遅さ、Scrapboxの独自フォーマットといった課題を解決し、Markdownによるポータビリティと、素早いメモ書きの体験を提供することを目指しています。
+Sazanami（さざなみ）は「Markdownで書けるScrapbox」を基本コンセプトとした、個人用のメモ・ノートテイキングアプリです。Obsidianの複雑さ、Notionの動作の遅さ、Scrapboxの独自フォーマットといった課題を解決し、Markdownによるポータビリティと、素早いメモ書きの体験を両立することを目指しています。
 
-- [Figma](https://www.figma.com/design/GmQwVZtxtMtLhujgtrmGYl/sazanami?node-id=0-1&t=isQ1ILUFBDQy9zg5-1)
-- [Notion](https://kaedesato.notion.site/Sazanami-21c1121f1cf680c39412f1039f155707?pvs=74)
+## サイト
+
+| 環境            | URL                              | ブランチ | 位置づけ                                 |
+| --------------- | -------------------------------- | -------- | ---------------------------------------- |
+| 安定版 (stable) | <https://sazanami-note.app>      | `main`   | 一般向け。月1回更新                      |
+| ベータ (beta)   | <https://beta.sazanami-note.app> | `beta`   | 新機能を早めに使いたい人向け。週1回更新  |
+| 開発 (dev)      | <https://dev.sazanami-note.app>  | `dev`    | 開発の最新。pushごとに更新。開発者が使用 |
 
 > [!WARNING]
 > Ver1.0.0までは破壊的変更を頻繁に行います。
 
-## 主要機能
+## リンク
 
-- **Markdownファースト:** すべてのノートはMarkdownで記述されます。
-- **SNSライクなメモ機能:** タイムライン形式で素早くアイデアを書き留められます。
-- **ビジュアルな整理:** Google Keepのようにノートを視覚的に整理できます。
-- **双方向リンク:** `[[Wikiリンク]]`でノート間のリンクを簡単に作成できます。
-- **タグシステム:** タグを使ってノートを柔軟に整理・検索できます。
-- **リマインダー機能:** 特定のノートにリマインダーを設定できます。
-- **添付ファイル:** ノートにファイルや画像を追加できます。
+- **アプリ内フィードバック**: ログイン後、設定 → フィードバック（`/settings/feedback`）
+- **不具合の報告・機能の要望**: GitLab の Issue（[テンプレート](.gitlab/issue_templates/)あり）
+- **API ドキュメント（v1）**: アプリ内 `/docs`（OpenAPI は `/api/v1/openapi.json`、契約の正本は [`docs/api-v1.md`](docs/api-v1.md)）
+- **MCP サーバー**: [`mcp/README.md`](mcp/README.md)
+- **ドキュメント一覧**: [`docs/`](docs/)
+- **貢献したい方へ**: [`CONTRIBUTING.md`](CONTRIBUTING.md)
+- **利用規約・プライバシーポリシー**: アプリ内 `/terms`・`/privacy`
+- **ライセンス**: [GNU Affero General Public License v3.0](LICENSE)
+
+## 主な機能
+
+- **Markdownエディタ**: Tiptap ベースのエディタ。ノートは Markdown として保存され、他ツールへ持ち出せます。スラッシュコマンド、表、数式（KaTeX）、コードハイライト、ブロック操作に対応。
+- **クイックキャプチャとタイムライン**: 思いついたことをそのまま書き留め、時系列で振り返れます。
+- **Box**: ノートをカードグリッドで視覚的に整理できます（並び替え・タグ・公開範囲で絞り込み）。
+- **Wikiリンクと埋め込み**: `[[ノート]]` でリンク、`![[ノート]]` で埋め込み。バックリンクと2-hopリンクも辿れます。
+- **タグ**: タグ付けと、よく使うタグのピン留め。
+- **検索**: キーワード検索、意味検索（ベクトル）、両者を統合したハイブリッド検索。
+- **ノートコンパイラ**: 選択範囲を別ノートに切り出して `![[...]]` で埋め込みます。
+- **公開ページ**: 公開設定にした Box のノートは `/p/<id>` で、ユーザーのプロフィールは `/<username>` で公開できます（既定は非公開）。
+- **添付と埋め込み**: 画像アップロード（AVIF へ自動変換）、YouTube 埋め込み、Web ブックマークカード。
+- **エクスポート / インポート**: Sazanami 形式（JSON）と Obsidian 形式（zip）。
+- **テーマと表示言語**: ライト / ダーク（Sazanami Days・Sazanami Night）とテーマエディタ、日本語 / English の UI 切替。
+- **PWA・オフライン対応**: インストール可能。オフライン中の保存は接続回復後に同期します。
+- **認証**: ゲスト、メール + パスワード、マジックリンク、Google / Discord、パスキー、2要素認証。
+- **通知**: 公開時の Discord Webhook 通知（ユーザーごとに設定可能）、配信モード（Streamer Mode）。
+- **公開 API v1 と MCP**: 個人アクセストークンでノートの読み書き・検索・エクスポートができます。
+
+> リアルタイム共同編集は現在無効です（Yjs/Hocuspocus による共同編集は撤去済み。単一ユーザー向けの設計です）。
 
 ## 技術スタック
 
-- **Framework**: [SvelteKit](https://kit.svelte.dev/)
-- **UI**: [Tailwind CSS](https://tailwindcss.com/), [daisyUI](https://daisyui.com/)
+- **Framework**: [SvelteKit](https://svelte.dev/)（Svelte 5 / Runes）
+- **UI**: [Tailwind CSS](https://tailwindcss.com/) v4, [daisyUI](https://daisyui.com/) v5
 - **Bundler**: [Vite](https://vitejs.dev/)
-- **Database ORM**: [Drizzle ORM](https://orm.drizzle.team/)
-- **Database**: [@libsql/client](https://github.com/tursodatabase/libsql-client-ts) (local, with SQLite), [Turso](https://turso.tech/) (production)
-- **Markdown Editor**: [Tiptap](https://tiptap.dev/) (with Yjs for real-time collaboration)
+- **Editor**: [Tiptap](https://tiptap.dev/)（Markdown 保存）
+- **Database**: [Turso](https://turso.tech/)（SQLite） + [Drizzle ORM](https://orm.drizzle.team/)
 - **Authentication**: [Better Auth](https://www.better-auth.com/)
-- **Email**: [Plunk](https://www.useplunk.com/) (HTTP API — SaaS / self-hosted 両対応)
-- **Storage**: S3互換ストレージ (`STORAGE_DRIVER=s3` がデフォルト。Cloudflare R2バインディングにも対応)
-- **Deploy**: [Cloudflare Workers](https://workers.cloudflare.com/) (adapter-cloudflare, wrangler)
+- **Email**: [Plunk](https://www.useplunk.com/)（HTTP API — SaaS / セルフホスト両対応）
+- **Storage**: S3 互換ストレージ（Cloudflare R2）
+- **Embeddings**: OpenRouter（意味検索用。未設定でも検索は動きます）
+- **Deploy**: [Cloudflare Workers](https://workers.cloudflare.com/)（adapter-cloudflare, wrangler）
 - **Testing**: [Vitest](https://vitest.dev/), [Playwright](https://playwright.dev/)
+- **Package Manager**: [bun](https://bun.sh/)
 
 ## クイックスタート
 
-1.  **リポジトリをクローン**
+1. **リポジトリをクローン**
 
-    ```bash
-    git clone <repository-url>
-    cd sazanami
-    ```
+   ```bash
+   git clone https://gitlab.com/sazanami-notes/sazanami.git
+   cd sazanami
+   ```
 
-2.  **依存関係をインストール**
+2. **依存関係をインストール**
 
-    ```bash
-    bun install
-    ```
+   ```bash
+   bun install
+   ```
 
-3.  **環境変数を設定**
-    `.env.example`をコピーして`.env`ファイルを作成し、環境変数を設定します。
+3. **環境変数を設定**
 
-    ```bash
-    cp .env.example .env
-    ```
+   `.env.example` をコピーして `.env` を作成します。
 
-    最低限、`BETTER_AUTH_SECRET`に適当なシークレット文字列を設定してください。ローカルで開発する場合は、`.env`ファイルに`TURSO_DATABASE_URL="file:local.db"`のように設定します。
+   ```bash
+   cp .env.example .env
+   ```
 
-4.  **データベースをマイグレーション**
+   ローカル開発では `TURSO_DATABASE_URL="file:local.db"`、`STORAGE_DRIVER=local` のままで動きます。`BETTER_AUTH_SECRET` には任意の文字列を設定してください。その他の変数は `.env.example` のコメントを参照してください。
 
-    ```bash
-    bun run db:migrate
-    ```
+4. **データベースをマイグレーション**
 
-5.  **開発サーバーを起動**
-    ```bash
-    bun run dev
-    ```
-    ブラウザで `http://localhost:5173` にアクセスします。
+   ```bash
+   bun run db:migrate
+   ```
 
-## リアルタイム共同編集（Hocuspocus）- 任意
+5. **開発サーバーを起動**
 
-Hocuspocus を起動すると、複数ユーザーによるリアルタイム共同編集（カーソル共有、同時編集）が有効になります。**設定しなくてもエディタは通常通り動作します。**
+   ```bash
+   bun run dev
+   ```
 
-### セットアップ
+   ブラウザで `http://localhost:5173` にアクセスします。
 
-1.  **Hocuspocus サーバーをクローン**
-
-    ```bash
-    git clone <hocuspocus-repo-url> sazanami-hocuspocus
-    cd sazanami-hocuspocus
-    ```
-
-2.  **依存関係をインストールして起動**
-
-    ```bash
-    bun install
-    bun run dev
-    ```
-
-    デフォルトでは `ws://localhost:1234` で起動します。
-
-3.  **Sazanami 側の環境変数（デフォルトのままなら不要）**
-
-    `.env` に以下を追加：
-
-    ```env
-    PUBLIC_HOCUSPOCUS_URL=ws://localhost:1234
-    ```
-
-Hocuspocus を起動していない場合、TiptapEditor はローカルの IndexedDB のみで動作し、共同編集機能は無効になります。起動すれば透過的に共同編集が有効になります。
-
-## テスト
-
-### ユニットテスト
+## 開発
 
 ```bash
-bun run test:unit
+bun run lint      # prettier --check + eslint
+bun run check     # svelte-check（型）
+bun run test      # vitest（unit + integration）
+bun run test:e2e  # Playwright（E2E）
+bun run build     # 本番ビルド
 ```
 
-### インテグレーションテスト
+- ユニットテストだけなら `bun run test:unit`、E2E だけなら `bun run test:e2e`。
+- Service Worker やオフライン動作の確認は `bun run build` → `bun run preview` で行います（`bun run dev` では SW が登録されません）。
 
-DB（in-memory SQLite）を使ったAPI・データ層のテスト。
+## ブランチとリリース体制
 
-```bash
-bunx vitest tests/integration
-```
+ブランチがそのまま環境に対応します。3環境で DB・ストレージは完全に別（環境ごとに別の Turso DB・別の R2 バケット）で、データは共有されません。
 
-### E2Eテスト (Playwright)
+| ブランチ                   | 環境             | 用途                                             |
+| -------------------------- | ---------------- | ------------------------------------------------ |
+| `main`                     | 安定版（stable） | 一般向けの本番                                   |
+| `beta`                     | ベータ           | 昇格前の1週間の慣らし                            |
+| `dev`                      | 開発             | 開発の最新。開発者（かえで＋ミズキ）はここを使用 |
+| `feat/*` `fix/*` `chore/*` | —                | 機能・修正・雑務。`dev` から切り、MR で `dev` へ |
 
-実際のブラウザ（Chromium）を使用した統合テスト。
-ログインからノート作成、編集までの重要なユーザーフローを検証。
+リリースの流れ:
 
-```bash
-# E2Eテスト実行
-bun run test:e2e
+1. **dev**: `dev` へ push するたびに CI が dev 環境へ自動デプロイします。
+2. **beta**: 毎週月曜日（日本時間）に `dev` を凍結して `beta` へ昇格し、1週間ベータで慣らします（昇格時のタグ付け等は CI が行います）。
+3. **stable**: 毎月第1月曜日に `beta` をそのまま `main` へ昇格します。条件は、ベータ期間中にブロッカーが0件であること。残った場合は1週延期します。
+   - **ブロッカー** = 主要な導線が使えない / データが壊れる恐れがある / セキュリティの問題。
+   - UI の粗や軽微なバグはブロッカーにせず、翌月に回します。
+4. **ホットフィックス**: `beta` を飛ばして `main` へ直行できます。条件は「変更が小さく再現手順が明確」「CI 通過」「DB マイグレーションを伴わない」「事後に `beta` にも反映する」のすべてを満たすこと。
 
-# UIモード（ブラウザ表示）
-bun run test:e2e:ui
+その他:
 
-# デバッグモード
-bun run test:e2e:debug
-```
+- 機能追加や修正は `dev` から `feat/*` `fix/*` `chore/*` を切り、MR で `dev` へ出します。`main` と `beta` へは直接 push しません。
+- **DB マイグレーションは追加のみ・後方互換**を基本とします。破壊的変更は「追加 → 移行 → 削除」の2リリースに分けます。
 
-**テスト対象機能**:
+## デプロイ
 
-- 認証（ログイン/登録）
-- ノート作成（タイムライン/Box）
-- ノート編集（テキスト入力、タスクリスト、フォーマット）
-- Wikiリンク
-- 検索
-- タグ機能
-- アーカイブ/削除
+`.gitlab-ci.yml` がブランチを見て自動でデプロイします。手動デプロイは通常不要です。
 
-### 全テスト実行
+- `dev` / `beta` / `main` へ push（または MR のマージ）→ `bun run build` → `wrangler deploy`（環境はブランチで決まる）
+- `main` ではテストに加えて DB マイグレーションと、GitHub（`sazanami-notes/sazanami`）への安定版リリースが走ります
+- シークレット（`TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` / `BETTER_AUTH_SECRET` / メール・OAuth・Webhook 等）は GitLab CI 変数と Cloudflare Workers の各環境に設定されています。値はリポジトリに含まれません
 
-```bash
-bun run test
-```
+## ドキュメント
 
-## 本番デプロイ（Cloudflare Workers）
+| ドキュメント                                                             | 内容                               |
+| ------------------------------------------------------------------------ | ---------------------------------- |
+| [`docs/api-v1.md`](docs/api-v1.md)                                       | 公開 API v1 の契約                 |
+| [`docs/webhooks.md`](docs/webhooks.md)                                   | Discord Webhook 通知               |
+| [`docs/i18n.md`](docs/i18n.md)                                           | 多言語 UI（日本語 / English）      |
+| [`docs/abuse-protection.md`](docs/abuse-protection.md)                   | 悪用対策（Turnstile・レート制限）  |
+| [`docs/hybrid-search-plan.md`](docs/hybrid-search-plan.md)               | ハイブリッド検索の設計             |
+| [`docs/cloudflare-migration-plan.md`](docs/cloudflare-migration-plan.md) | 過去の Cloudflare 移行計画（記録） |
+| [`mcp/README.md`](mcp/README.md)                                         | MCP サーバー `sazanami-mcp`        |
 
-```bash
-bun run build:cf
-wrangler deploy
-```
+## 貢献
 
-必要なシークレット（`wrangler secret put <NAME>` で設定）:
+Issue や MR を歓迎します。詳しくは [`CONTRIBUTING.md`](CONTRIBUTING.md) を参照してください。
 
-| シークレット                              | 説明                                                          |
-| ----------------------------------------- | ------------------------------------------------------------- |
-| `TURSO_DATABASE_URL` / `TURSO_AUTH_TOKEN` | Turso DB接続                                                  |
-| `BETTER_AUTH_SECRET`                      | 認証シークレット                                              |
-| `PLUNK_API_KEY` / `PLUNK_FROM_EMAIL`      | メール送信（Plunk。`PLUNK_API_URL` でセルフホスト先を指定可） |
-
-環境変数（`wrangler.jsonc` の `vars` で設定）:
-
-| 変数              | 説明                                              |
-| ----------------- | ------------------------------------------------- |
-| `BETTER_AUTH_URL` | アプリの公開URL                                   |
-| `EMAIL_DRIVER`    | メールドライバー（`plunk` 等。未設定なら `auto`） |
-| `STORAGE_DRIVER`  | ストレージドライバー（`s3` がデフォルト）         |
-
-S3ストレージの設定は環境変数（`S3_REGION`, `S3_BUCKET`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL`）で行います。Cloudflare R2 を使う場合は `STORAGE_DRIVER=r2` でバケットバインディングを利用できます。
+- バグ報告は [Bug テンプレート](.gitlab/issue_templates/Bug.md)、要望は [Feature Request テンプレート](.gitlab/issue_templates/Feature_Request.md) を使ってください。
+- MR は [デフォルトテンプレート](.gitlab/merge_request_templates/Default.md) に沿って、概要・確認したこと・チェックリストを埋めてください。向き先は `dev` です。
+- アプリの不具合や感想は、アプリ内のフィードバック（設定 → フィードバック）からも送れます。

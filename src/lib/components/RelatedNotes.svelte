@@ -33,14 +33,14 @@
 
 {#if loading}
 	<div class="mt-8 pb-24">
-		<h2 class="text-base-content/60 mb-3 flex items-center gap-2 text-sm font-semibold">
+		<h2 class="text-base-content/60 mb-3 flex items-center gap-2 text-sm font-bold">
 			🧭 {t('note.related.heading')}
 		</h2>
 		<p class="text-base-content/40 text-sm">{t('note.related.searching')}</p>
 	</div>
 {:else if related.length > 0}
 	<div class="mt-8 pb-24">
-		<h2 class="text-base-content/60 mb-3 flex items-center gap-2 text-sm font-semibold">
+		<h2 class="text-base-content/60 mb-3 flex items-center gap-2 text-sm font-bold">
 			🧭 {t('note.related.heading')}
 			<span class="text-base-content/40 font-normal">{related.length}</span>
 		</h2>

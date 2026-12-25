@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/stores';
 	import type { PageData } from './$types';
+	import { intlLocale } from '$lib/i18n';
 	import { t, currentLocale } from '$lib/i18n/t.svelte';
 
 	let { data }: { data: PageData } = $props();
@@ -21,7 +22,7 @@
 	);
 
 	const dateFormatter = $derived(
-		new Intl.DateTimeFormat(currentLocale() === 'en' ? 'en-US' : 'ja-JP', {
+		new Intl.DateTimeFormat(intlLocale(currentLocale()), {
 			year: 'numeric',
 			month: '2-digit',
 			day: '2-digit',
@@ -102,7 +103,7 @@
 		>
 			<div class="form-control">
 				<label class="label" for="feedback-body">
-					<span class="label-text font-medium">{t('settingsTools.feedback.bodyLabel')}</span>
+					<span class="label-text">{t('settingsTools.feedback.bodyLabel')}</span>
 				</label>
 				<textarea
 					id="feedback-body"

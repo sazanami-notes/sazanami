@@ -3,7 +3,7 @@ import { redirect } from '@sveltejs/kit';
 import { db } from '$lib/server/db/connection';
 import { notes, noteTags, tags } from '$lib/server/db/schema';
 import { eq, and, desc } from 'drizzle-orm';
-import { getBroadcastMode, publicOnly } from '$lib/server/broadcast-mode';
+import { publicOnlyForUser } from '$lib/server/broadcast-mode';
 import { getSessionCached } from '$lib/server/auth-session';
 export const load: PageServerLoad = async ({ request }) => {
 	const sessionData = await getSessionCached(request.headers);
@@ -13,7 +13,8 @@ export const load: PageServerLoad = async ({ request }) => {
 	}
 
 	// 配信モードONなら非公開ノートを一覧にもタグ一覧にも出さない
-	const broadcast = await getBroadcastMode(sessionData.user.id);
+	//（判定は user_settings のサブクエリで同梱し、設定取得の別往復を行わない）
+	const publicCondition = publicOnlyForUser(sessionData.user.id);
 
 	// ノート一覧とタグ一覧は独立しているので並列に投げる（Turso は1往復が数十ms）
 	const [archivedNotes, userTagsResult] = await Promise.all([
@@ -24,7 +25,7 @@ export const load: PageServerLoad = async ({ request }) => {
 				and(
 					eq(notes.userId, sessionData.user.id),
 					eq(notes.status, 'box-archived'),
-					...publicOnly(broadcast)
+					publicCondition
 				)
 			)
 			.orderBy(desc(notes.updatedAt), desc(notes.id)),
@@ -34,7 +35,7 @@ export const load: PageServerLoad = async ({ request }) => {
 			.from(tags)
 			.innerJoin(noteTags, eq(tags.id, noteTags.tagId))
 			.innerJoin(notes, eq(noteTags.noteId, notes.id))
-			.where(and(eq(notes.userId, sessionData.user.id), ...publicOnly(broadcast)))
+			.where(and(eq(notes.userId, sessionData.user.id), publicCondition))
 	]);
 
 	const allTags = userTagsResult.map((t) => t.name);

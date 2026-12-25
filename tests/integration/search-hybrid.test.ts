@@ -175,7 +175,7 @@ describe('検索ページの非同期ハイブリッド／ベクトル検索', (
 		it('mode 未指定でも意味検索を呼ばず、キーワード検索の結果を返す', async () => {
 			const data = await callLoad(`q=${encodeURIComponent(QUERY)}`, true);
 
-			expect(data.mode).toBe('hybrid');
+			expect(data.mode).toBe('keyword');
 			expect(data.semanticAvailable).toBe(true);
 			expect(mockEmbeddings.semanticSearch).not.toHaveBeenCalled();
 
@@ -212,8 +212,16 @@ describe('検索ページの非同期ハイブリッド／ベクトル検索', (
 			expect(status).toBe(400);
 		});
 
-		it('mode=hybrid（未指定含む）はタイトル一致が先頭・意味検索の結果も残る', async () => {
+		it('mode 未指定はキーワード検索（意味検索を呼ばない）', async () => {
 			const { status, body } = await callApi(`q=${encodeURIComponent(QUERY)}`, true);
+
+			expect(status).toBe(200);
+			expect(body.mode).toBe('keyword');
+			expect(mockEmbeddings.semanticSearch).not.toHaveBeenCalled();
+		});
+
+		it('mode=hybrid はタイトル一致が先頭・意味検索の結果も残る', async () => {
+			const { status, body } = await callApi(`q=${encodeURIComponent(QUERY)}&mode=hybrid`, true);
 
 			expect(status).toBe(200);
 			expect(body.mode).toBe('hybrid');

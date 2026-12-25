@@ -38,7 +38,8 @@ export const openApiSpec = {
 		{ name: 'system', description: '稼働確認' },
 		{ name: 'auth', description: '認証ユーザー' },
 		{ name: 'notes', description: 'ノートの作成・取得・更新・削除' },
-		{ name: 'search', description: 'ノート検索' }
+		{ name: 'search', description: 'ノート検索' },
+		{ name: 'images', description: '本文中の画像の一覧・取得と alt 更新' }
 	],
 	security: [{ bearerAuth: [] }],
 	paths: {
@@ -345,6 +346,7 @@ export const openApiSpec = {
 					'`write` スコープが必要。指定したフィールドだけを更新する。',
 					'- `title` 変更時はバックリンクを更新する（`updateBacklinksOnTitleChange`）',
 					'- `title` / `content` 変更時は WikiLink を再解決する（`updateNoteLinks`）',
+					'- `context` は AIメモ（Markdownをそのまま保存・`null` でクリア。ノート詳細では読み取り専用でMarkdown表示）。本文とは別枠で、AIにノート全体を書き換えさせず追記・要約を残したい時に使うのが安全',
 					'- 変更がなければ200で現状を返す',
 					'- `updatedAt` は実際に更新した時だけ更新される'
 				].join('\n'),
@@ -469,6 +471,125 @@ export const openApiSpec = {
 					'401': { $ref: '#/components/responses/Unauthorized' }
 				}
 			}
+		},
+		'/api/v1/images': {
+			get: {
+				tags: ['images'],
+				operationId: 'listImages',
+				summary: '本文中の画像を一覧',
+				description: [
+					'自ユーザーのノート本文に含まれる画像（`/uploads/<key>`）を `updatedAt` 降順で返す。',
+					'- `attachments` に本人所有の行がある画像だけを対象にする（他人の添付・存在しないキーは含めない）',
+					'- `missingAlt=1`（または `true`）で alt 未設定の画像だけに絞る',
+					'- 並びはノートの更新日時降順（同一ノート内は本文出現順）',
+					'- `url` は `/uploads/<key>` に正規化する'
+				].join('\n'),
+				parameters: [
+					{
+						name: 'missingAlt',
+						in: 'query',
+						required: false,
+						description: '`1` または `true` で alt 未設定の画像だけにする',
+						schema: { type: 'string', enum: ['1', 'true'] }
+					},
+					{
+						name: 'limit',
+						in: 'query',
+						required: false,
+						description: '取得件数（1〜100・既定50）',
+						schema: { type: 'integer', minimum: 1, maximum: 100, default: 50 }
+					},
+					{ $ref: '#/components/parameters/Offset' }
+				],
+				responses: {
+					'200': {
+						description: '画像一覧',
+						content: {
+							'application/json': {
+								schema: { $ref: '#/components/schemas/ImageListResponse' }
+							}
+						}
+					},
+					'401': { $ref: '#/components/responses/Unauthorized' },
+					'403': { $ref: '#/components/responses/Forbidden' }
+				}
+			}
+		},
+		'/api/v1/images/alt': {
+			put: {
+				tags: ['images'],
+				operationId: 'setImageAlt',
+				summary: '画像の alt を更新',
+				description: [
+					'`write` スコープが必要。ノート本文（Markdown）と `content_doc`（Tiptap JSON）の該当画像すべての `alt` だけを書き換える。',
+					'- `url` は `/uploads/<key>` でも絶対URLでも可（key に正規化する）',
+					'- `alt` は文字列（空文字OK＝装飾画像として alt を消す）。`]`・改行・制御文字は除去、前後空白trim、最大300字',
+					'- 他人のノート・存在しないノートは404、ノート本文に該当画像が無ければ422（`image_not_found`）',
+					'- `content_doc` が null なら null のまま（消さない）',
+					'- 本文が変わらないときは `updatedAt` を更新しない',
+					'- 他のフィールド・リンク・埋め込み・通知には触れない'
+				].join('\n'),
+				requestBody: {
+					required: true,
+					content: {
+						'application/json': {
+							schema: { $ref: '#/components/schemas/SetImageAltBody' }
+						}
+					}
+				},
+				responses: {
+					'200': {
+						description: '更新結果',
+						content: {
+							'application/json': {
+								schema: { $ref: '#/components/schemas/SetImageAltResponse' }
+							}
+						}
+					},
+					'400': { $ref: '#/components/responses/BadRequest' },
+					'401': { $ref: '#/components/responses/Unauthorized' },
+					'403': { $ref: '#/components/responses/Forbidden' },
+					'404': { $ref: '#/components/responses/NotFound' },
+					'422': {
+						description: 'ノート本文に該当する画像が無い（`image_not_found`）',
+						content: {
+							'application/json': { schema: { $ref: '#/components/schemas/Error' } }
+						}
+					}
+				}
+			}
+		},
+		'/api/v1/images/{key}': {
+			parameters: [{ $ref: '#/components/parameters/ImageKey' }],
+			get: {
+				tags: ['images'],
+				operationId: 'getImage',
+				summary: '画像バイトを取得',
+				description: [
+					'所有者本人の画像バイトを返す（Bearer の read トークンでも取得できる）。',
+					'- `attachments` に本人所有の行が無い場合は404（他人の画像・存在しないキーは同じ404）',
+					'- `..` やスラッシュを含む不正なキー・許可外の拡張子は400（`invalid_key`）',
+					'- 拡張子は `png` / `jpg` / `jpeg` / `gif` / `webp` / `avif` のみ。Content-Type は拡張子から決定する',
+					"- `nosniff` と `content-security-policy: default-src 'none'; sandbox`、`cache-control: private, max-age=60`、CORSヘッダー付き",
+					'- R2未設定時は404'
+				].join('\n'),
+				responses: {
+					'200': {
+						description: '画像バイト',
+						content: {
+							'image/png': { schema: { type: 'string', format: 'binary' } },
+							'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+							'image/gif': { schema: { type: 'string', format: 'binary' } },
+							'image/webp': { schema: { type: 'string', format: 'binary' } },
+							'image/avif': { schema: { type: 'string', format: 'binary' } }
+						}
+					},
+					'400': { $ref: '#/components/responses/BadRequest' },
+					'401': { $ref: '#/components/responses/Unauthorized' },
+					'403': { $ref: '#/components/responses/Forbidden' },
+					'404': { $ref: '#/components/responses/NotFound' }
+				}
+			}
 		}
 	},
 	components: {
@@ -508,6 +629,17 @@ export const openApiSpec = {
 				schema: {
 					type: 'string',
 					examples: ['01J8Z3K4Q5R6S7T8V9W0X1Y2Z3']
+				}
+			},
+			ImageKey: {
+				name: 'key',
+				in: 'path',
+				required: true,
+				description:
+					'画像キー（`/uploads/<key>` の `<key>` 部分）。`..` やスラッシュを含む不正な値・許可外の拡張子は400',
+				schema: {
+					type: 'string',
+					examples: ['01J8Z3K4Q5R6S7T8V9W0X1Y2Z3.png']
 				}
 			}
 		},
@@ -590,7 +722,8 @@ export const openApiSpec = {
 					},
 					context: {
 						type: ['string', 'null'],
-						description: '人間が後から追記するコンテキスト'
+						description:
+							'AIメモ（Markdownをそのまま保存するテキスト。ノート詳細では読み取り専用でMarkdown表示し、API/MCPから更新する。本文とは別枠）'
 					},
 					createdAt: { type: 'string', format: 'date-time' },
 					updatedAt: { type: 'string', format: 'date-time' },
@@ -608,7 +741,7 @@ export const openApiSpec = {
 			NoteSummary: {
 				type: 'object',
 				description:
-					'一覧・検索用のノート。`note` から `content` を除き、`excerpt`（本文先頭200文字・改行は空白化）を足した形。',
+					'一覧・検索用のノート。`note` から `content` と `context`（AIメモ）を除き、`excerpt`（本文先頭200文字・改行は空白化）を足した形。',
 				required: [
 					'id',
 					'title',
@@ -617,7 +750,6 @@ export const openApiSpec = {
 					'isPublic',
 					'isPinned',
 					'parentId',
-					'context',
 					'createdAt',
 					'updatedAt',
 					'resolvedLinks',
@@ -632,7 +764,6 @@ export const openApiSpec = {
 					isPublic: { type: 'boolean' },
 					isPinned: { type: 'boolean' },
 					parentId: { type: ['string', 'null'] },
-					context: { type: ['string', 'null'] },
 					createdAt: { type: 'string', format: 'date-time' },
 					updatedAt: { type: 'string', format: 'date-time' },
 					resolvedLinks: {
@@ -706,14 +837,22 @@ export const openApiSpec = {
 			},
 			UpdateNoteBody: {
 				type: 'object',
-				description: '部分更新。指定したフィールドだけを更新し、変更がなければ現状を返す。',
+				description:
+					'部分更新。指定したフィールドだけを更新し、変更がなければ現状を返す。`context` は AIメモ（Markdownをそのまま保存・`null` でクリア。本文とは別枠で、AIにノート全体を書き換えさせず追記・要約を残したい時に使う）。',
 				properties: {
 					title: { type: 'string' },
-					content: { type: 'string' },
+					content: {
+						type: 'string',
+						description: 'Markdown本文（API/MCPからも更新可能。AIメモとは別）'
+					},
 					status: { $ref: '#/components/schemas/NoteStatus' },
 					isPublic: { type: 'boolean' },
 					isPinned: { type: 'boolean' },
-					context: { type: ['string', 'null'] }
+					context: {
+						type: ['string', 'null'],
+						description:
+							'AIメモ（Markdownをそのまま保存。`null` でクリア）。ノート詳細では読み取り専用でMarkdown表示される'
+					}
 				}
 			},
 			NoteResponse: {
@@ -791,6 +930,70 @@ export const openApiSpec = {
 					permanent: {
 						type: 'boolean',
 						description: '`true` なら完全削除、`false` ならゴミ箱移動'
+					}
+				}
+			},
+			ImageItem: {
+				type: 'object',
+				description: 'ノート本文に含まれる画像1件',
+				required: ['noteId', 'noteTitle', 'url', 'key', 'alt', 'missingAlt', 'updatedAt'],
+				properties: {
+					noteId: { type: 'string', description: 'ノートID（ULID）' },
+					noteTitle: { type: 'string' },
+					url: {
+						type: 'string',
+						description: '正規化した `/uploads/<key>`',
+						examples: ['/uploads/01J8Z3K4Q5R6S7T8V9W0X1Y2Z3.png']
+					},
+					key: { type: 'string', examples: ['01J8Z3K4Q5R6S7T8V9W0X1Y2Z3.png'] },
+					alt: { type: 'string', description: '本文に保存されている alt（空文字あり）' },
+					missingAlt: {
+						type: 'boolean',
+						description: 'alt が未設定（空・ファイル名と一致・key やその basename と一致）なら true'
+					},
+					updatedAt: { type: 'string', format: 'date-time' }
+				}
+			},
+			ImageListResponse: {
+				type: 'object',
+				required: ['images', 'total', 'limit', 'offset'],
+				properties: {
+					images: {
+						type: 'array',
+						items: { $ref: '#/components/schemas/ImageItem' }
+					},
+					total: { type: 'integer', description: '絞り込み後の総件数' },
+					limit: { type: 'integer' },
+					offset: { type: 'integer' }
+				}
+			},
+			SetImageAltBody: {
+				type: 'object',
+				required: ['noteId', 'url', 'alt'],
+				properties: {
+					noteId: { type: 'string', description: 'ノートID（ULID）' },
+					url: {
+						type: 'string',
+						description: '`/uploads/<key>` または絶対URL（key に正規化する）'
+					},
+					alt: {
+						type: 'string',
+						description:
+							'新しい alt（空文字可＝装飾画像として alt を消す）。`]`・改行・制御文字は除去、前後空白trim、最大300字'
+					}
+				}
+			},
+			SetImageAltResponse: {
+				type: 'object',
+				required: ['ok', 'noteId', 'url', 'alt', 'updated'],
+				properties: {
+					ok: { type: 'boolean', const: true },
+					noteId: { type: 'string' },
+					url: { type: 'string' },
+					alt: { type: 'string' },
+					updated: {
+						type: 'integer',
+						description: '本文中で一致した画像の数'
 					}
 				}
 			},

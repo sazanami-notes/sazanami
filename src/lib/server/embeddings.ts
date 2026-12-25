@@ -11,11 +11,13 @@ import {
 import {
 	EMBEDDING_BATCH_SIZE,
 	EMBEDDING_MODEL,
+	EMBEDDING_QUERY_INSTRUCT_VERSION,
 	INTERACTIVE_TIMEOUT_MS,
 	embedText,
 	embedTexts,
 	embeddingText,
 	hashText,
+	queryEmbeddingText,
 	toVectorJson
 } from '$lib/server/embedding-text';
 
@@ -23,10 +25,13 @@ export {
 	EMBEDDING_BATCH_SIZE,
 	EMBEDDING_DIM,
 	EMBEDDING_MODEL,
+	EMBEDDING_QUERY_INSTRUCT,
+	EMBEDDING_QUERY_INSTRUCT_VERSION,
 	embedText,
 	embedTexts,
 	embeddingText,
 	hashText,
+	queryEmbeddingText,
 	toVectorJson
 } from '$lib/server/embedding-text';
 export { isEmbeddingConfigured, resolveOpenRouterApiKey } from '$lib/server/embedding-env';
@@ -190,7 +195,8 @@ export async function semanticSearch(
 	const text = query.trim().slice(0, 2000);
 	if (!text) return [];
 
-	const cacheKey = `${EMBEDDING_MODEL}:${text}`;
+	// キャッシュキーに instruction の形式バージョンを含める（素のクエリで作った古いキャッシュと混ざらないように）
+	const cacheKey = `${EMBEDDING_MODEL}:${EMBEDDING_QUERY_INSTRUCT_VERSION}:${text}`;
 	const cached = queryEmbeddingCache.get(cacheKey);
 	let vector: number[] | null;
 	if (cached && Date.now() - cached.at < QUERY_CACHE_TTL_MS) {
@@ -199,9 +205,12 @@ export async function semanticSearch(
 		// workers環境では AbortSignal.timeout だけだと待たされることがある（実測6秒）ため、
 		// Promise.race で「ここまで待ったら諦める」を強制する
 		const limitMs = options.timeoutMs ?? INTERACTIVE_TIMEOUT_MS;
+		// クエリ側は Qwen3-Embedding 推奨の Instruct/Query 形式で埋め込む
+		// （ドキュメント側の embeddingText は instruction なしのまま）
+		const instructed = queryEmbeddingText(text);
 		vector = await new Promise<number[] | null>((resolve) => {
 			const timer = setTimeout(() => resolve(null), limitMs);
-			embedText(requireApiKey(platformEnv), text, undefined, {
+			embedText(requireApiKey(platformEnv), instructed, undefined, {
 				timeoutMs: limitMs,
 				maxAttempts: options.maxAttempts ?? 1
 			})
@@ -239,6 +248,9 @@ export async function semanticSearch(
 /**
  * あるノートに意味が近いノートを返す（自分自身は除く）。
  * ノート本文をその場で埋め込んでクエリにするので、保存済みベクトルが無くても動く。
+ *
+ * ここは検索クエリではなく「ノート本文（ドキュメント）」を埋め込むので、
+ * semanticSearch のような Instruct/Query 前置きは付けない（保存時と同じ形式にする）。
  */
 export async function relatedNotes(
 	platformEnv: PlatformEnv,

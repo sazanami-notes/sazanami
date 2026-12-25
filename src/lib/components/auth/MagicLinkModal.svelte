@@ -89,7 +89,12 @@
 
 			if (signInError) {
 				console.error('Signin error:', signInError);
-				error = signInError.message || t('auth.login.signInFailed');
+				if ((signInError as { code?: string }).code === 'HUMAN_VERIFICATION_REQUIRED') {
+					// ログインタブで未登録のメールに送ろうとした: 新規登録タブで認証してから
+					error = t('auth.login.signupRequired');
+				} else {
+					error = signInError.message || t('auth.login.signInFailed');
+				}
 			} else {
 				message = t('auth.magicLink.sent');
 				onclose?.();

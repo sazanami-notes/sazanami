@@ -16,7 +16,7 @@ AIエージェントはコード生成の際、以下の技術スタックとバ
 - **ORM**: Drizzle ORM (`@libsql/client` 経由)
 - **Authentication**: Better Auth
 - **Editor**: Tiptap (Markdownサポート拡張)
-- **Collaboration**: Yjs (CRDT) + y-indexeddb (オフライン永続化) + Hocuspocus (リアルタイム共同編集、オプショナル)
+- **Collaboration**: なし（Yjs/Hocuspocus による共同編集は削除済み。単一ユーザー編集のみ）
 - **Testing**: Vitest, Svelte Testing Library, Playwright (E2E)
 - **Package Manager**: bun
 - **Email**: Plunk (HTTP API — SaaS / self-hosted 両対応。`src/lib/server/email/` にドライバー)

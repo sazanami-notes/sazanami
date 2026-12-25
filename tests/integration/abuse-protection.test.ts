@@ -152,6 +152,31 @@ describe('Turnstile ゲート付き認証（auth.ts）', () => {
 		expect(res.status).toBe(400);
 	}, 30_000);
 
+	it('Turnstile 設定時でも既存ユーザーのマジックリンク送信は Cookie 無しで受理する（ログインはチャレンジ不要）', async () => {
+		// まず Turnstile 無しで既存ユーザーを作る
+		const email = `magic-existing-${ulid().toLowerCase()}@example.com`;
+		const signup = await createAuth().handler(
+			authRequest(
+				'/sign-up/email',
+				{ name: 'Existing', email, password: 'password12345' },
+				{ 'cf-connecting-ip': '198.51.100.14' }
+			)
+		);
+		expect(signup.status).toBe(200);
+
+		process.env.TURNSTILE_SITE_KEY = 'test-site-key';
+		process.env.TURNSTILE_SECRET_KEY = 'test-secret-key';
+		const res = await createAuth().handler(
+			authRequest(
+				'/sign-in/magic-link',
+				{ email, callbackURL: '/home' },
+				{ 'cf-connecting-ip': '198.51.100.15' }
+			)
+		);
+		expect(res.status).toBe(200);
+		await db.delete(user).where(eq(user.email, email));
+	}, 30_000);
+
 	it('Turnstile 設定時でも有効な Cookie があればマジックリンク送信を受理する', async () => {
 		process.env.TURNSTILE_SITE_KEY = 'test-site-key';
 		process.env.TURNSTILE_SECRET_KEY = 'test-secret-key';

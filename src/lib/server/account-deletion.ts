@@ -24,7 +24,8 @@ import {
 	account,
 	verification,
 	passkey,
-	twoFactor
+	twoFactor,
+	emailChangeRequests
 } from '$lib/server/db/schema';
 import { getStorageDriver, type R2Bucket } from '$lib/server/storage';
 
@@ -103,6 +104,7 @@ export async function deleteAccountData(params: {
 	// --- better-auth の認証データ ---
 	await db.delete(passkey).where(eq(passkey.userId, userId));
 	await db.delete(twoFactor).where(eq(twoFactor.userId, userId));
+	await db.delete(emailChangeRequests).where(eq(emailChangeRequests.userId, userId));
 	await db.delete(session).where(eq(session.userId, userId));
 	await db.delete(account).where(eq(account.userId, userId));
 	// verification は user_id を持たない。メールアドレスを identifier に持つ行だけ消す

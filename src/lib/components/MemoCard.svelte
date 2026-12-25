@@ -92,7 +92,7 @@
 				wrapper.className =
 					'note-embed-wrapper border-l-4 border-primary pl-4 py-2 my-4 bg-base-200/30 rounded-r-lg';
 				wrapper.innerHTML = `
-					<div class="text-xs text-base-content/50 mb-2 font-semibold flex items-center justify-between">
+					<div class="text-xs text-base-content/50 mb-2 font-bold flex items-center justify-between">
 						<div class="flex items-center gap-1">
 							<span>🔗</span>
 							<span>${escapeHtml(t('home.card.embed', { title }))}</span>

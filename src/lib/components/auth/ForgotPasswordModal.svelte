@@ -28,7 +28,7 @@
 		message = null;
 
 		try {
-			const { error: forgotError } = await emailPassword.forgetPassword({
+			const { error: forgotError } = await emailPassword.requestPasswordReset({
 				email,
 				redirectTo: '/reset-password'
 			});

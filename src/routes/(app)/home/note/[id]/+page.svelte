@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { PageData } from './$types';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import LinkExplorer from '$lib/components/LinkExplorer.svelte';
 	import RelatedNotes from '$lib/components/RelatedNotes.svelte';
 	import ContextSection from '$lib/components/ContextSection.svelte';
@@ -10,8 +10,13 @@
 	import AutoResizeTitleTextarea from '$lib/components/AutoResizeTitleTextarea.svelte';
 	import { offlineFetch } from '$lib/offline-queue';
 	import { BOX_LIST_PATH, getBoxListReturnUrl } from '$lib/utils/box-list-return';
+	import {
+		encounterReturnUrl,
+		resolveNoteBackUrl,
+		searchReturnUrl
+	} from '$lib/utils/search-return';
 	import { format } from 'date-fns';
-	import { enUS, ja } from 'date-fns/locale';
+	import { dateFnsLocale, datePattern } from '$lib/i18n/date';
 	import { currentLocale, t } from '$lib/i18n/t.svelte';
 
 	let { data }: { data: PageData } = $props();
@@ -42,10 +47,25 @@
 	let isSavingTags = $state(false);
 	let tagError = $state('');
 
-	// 一覧に戻る時は、開く前の並び替え・絞り込み（URLクエリ）を復元する
+	// 一覧に戻る時は、開く前の並び替え・絞り込み（URLクエリ）を復元する。
+	// 検索結果・出会いから開いた時は、その画面（クエリ付き）へ戻す。
 	let listReturnUrl = $state(BOX_LIST_PATH);
+	let backToSearch = $state(false);
+	let backToEncounter = $state(false);
 	onMount(() => {
 		listReturnUrl = getBoxListReturnUrl();
+	});
+
+	afterNavigate((navigation) => {
+		// 別ページへ遷移する時にも呼ばれるので、このノートへの遷移の時だけ更新する
+		if (navigation.to?.url.pathname !== `/home/note/${data.note.id}`) return;
+		listReturnUrl = resolveNoteBackUrl({
+			from: navigation.from?.url ?? null,
+			referrer: typeof document === 'undefined' ? null : document.referrer,
+			boxReturnUrl: getBoxListReturnUrl()
+		});
+		backToSearch = searchReturnUrl(listReturnUrl) !== null;
+		backToEncounter = encounterReturnUrl(listReturnUrl) !== null;
 	});
 
 	$effect(() => {
@@ -254,11 +274,9 @@
 
 	const formattedUpdatedAt = $derived(
 		data.note.updatedAt
-			? format(
-					new Date(data.note.updatedAt),
-					currentLocale() === 'en' ? 'MMM d, yyyy HH:mm' : 'yyyy年M月d日 HH:mm',
-					{ locale: currentLocale() === 'en' ? enUS : ja }
-				)
+			? format(new Date(data.note.updatedAt), datePattern(currentLocale(), 'dateTime'), {
+					locale: dateFnsLocale(currentLocale())
+				})
 			: ''
 	);
 
@@ -283,8 +301,8 @@
 			}
 
 			isMenuOpen = false;
-			const { goto } = await import('$app/navigation');
-			await goto(getBoxListReturnUrl());
+			// 削除・アーカイブ後も、検索結果や出会いページから開いた場合はその画面へ戻す
+			await goto(listReturnUrl);
 		} catch (error) {
 			console.error('Error updating note status:', error);
 			alert(t('note.error.statusUpdate'));
@@ -370,13 +388,22 @@
 		<a
 			href={listReturnUrl}
 			onclick={(e) => {
-				// クリック時点の保存値を使う（表示後にクエリが変わっていても追従する）
+				// 検索・出会いから開いた時はその画面へ。一覧から開いた時はクリック時点の
+				// 保存値を使う（表示後にクエリが変わっていても追従する）
 				e.preventDefault();
-				goto(getBoxListReturnUrl());
+				goto(backToSearch || backToEncounter ? listReturnUrl : getBoxListReturnUrl());
 			}}
 			class="btn btn-ghost btn-sm btn-square"
-			title={t('note.detail.backToList')}
-			aria-label={t('note.detail.backToList')}
+			title={backToSearch
+				? t('note.detail.backToSearch')
+				: backToEncounter
+					? t('note.detail.backToEncounter')
+					: t('note.detail.backToList')}
+			aria-label={backToSearch
+				? t('note.detail.backToSearch')
+				: backToEncounter
+					? t('note.detail.backToEncounter')
+					: t('note.detail.backToList')}
 		>
 			<svg
 				xmlns="http://www.w3.org/2000/svg"
@@ -634,6 +661,7 @@
 				suggestions={((data.allTags ?? []) as { name: string; count: number }[]).map(
 					(tag) => tag.name
 				)}
+				pinnedTags={(data.pinnedTags ?? []) as string[]}
 				onchange={saveTags}
 				disabled={isSavingTags}
 			/>
@@ -662,8 +690,11 @@
 
 	<hr class="note-divider border-base-300 border-t-2 border-dashed" />
 
-	<!-- Layer 1: コンテキスト追記（生メモと分離） -->
-	<ContextSection noteId={data.note.id} initialContext={data.note.context ?? null} />
+	<!-- Layer 1: AIメモ（Markdown・読み取り専用。編集はAPI / MCPから） -->
+	<ContextSection
+		context={data.note.context ?? null}
+		resolvedLinks={data.note.resolvedLinks ?? null}
+	/>
 
 	{#if isSaving || isOfflineQueued}
 		<div class="flex items-center justify-end">

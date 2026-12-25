@@ -5,14 +5,14 @@ import { and, desc, eq, like, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { notes, noteTags, tags } from '$lib/server/db/schema';
 import { listTotalCount, noteListSelect } from '$lib/server/db/note-list';
-import { publicNoteCondition } from '$lib/server/broadcast-mode';
+import { publicNoteCondition, publicOnlyForUser } from '$lib/server/broadcast-mode';
 
 export type SearchMode = 'keyword' | 'hybrid' | 'semantic';
 
-/** URL の mode を解釈する。未指定・不明な値は従来どおり hybrid */
+/** URL の mode を解釈する。未指定・不明な値は keyword（既定はキーワード検索） */
 export function parseSearchMode(raw: string | null | undefined): SearchMode {
-	if (raw === 'keyword' || raw === 'semantic') return raw;
-	return 'hybrid';
+	if (raw === 'hybrid' || raw === 'semantic') return raw;
+	return 'keyword';
 }
 
 export const SEARCH_PAGE_LIMIT = 20;
@@ -20,7 +20,6 @@ export const SEARCH_PAGE_LIMIT = 20;
 export type KeywordSearchParams = {
 	userId: string;
 	q: string;
-	broadcastMode: boolean;
 	page?: number;
 	limit?: number;
 };
@@ -32,7 +31,6 @@ export type KeywordSearchParams = {
 export async function keywordSearch({
 	userId,
 	q,
-	broadcastMode,
 	page = 1,
 	limit = SEARCH_PAGE_LIMIT
 }: KeywordSearchParams) {
@@ -40,12 +38,13 @@ export async function keywordSearch({
 	const safeLimit = Number.isFinite(limit) && limit >= 1 ? Math.floor(limit) : SEARCH_PAGE_LIMIT;
 	const offset = (safePage - 1) * safeLimit;
 
-	const conditions: (SQL | undefined)[] = [eq(notes.userId, userId)];
+	const conditions: (SQL | undefined)[] = [
+		eq(notes.userId, userId),
+		// 配信モードONなら公開かつBoxだけ（判定は user_settings のサブクエリで同梱し別往復なし）
+		publicOnlyForUser(userId, notes, publicNoteCondition())
+	];
 	if (q) {
 		conditions.push(or(like(notes.title, `%${q}%`), like(notes.content, `%${q}%`)));
-	}
-	if (broadcastMode) {
-		conditions.push(publicNoteCondition());
 	}
 
 	// 総件数は COUNT(*) OVER () で一覧クエリに同梱する（別クエリの1往復を削減）。

@@ -64,4 +64,11 @@ describe('ReaderShell', () => {
 		expect(html).toContain('max-w-5xl');
 		expect(html).not.toContain('max-w-3xl');
 	});
+
+	it('ヘッダーにユーザーを探す（/explore）へのリンクを出す', () => {
+		const html = ssr({ author });
+
+		expect(html).toContain('href="/explore"');
+		expect(html).toContain('ユーザーを探す');
+	});
 });

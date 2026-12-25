@@ -163,11 +163,7 @@ describe('/[username] プロフィールページの load', () => {
 		const visitorData = await loadProfile(username, ulid());
 
 		for (const data of [ownerData, visitorData]) {
-			expect(data.notes.map((n) => n.id)).toEqual([
-				pinnedPublicId,
-				newestPublicId,
-				olderPublicId
-			]);
+			expect(data.notes.map((n) => n.id)).toEqual([pinnedPublicId, newestPublicId, olderPublicId]);
 			expect(data.notes.map((n) => n.isPinned)).toEqual([true, false, false]);
 		}
 	});

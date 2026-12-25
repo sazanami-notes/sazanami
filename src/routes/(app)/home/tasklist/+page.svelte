@@ -64,7 +64,7 @@
 	<div class="mx-auto max-w-2xl">
 		<h1 class="mb-4 text-2xl font-bold">{t('home.tasklist.title')}</h1>
 
-		<h2 class="mb-4 text-xl font-semibold opacity-80">{t('home.tasklist.incomplete')}</h2>
+		<h2 class="mb-4 text-xl font-bold opacity-80">{t('home.tasklist.incomplete')}</h2>
 		<div class="mb-8 flex flex-col space-y-4">
 			{#each incompleteNotes as note (note.id)}
 				<TimelinePost {note} on:edit={handleEdit} />
@@ -78,7 +78,7 @@
 		{#if completedNotes.length > 0}
 			<div class="collapse-arrow bg-base-200 border-base-300 collapse border">
 				<input type="checkbox" />
-				<div class="collapse-title text-xl font-medium opacity-80">
+				<div class="collapse-title text-xl opacity-80">
 					{t('home.tasklist.completed', { count: completedNotes.length })}
 				</div>
 				<div class="collapse-content">

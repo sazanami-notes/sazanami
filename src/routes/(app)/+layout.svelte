@@ -1,16 +1,16 @@
 <script lang="ts">
 	import Header from '$lib/components/Header.svelte';
 	import Footer from '$lib/components/Footer.svelte';
-	import LocaleSwitcher from '$lib/components/LocaleSwitcher.svelte';
+	import LangButton from '$lib/components/LangButton.svelte';
 	import { t } from '$lib/i18n/t.svelte';
 	import type { LayoutData } from './$types';
-	import type { Component } from 'svelte';
 	import { invalidateAll, goto } from '$app/navigation';
 	import { page } from '$app/stores';
 	import { authClient } from '$lib/auth-client';
 	import { setupOfflineSync } from '$lib/offline-queue';
 	import { browser } from '$app/environment';
 	import { isDarkModeFor, resolveThemeName } from '$lib/utils/theme';
+	import { normalizeFontSetting } from '$lib/utils/font';
 
 	// サイドバーのナビゲーション定義（アイコンはHeroicons outline 24x24 のパス）
 	const navMain = $derived([
@@ -58,29 +58,26 @@
 			href: '/home/media',
 			label: t('core.nav.media'),
 			icon: 'M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z'
+		},
+		{
+			href: '/home/activity',
+			label: t('core.nav.activity'),
+			icon: 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z'
+		},
+		{
+			href: '/explore',
+			label: t('core.nav.explore'),
+			icon: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z'
 		}
 	]);
 
 	const navSettings = $derived([
 		{
+			// アカウント・外観などの設定は /settings 配下のタブで切り替えるため、メニューは1項目にまとめる
 			href: '/settings/account',
-			label: t('core.nav.account'),
-			icon: 'M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z'
-		},
-		{
-			href: '/settings/appearance',
-			label: t('core.nav.appearance'),
-			icon: 'M4.098 19.902a3.75 3.75 0 005.304 0l6.401-6.402M6.75 21A3.75 3.75 0 013 17.25V4.125C3 3.504 3.504 3 4.125 3h5.25c.621 0 1.125.504 1.125 1.125v4.072M6.75 21a3.75 3.75 0 003.75-3.75V8.197M6.75 21h13.125c.621 0 1.125-.504 1.125-1.125v-5.25c0-.621-.504-1.125-1.125-1.125h-4.072M10.5 8.197l2.88-2.88c.438-.439 1.15-.439 1.59 0l3.712 3.713c.44.44.44 1.152 0 1.59l-2.879 2.88M6.75 17.25h.008v.008H6.75v-.008z'
-		},
-		{
-			href: '/settings/import',
-			label: t('core.nav.import'),
-			icon: 'M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 7.5 7.5 12M12 16.5V3'
-		},
-		{
-			href: '/settings/feedback',
-			label: t('core.nav.feedback'),
-			icon: 'M8.625 12a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H8.25m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0H12m4.125 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm0 0h-.375M21 12c0 4.556-4.03 8.25-9 8.25a9.764 9.764 0 01-2.555-.337A5.972 5.972 0 015.41 20.97a5.969 5.969 0 01-.474-.065 4.48 4.48 0 00.978-2.025c.09-.457-.133-.901-.467-1.226C3.93 16.178 3 14.189 3 12c0-4.556 4.03-8.25 9-8.25s9 3.694 9 8.25z'
+			label: t('core.nav.settings'),
+			icon: 'M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.241-.438.613-.43.992a7.723 7.723 0 010 .255c-.008.378.137.75.43.991l1.004.827c.424.35.534.955.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.47 6.47 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.281c-.09.543-.56.94-1.11.94h-2.594c-.55 0-1.019-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.991a6.932 6.932 0 010-.255c.007-.38-.138-.751-.43-.992l-1.004-.827a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.086.22-.128.332-.183.582-.495.644-.869l.214-1.28zM15 12a3 3 0 11-6 0 3 3 0 016 0z',
+			match: (pathname: string) => pathname.startsWith('/settings')
 		}
 	]);
 
@@ -96,12 +93,8 @@
 	const lightThemeId = $derived(data.settings?.lightThemeId || 'sazanami-days');
 	const darkThemeId = $derived(data.settings?.darkThemeId || 'sazanami-night');
 
-	let createNoteId: string | null = $state(null);
-
 	// サイドバーの折りたたみ（PCのみ・localStorageで保持）
 	let sidebarCollapsed = $state(false);
-	// Boxページから新規作成した下書きを、保存後にBoxへ移すためのID
-	let pendingBoxMoveId: string | null = $state(null);
 	const navItemClass = $derived(sidebarCollapsed ? 'lg:justify-center' : '');
 	const navLabelClass = $derived(sidebarCollapsed ? 'lg:hidden' : '');
 
@@ -124,25 +117,6 @@
 	}
 
 	// 画像のエラー処理とテーマ適用はルートレイアウト（+layout.svelte）が担う。
-
-	// NoteModal は Tiptap/ProseMirror を含む巨大なチャンク（約1.6MB）を持つため、
-	// 静的importせず「モーダルを開く時」にだけ動的importしてマウントする
-	// （一覧ページ等の初期ロードから切り離す）。
-	type NoteModalProps = { noteId?: string | null; onclose?: () => void };
-	let NoteModalComponent = $state<Component<NoteModalProps> | null>(null);
-	let noteModalLoadFailed = $state(false);
-
-	$effect(() => {
-		if (!createNoteId || NoteModalComponent || noteModalLoadFailed) return;
-		import('$lib/components/NoteModal.svelte')
-			.then((m) => {
-				NoteModalComponent = m.default;
-			})
-			.catch((error) => {
-				noteModalLoadFailed = true;
-				console.error('Failed to load NoteModal', error);
-			});
-	});
 
 	// モード切り替えを即時反映するためのローカル上書き（保存が終わったらサーバー値に戻す）
 	let themeModeOverride = $state<string | null>(null);
@@ -180,59 +154,6 @@
 		};
 	});
 
-	async function openCreateModal() {
-		// 空のノートをサーバーに作成し、そのIDでNoteModalを開く
-		try {
-			const skipTimeline = $page.url.pathname !== '/home';
-			// Boxはタイトル必須なので、下書きは必ずinboxで作る。
-			// Boxから開いた場合は、保存後にタイトルが入っていればboxへ移す。
-			const boxIntent =
-				$page.url.pathname === '/home/box' || $page.url.pathname.startsWith('/home/note/');
-
-			const response = await fetch('/api/notes', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ title: '', contentHtml: '', skipTimeline, status: 'inbox' })
-			});
-
-			if (response.ok) {
-				const newNote = (await response.json()) as { id: string };
-				createNoteId = newNote.id;
-				pendingBoxMoveId = boxIntent ? newNote.id : null;
-			} else {
-				console.error('Failed to create draft note', await response.text());
-			}
-		} catch (error) {
-			console.error('Error creating draft note', error);
-		}
-	}
-
-	async function handleCloseCreateModal() {
-		const noteId = createNoteId;
-		const moveId = pendingBoxMoveId;
-		createNoteId = null;
-		pendingBoxMoveId = null;
-
-		if (!moveId || !noteId) return;
-
-		// Boxページから作った下書きは、タイトルが入っていればBoxへ移動する
-		try {
-			const res = await fetch(`/api/notes/${noteId}`);
-			if (!res.ok) return;
-			const note = (await res.json()) as { title?: string };
-			if (!note.title || !note.title.trim()) return;
-
-			await fetch(`/api/notes/${noteId}/status`, {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ status: 'box' })
-			});
-			await invalidateAll();
-		} catch (error) {
-			console.error('Error moving draft note to box', error);
-		}
-	}
-
 	$effect(() => {
 		if (audioElement) {
 			if (waveSoundEnabled) {
@@ -267,7 +188,7 @@
 		formData.append('themeMode', newMode);
 		formData.append('lightThemeId', lightThemeId);
 		formData.append('darkThemeId', darkThemeId);
-		formData.append('font', data.settings?.font || 'sans-serif');
+		formData.append('font', normalizeFontSetting(data.settings?.font));
 
 		await fetch('/settings/appearance?/saveSettings', {
 			method: 'POST',
@@ -294,23 +215,7 @@
 			goto('/login');
 		}
 	};
-
-	function handleGlobalKeydown(e: KeyboardEvent) {
-		const target = e.target as HTMLElement;
-		const isInput =
-			target.tagName === 'INPUT' ||
-			target.tagName === 'TEXTAREA' ||
-			target.tagName === 'SELECT' ||
-			target.isContentEditable;
-
-		if (!isInput && e.key === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-			e.preventDefault();
-			openCreateModal();
-		}
-	}
 </script>
-
-<svelte:window onkeydown={handleGlobalKeydown} />
 
 <div class="drawer lg:drawer-open">
 	<input id="main-menu-drawer" type="checkbox" class="drawer-toggle" bind:checked={drawerChecked} />
@@ -331,24 +236,6 @@
 			{/if}
 
 			<Footer />
-
-			<button
-				onclick={() => openCreateModal()}
-				class="btn btn-circle btn-primary btn-lg absolute right-4 bottom-20 z-20 shadow-lg lg:bottom-6"
-				aria-label={t('core.layout.createNote')}
-			>
-				<!-- add -->
-				<svg
-					xmlns="http://www.w3.org/2000/svg"
-					height="24"
-					viewBox="0 0 24 24"
-					width="24"
-					fill="currentColor"
-				>
-					<path d="M0 0h24v24H0V0z" fill="none" />
-					<path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z" />
-				</svg>
-			</button>
 		</div>
 	</div>
 	<div class="drawer-side z-30">
@@ -403,7 +290,7 @@
 					<li>
 						<a
 							href={item.href}
-							class="justify-start {navItemClass}"
+							class="justify-start font-bold {navItemClass}"
 							class:menu-active={$page.url.pathname === item.href}
 							title={item.label}
 						>
@@ -427,8 +314,8 @@
 					<li>
 						<a
 							href={item.href}
-							class="justify-start {navItemClass}"
-							class:menu-active={$page.url.pathname === item.href}
+							class="justify-start font-bold {navItemClass}"
+							class:menu-active={item.match($page.url.pathname)}
 							title={item.label}
 						>
 							<svg
@@ -505,30 +392,10 @@
 				{/if}
 			</li>
 			<li class="mt-4">
-				<LocaleSwitcher
-					size="xs"
-					class="w-full {sidebarCollapsed ? 'lg:gap-0 lg:p-0' : ''}"
-					collapsed={sidebarCollapsed}
-				/>
+				<LangButton collapsed={sidebarCollapsed} />
 			</li>
 		</ul>
 	</div>
 </div>
-
-{#if NoteModalComponent}
-	<NoteModalComponent noteId={createNoteId} onclose={handleCloseCreateModal} />
-{:else if createNoteId}
-	<!-- 初回オープン時のみ数十〜数百msの読み込みが入る -->
-	<div
-		class="pointer-events-none fixed inset-0 z-50 flex items-center justify-center"
-		role="status"
-		aria-live="polite"
-	>
-		<span
-			class="loading loading-spinner loading-md text-primary"
-			aria-label={t('core.layout.loading')}
-		></span>
-	</div>
-{/if}
 
 <audio bind:this={audioElement} src="/sazanami-loop.mp3" loop></audio>

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { extractWikiLinks } from '../../../../src/lib/utils/note-utils';
+import { extractWikiLinks, renderWikiLinks } from '../../../../src/lib/utils/note-utils';
 
 describe('extractWikiLinks', () => {
 	it('should extract a single wiki link', () => {
@@ -44,5 +44,37 @@ describe('extractWikiLinks', () => {
       And another one [[Down Here]].
     `;
 		expect(extractWikiLinks(content)).toEqual(['Multi-line Link', 'Down Here']);
+	});
+});
+
+describe('renderWikiLinks', () => {
+	it('省略時は従来どおりアプリ内のリンクと未解決spanを出力する', () => {
+		const html = renderWikiLinks('[[公開メモ]] と [[未解決]]', { 公開メモ: 'note-1' });
+		expect(html).toContain(
+			'<a href="/home/note/note-1" class="wiki-link" data-wiki-link="resolved">公開メモ</a>'
+		);
+		expect(html).toContain(
+			'<span class="wiki-link-unresolved" data-wiki-link="unresolved">未解決</span>'
+		);
+	});
+
+	it('公開ページ用オプションで /p/<id> リンク・素のテキスト・|表示名 を使える', () => {
+		const html = renderWikiLinks(
+			'[[公開メモ|別名]] と [[非公開メモ|秘密の別名]]',
+			{ 公開メモ: 'note-1' },
+			{ resolveHref: (id) => `/p/${id}`, unresolved: 'plain', alias: true }
+		);
+		expect(html).toContain(
+			'<a href="/p/note-1" class="wiki-link" data-wiki-link="resolved">別名</a>'
+		);
+		expect(html).toContain('秘密の別名');
+		expect(html).not.toContain('[[非公開メモ');
+		expect(html).not.toContain('wiki-link-unresolved');
+	});
+
+	it('alias オプションを付けない場合は従来どおり | を含む全体をタイトル扱いにする', () => {
+		const html = renderWikiLinks('[[公開メモ|別名]]', { 公開メモ: 'note-1' });
+		expect(html).toContain('wiki-link-unresolved');
+		expect(html).toContain('公開メモ|別名');
 	});
 });

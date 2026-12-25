@@ -7,6 +7,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 
 import { GET as getTags, PATCH as patchTags } from '../../src/routes/api/tags/+server';
 import { load as loadBox } from '../../src/routes/(app)/home/box/+page.server';
+import { load as loadNoteDetail } from '../../src/routes/(app)/home/note/[id]/+page.server';
 
 // auth モック（ルートはロード時に createAuth() を呼ぶ）
 const { mockAuth } = vi.hoisted(() => ({ mockAuth: { api: { getSession: vi.fn() } } }));
@@ -193,5 +194,30 @@ describe('タグのピン留め', () => {
 
 		expect(data.allTags).toContain(pinnedName);
 		expect(data.allTags).not.toContain(unpinnedName);
+	});
+
+	it('ノート詳細の load はピン留めしたタグを pinnedTags として返す', async () => {
+		const noteId = await createNote(`詳細ピン ${ulid()}`);
+		const pinnedName = `詳細ピン済み-${ulid()}`;
+		const unpinnedName = `詳細未ピン-${ulid()}`;
+		const pinnedTagId = await createTag(pinnedName, true);
+		const unpinnedTagId = await createTag(unpinnedName, false);
+		await db.insert(noteTags).values([
+			{ noteId, tagId: pinnedTagId },
+			{ noteId, tagId: unpinnedTagId }
+		]);
+
+		const url = `http://localhost/home/note/${noteId}`;
+		const data = (await loadNoteDetail({
+			params: { id: noteId },
+			url: new URL(url),
+			request: new Request(url),
+			cookies: { get: vi.fn(), set: vi.fn(), delete: vi.fn(), serialize: vi.fn(), getAll: vi.fn() },
+			locals: { user: mockSession.user, session: mockSession.session, auth: mockAuth.api },
+			platform: undefined
+		} as never)) as { pinnedTags: string[] };
+
+		expect(data.pinnedTags).toContain(pinnedName);
+		expect(data.pinnedTags).not.toContain(unpinnedName);
 	});
 });

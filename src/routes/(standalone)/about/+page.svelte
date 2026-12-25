@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ogLocale } from '$lib/i18n';
 	import { currentLocale, t } from '$lib/i18n/t.svelte';
 
 	// Sazanami について（/about）。未ログインでも見える単独ページ。
@@ -30,7 +31,7 @@
 	<meta name="description" content={description} />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="Sazanami" />
-	<meta property="og:locale" content={currentLocale() === 'en' ? 'en_US' : 'ja_JP'} />
+	<meta property="og:locale" content={ogLocale(currentLocale())} />
 	<meta property="og:title" content={t('auth.about.heading')} />
 	<meta property="og:description" content={description} />
 	<meta name="twitter:card" content="summary" />
@@ -47,7 +48,7 @@
 				aria-label={t('auth.common.homeAria')}
 			>
 				<span
-					class="bg-primary text-primary-content flex h-7 w-7 items-center justify-center rounded-lg text-sm font-black"
+					class="bg-primary text-primary-content flex h-7 w-7 items-center justify-center rounded-lg text-sm font-extrabold"
 					aria-hidden="true">S</span
 				>
 				<span>Sazanami</span>
@@ -90,8 +91,8 @@
 						</svg>
 					</div>
 				</div>
-				<h1 class="mb-3 text-4xl font-black tracking-tight">{t('auth.about.heading')}</h1>
-				<p class="text-base-content/70 text-lg font-medium">{t('auth.about.tagline')}</p>
+				<h1 class="mb-3 text-4xl font-extrabold tracking-tight">{t('auth.about.heading')}</h1>
+				<p class="text-base-content/70 text-lg">{t('auth.about.tagline')}</p>
 			</div>
 		</section>
 

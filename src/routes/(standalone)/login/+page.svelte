@@ -8,6 +8,7 @@
 
 	import LoginForm from '$lib/components/auth/LoginForm.svelte';
 	import MagicLinkModal from '$lib/components/auth/MagicLinkModal.svelte';
+	import OtpLoginModal from '$lib/components/auth/OtpLoginModal.svelte';
 	import ForgotPasswordModal from '$lib/components/auth/ForgotPasswordModal.svelte';
 	import ResendVerificationButton from '$lib/components/auth/ResendVerificationButton.svelte';
 	import TurnstileWidget from '$lib/components/auth/TurnstileWidget.svelte';
@@ -34,15 +35,17 @@
 	let isLoading = $state(false);
 	let showPasswordModal = $state(false);
 	let showMagicLinkModal = $state(false);
+	let showOtpLoginModal = $state(false);
 	let showForgotPasswordModal = $state(false);
 	let turnstileToken = $state('');
 	let turnstileWidgetKey = $state(0);
 
 	// ゲスト登録・ソーシャル初回登録はサーバー側でユーザー作成を伴うため、
-	// Turnstile 有効時はページ上のウィジェットで人間確認を通してから進む。
+	// Turnstile 有効時は「新規登録」タブでのみウィジェットで人間確認を通してから進む。
+	// ログイン（既存ユーザー）ではチャレンジを出さない。
 	async function verifyHuman(): Promise<boolean> {
 		const siteKey = data.turnstileSiteKey;
-		if (!siteKey) return true;
+		if (!siteKey || mode !== 'register') return true;
 		if (!turnstileToken) {
 			error = t('auth.turnstile.required');
 			return false;
@@ -58,15 +61,23 @@
 	}
 
 	onMount(() => {
-		if (queryParams.get('error') === 'invalid_token') {
+		const err = queryParams.get('error');
+		if (err === 'invalid_token' || err === 'INVALID_TOKEN') {
 			error = t('auth.login.invalidLink');
-		} else if (queryParams.get('error') === 'INVALID_TOKEN') {
-			error = t('auth.login.invalidLink');
+		} else if (err === 'HUMAN_VERIFICATION_REQUIRED') {
+			// ログインタブから初回（未登録）のソーシャルログインを試した場合:
+			// 新規登録タブならチャレンジを出せるので、タブを切り替えて案内する。
+			mode = 'register';
+			error = t('auth.login.signupRequired');
 		}
 	});
 
 	function changeMode(newMode: 'login' | 'register') {
 		mode = newMode;
+		// モードをまたぐとウィジェットは再マウントされるので、古いトークンは捨てて
+		// 再チャレンジ中はボタンを無効のままにする
+		turnstileToken = '';
+		turnstileWidgetKey += 1;
 		error = null;
 		message = null;
 		verificationEmail = null;
@@ -85,7 +96,8 @@
 			if (!(await verifyHuman())) return;
 			const { data, error: signInError } = await signIn.social({
 				provider: 'google',
-				callbackURL: '/home'
+				callbackURL: '/home',
+				errorCallbackURL: '/login'
 			});
 
 			if (signInError) {
@@ -114,7 +126,8 @@
 			if (!(await verifyHuman())) return;
 			const { data, error: signInError } = await signIn.social({
 				provider: 'discord',
-				callbackURL: '/home'
+				callbackURL: '/home',
+				errorCallbackURL: '/login'
 			});
 
 			if (signInError) {
@@ -297,7 +310,7 @@
 				</div>
 			{/if}
 
-			{#if data.turnstileSiteKey}
+			{#if data.turnstileSiteKey && mode === 'register'}
 				<div class="mt-4">
 					{#key turnstileWidgetKey}
 						<TurnstileWidget
@@ -311,19 +324,6 @@
 			{/if}
 
 			{#if mode === 'login'}
-				{#if !data.inviteRequired}
-					<div class="card-actions mt-4">
-						<button
-							type="button"
-							class="btn btn-secondary btn-outline w-full font-bold"
-							disabled={isLoading || (!!data.turnstileSiteKey && !turnstileToken)}
-							onclick={startAsGuest}
-						>
-							{t('auth.login.guestStart')}
-						</button>
-					</div>
-				{/if}
-
 				<div class="card-actions mt-4">
 					<button
 						type="button"
@@ -339,7 +339,8 @@
 					<button
 						type="button"
 						class="btn btn-secondary btn-outline w-full font-bold"
-						disabled={isLoading || (!!data.turnstileSiteKey && !turnstileToken)}
+						disabled={isLoading ||
+							(mode === 'register' && !!data.turnstileSiteKey && !turnstileToken)}
 						onclick={startAsGuest}
 					>
 						{t('auth.login.guestStart')}
@@ -351,19 +352,34 @@
 				<button
 					type="button"
 					class="btn w-full font-bold"
-					disabled={isLoading}
+					disabled={isLoading ||
+						(mode === 'register' && !!data.turnstileSiteKey && !turnstileToken)}
 					onclick={() => (showMagicLinkModal = true)}
 				>
 					{mode === 'login' ? t('auth.login.magicLinkLogin') : t('auth.login.magicLinkRegister')}
 				</button>
 			</div>
 
+			{#if mode === 'login'}
+				<div class="card-actions mt-4">
+					<button
+						type="button"
+						class="btn w-full font-bold"
+						disabled={isLoading}
+						onclick={() => (showOtpLoginModal = true)}
+					>
+						{t('auth.login.otpLogin')}
+					</button>
+				</div>
+			{/if}
+
 			{#if data.social.google}
 				<div class="card-actions mt-4">
 					<button
 						type="button"
 						class="btn w-full font-bold"
-						disabled={isLoading || (!!data.turnstileSiteKey && !turnstileToken)}
+						disabled={isLoading ||
+							(mode === 'register' && !!data.turnstileSiteKey && !turnstileToken)}
 						onclick={signInWithGoogle}
 					>
 						{mode === 'login' ? t('auth.login.googleLogin') : t('auth.login.googleRegister')}
@@ -375,8 +391,9 @@
 				<div class="card-actions mt-4">
 					<button
 						type="button"
-						class="btn w-full border-none bg-[#5865F2] font-bold text-white hover:bg-[#4752C4]"
-						disabled={isLoading || (!!data.turnstileSiteKey && !turnstileToken)}
+						class="btn disabled:bg-base-content/10 disabled:text-base-content/20 w-full border-none bg-[#5865F2] font-bold text-white hover:bg-[#4752C4]"
+						disabled={isLoading ||
+							(mode === 'register' && !!data.turnstileSiteKey && !turnstileToken)}
 						onclick={signInWithDiscord}
 					>
 						<svg
@@ -398,7 +415,8 @@
 				<button
 					type="button"
 					class="btn btn-neutral w-full font-bold"
-					disabled={isLoading}
+					disabled={isLoading ||
+						(mode === 'register' && !!data.turnstileSiteKey && !turnstileToken)}
 					onclick={() => (showPasswordModal = true)}
 				>
 					{mode === 'login' ? t('auth.login.passwordLogin') : t('auth.login.passwordRegister')}
@@ -417,8 +435,19 @@
 			bind:error
 			bind:message
 			bind:isLoading
-			turnstileSiteKey={data.turnstileSiteKey}
+			turnstileSiteKey={mode === 'register' ? data.turnstileSiteKey : null}
 			onclose={() => (showMagicLinkModal = false)}
+		/>
+	{/if}
+
+	{#if showOtpLoginModal}
+		<OtpLoginModal
+			bind:email
+			bind:error
+			bind:message
+			bind:isLoading
+			turnstileSiteKey={data.turnstileSiteKey}
+			onclose={() => (showOtpLoginModal = false)}
 		/>
 	{/if}
 
@@ -434,6 +463,8 @@
 
 	<footer class="text-base-content/60 mt-6 pb-6 text-center text-xs">
 		<p class="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+			<a href="/explore" class="link link-hover">{t('core.nav.explore')}</a>
+			<span aria-hidden="true">·</span>
 			<a href="/about" class="link link-hover">{t('auth.landing.aboutLink')}</a>
 			<span aria-hidden="true">·</span>
 			<a href="/terms" class="link link-hover">{t('auth.terms.heading')}</a>

@@ -1,12 +1,16 @@
 <script lang="ts">
 	import type { PageData, ActionData } from './$types';
 	import { updateUser, linkSocial } from '$lib/auth-client';
+	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { t } from '$lib/i18n/t.svelte';
 	import PasskeySection from '$lib/components/settings/PasskeySection.svelte';
 	import TwoFactorSection from '$lib/components/settings/TwoFactorSection.svelte';
 
-	let { data }: { data: PageData & { form?: ActionData } } = $props();
+	let { data, form }: { data: PageData; form: ActionData } = $props();
+
+	type AccountForm = { message?: string; emailChangeSuccess?: string; emailChangeError?: string };
+	const accountForm = $derived(form as AccountForm | null);
 
 	// User Name Update Logic
 	let isEditingName = $state(false);
@@ -85,7 +89,7 @@
 <h1 class="mb-6 text-2xl font-bold">{t('settings.account.title')}</h1>
 
 <div class="mt-4">
-	<h2 class="text-xl font-semibold">{t('settings.account.userInfo')}</h2>
+	<h2 class="text-xl font-bold">{t('settings.account.userInfo')}</h2>
 	<div class="mt-2 space-y-2">
 		<p><strong>{t('settings.account.userId')}</strong> {data.user.id}</p>
 
@@ -130,11 +134,77 @@
 </div>
 
 <div class="mt-8">
-	<h2 class="text-xl font-semibold">{t('settings.account.socialLinks')}</h2>
+	<h2 class="text-xl font-bold">{t('settings.account.emailChangeSection')}</h2>
+	<div class="mt-4 rounded-lg border p-4">
+		<p class="text-sm">
+			<span class="font-normal">{t('settings.account.currentEmail')}</span>
+			<span class="break-all">{data.user.email}</span>
+		</p>
+		<p class="text-base-content/70 mt-2 text-sm">
+			{t('settings.account.emailChangeDescription')}
+		</p>
+
+		{#if accountForm?.emailChangeSuccess}
+			<div role="alert" class="alert alert-success mt-4">
+				<span>{accountForm.emailChangeSuccess}</span>
+			</div>
+		{/if}
+		{#if accountForm?.emailChangeError}
+			<div role="alert" class="alert alert-error mt-4">
+				<span>{accountForm.emailChangeError}</span>
+			</div>
+		{/if}
+
+		<form method="POST" action="?/changeEmail" class="mt-4 space-y-4">
+			<div>
+				<label for="newEmail" class="block text-sm">
+					{t('settings.account.newEmail')}
+				</label>
+				<input
+					type="email"
+					id="newEmail"
+					name="newEmail"
+					autocomplete="email"
+					class="input input-bordered mt-1 w-full"
+					placeholder={t('settings.account.newEmailPlaceholder')}
+					required
+				/>
+			</div>
+			{#if data.hasPassword}
+				<div>
+					<label for="emailChangeCurrentPassword" class="block text-sm">
+						{t('settings.account.currentPassword')}
+					</label>
+					<p class="text-base-content/70 mt-1 text-xs">
+						{t('settings.account.emailChangePasswordHint')}
+					</p>
+					<input
+						type="password"
+						id="emailChangeCurrentPassword"
+						name="currentPassword"
+						autocomplete="current-password"
+						class="input input-bordered mt-1 w-full"
+						required
+					/>
+				</div>
+			{:else}
+				<p class="text-base-content/70 text-xs">
+					{t('settings.account.emailChangeNoPasswordHint')}
+				</p>
+			{/if}
+			<button type="submit" class="btn btn-primary btn-sm">
+				{t('settings.account.emailChangeSubmit')}
+			</button>
+		</form>
+	</div>
+</div>
+
+<div class="mt-8">
+	<h2 class="text-xl font-bold">{t('settings.account.socialLinks')}</h2>
 	<div class="mt-4">
 		<div class="flex items-center justify-between rounded-lg border p-4">
 			<div class="flex items-center gap-3">
-				<span class="font-medium">Google</span>
+				<span class="font-normal">Google</span>
 				{#if googleLinked}
 					<span class="badge badge-success">{t('settings.account.linked')}</span>
 				{:else}
@@ -173,11 +243,11 @@
 <PasskeySection />
 
 <div class="mt-8">
-	<h2 class="text-xl font-semibold">{t('settings.account.apiTokensTitle')}</h2>
+	<h2 class="text-xl font-bold">{t('settings.account.apiTokensTitle')}</h2>
 	<div class="mt-4">
 		<div class="flex items-center justify-between rounded-lg border p-4">
 			<div>
-				<span class="font-medium">{t('settings.account.apiTokensHeading')}</span>
+				<span class="font-normal">{t('settings.account.apiTokensHeading')}</span>
 				<p class="mt-1 text-sm text-gray-600">
 					{t('settings.account.apiTokensDescription')}
 				</p>
@@ -190,17 +260,17 @@
 </div>
 
 <div class="mt-8">
-	<h2 class="text-xl font-semibold">{t('settings.account.passwordSection')}</h2>
+	<h2 class="text-xl font-bold">{t('settings.account.passwordSection')}</h2>
 
-	{#if data.form?.message}
-		<div class="alert alert-info mt-4">
-			<p>{data.form.message}</p>
+	{#if accountForm?.message}
+		<div role="alert" class="alert alert-info mt-4">
+			<p>{accountForm.message}</p>
 		</div>
 	{/if}
 
 	<div class="mt-4">
 		<div class="flex items-center gap-4">
-			<span class="font-medium">{t('settings.account.status')}</span>
+			<span class="font-normal">{t('settings.account.status')}</span>
 			{#if data.hasPassword}
 				<span class="badge badge-success">{t('settings.account.passwordSet')}</span>
 			{:else}
@@ -212,13 +282,13 @@
 			{#if data.hasPassword}
 				<div class="collapse-arrow bg-base-200 collapse">
 					<input type="checkbox" />
-					<div class="collapse-title text-sm font-medium">
+					<div class="collapse-title text-sm">
 						{t('settings.account.changePasswordToggle')}
 					</div>
 					<div class="collapse-content">
 						<form method="POST" action="?/changePassword" class="space-y-4">
 							<div>
-								<label for="currentPassword" class="block text-sm font-medium"
+								<label for="currentPassword" class="block text-sm"
 									>{t('settings.account.currentPassword')}</label
 								>
 								<input
@@ -230,7 +300,7 @@
 								/>
 							</div>
 							<div>
-								<label for="newPassword" class="block text-sm font-medium"
+								<label for="newPassword" class="block text-sm"
 									>{t('settings.account.newPassword')}</label
 								>
 								<input
@@ -242,7 +312,7 @@
 								/>
 							</div>
 							<div>
-								<label for="confirmPassword" class="block text-sm font-medium"
+								<label for="confirmPassword" class="block text-sm"
 									>{t('settings.account.confirmPassword')}</label
 								>
 								<input
@@ -260,7 +330,7 @@
 
 						<div class="divider">{t('settings.account.or')}</div>
 
-						<form method="POST" action="?/resetPasswordDirect">
+						<form method="POST" action="?/resetPasswordDirect" use:enhance>
 							<p class="mb-2 text-sm">
 								{t('settings.account.forgotPasswordHint')}
 							</p>
@@ -271,7 +341,7 @@
 					</div>
 				</div>
 			{:else}
-				<form method="POST" action="?/resetPasswordDirect">
+				<form method="POST" action="?/resetPasswordDirect" use:enhance>
 					<p class="mb-4 text-sm text-gray-600">
 						{t('settings.account.noPasswordPrefix')}<br />
 						{t('settings.account.noPasswordSuffix')}
@@ -284,7 +354,7 @@
 </div>
 
 <div class="mt-8">
-	<h2 class="text-error text-xl font-semibold">{t('settings.account.deleteAccountSection')}</h2>
+	<h2 class="text-error text-xl font-bold">{t('settings.account.deleteAccountSection')}</h2>
 	<div class="border-error/40 mt-4 rounded-lg border p-4">
 		<p class="text-sm">{t('settings.account.deleteAccountDescription')}</p>
 		<button class="btn btn-error btn-outline btn-sm mt-4" onclick={openDeleteModal}>

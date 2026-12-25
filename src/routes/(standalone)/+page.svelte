@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { ogLocale } from '$lib/i18n';
 	import { currentLocale, t } from '$lib/i18n/t.svelte';
 
 	// ランディングページのOGP。画像は既定のブランド画像を使う。
@@ -14,7 +15,7 @@
 
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="Sazanami" />
-	<meta property="og:locale" content={currentLocale() === 'en' ? 'en_US' : 'ja_JP'} />
+	<meta property="og:locale" content={ogLocale(currentLocale())} />
 	<meta property="og:title" content="Sazanami" />
 	<meta property="og:description" content={description} />
 	<meta property="og:url" content={`${origin}/`} />
@@ -67,8 +68,8 @@
 						</svg>
 					</div>
 				</div>
-				<h1 class="mb-4 text-6xl font-black tracking-tight">Sazanami</h1>
-				<p class="text-base-content/70 mb-8 text-2xl font-medium">
+				<h1 class="mb-4 text-6xl font-extrabold tracking-tight">Sazanami</h1>
+				<p class="text-base-content/70 mb-8 text-2xl">
 					{t('auth.landing.heroTitleBefore')}<span class="text-primary italic"
 						>{t('auth.landing.heroTitleAccent')}</span
 					>{t('auth.landing.heroTitleAfter')}
@@ -208,6 +209,8 @@
 		>
 		<p class="text-base-content/50 mt-4 text-xs">{t('auth.consent.notice')}</p>
 		<p class="text-base-content/50 mt-8 text-sm">
+			<a href="/explore" class="link link-hover">{t('core.nav.explore')}</a>
+			<span class="mx-2" aria-hidden="true">·</span>
 			<a href="/about" class="link link-hover">{t('auth.landing.aboutLink')}</a>
 			<span class="mx-2" aria-hidden="true">·</span>
 			<a href="/terms" class="link link-hover">{t('auth.terms.heading')}</a>

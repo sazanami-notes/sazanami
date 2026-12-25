@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { PageData, ActionData, SubmitFunction } from './$types';
+	import { intlLocale } from '$lib/i18n';
 	import { t, currentLocale } from '$lib/i18n/t.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -12,7 +13,7 @@
 	let errorMessage = $derived(form && form.success === false ? form.message : null);
 
 	const dateFormatter = $derived(
-		new Intl.DateTimeFormat(currentLocale() === 'en' ? 'en-US' : 'ja-JP', {
+		new Intl.DateTimeFormat(intlLocale(currentLocale()), {
 			year: 'numeric',
 			month: '2-digit',
 			day: '2-digit',
@@ -78,7 +79,7 @@
 	>
 		<div class="card-body gap-3">
 			<h2 class="card-title text-lg">{t('settings.tokens.issuedTitle')}</h2>
-			<p class="text-sm font-semibold">
+			<p class="text-sm font-bold">
 				{t('settings.tokens.issuedWarning')}
 			</p>
 			<div class="flex flex-col gap-2 sm:flex-row sm:items-start">
@@ -106,7 +107,7 @@
 		>
 			<div class="form-control">
 				<label class="label" for="name">
-					<span class="label-text font-medium"
+					<span class="label-text"
 						>{t('settings.tokens.nameLabel')} <span class="text-error">*</span></span
 					>
 				</label>
@@ -125,7 +126,7 @@
 			</div>
 
 			<fieldset class="form-control">
-				<legend class="label-text font-medium">{t('settings.tokens.scopesLabel')}</legend>
+				<legend class="label-text">{t('settings.tokens.scopesLabel')}</legend>
 				<div class="mt-1 flex flex-col gap-2">
 					<label class="flex items-center gap-2 text-sm">
 						<input type="checkbox" class="checkbox checkbox-primary checkbox-sm" checked disabled />
@@ -151,7 +152,7 @@
 
 			<div class="form-control">
 				<label class="label" for="expiresInDays">
-					<span class="label-text font-medium">{t('settings.tokens.expiryLabel')}</span>
+					<span class="label-text">{t('settings.tokens.expiryLabel')}</span>
 				</label>
 				<select
 					id="expiresInDays"
@@ -195,7 +196,7 @@
 					<tbody>
 						{#each data.tokens as token (token.id)}
 							<tr class={token.status === 'revoked' ? 'opacity-50' : ''}>
-								<td class="font-medium">{token.name}</td>
+								<td class="font-normal">{token.name}</td>
 								<td><code class="text-xs">{token.prefix}</code></td>
 								<td>
 									<div class="flex flex-wrap gap-1">

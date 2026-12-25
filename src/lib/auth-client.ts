@@ -1,10 +1,10 @@
 import { createAuthClient } from 'better-auth/svelte';
-import { magicLinkClient, twoFactorClient } from 'better-auth/client/plugins';
+import { magicLinkClient, twoFactorClient, emailOTPClient } from 'better-auth/client/plugins';
 import { passkeyClient } from '@better-auth/passkey/client';
 
 export const authClient = createAuthClient({
 	//baseURL: "http://localhost:8788"
-	plugins: [passkeyClient(), magicLinkClient(), twoFactorClient()]
+	plugins: [passkeyClient(), magicLinkClient(), twoFactorClient(), emailOTPClient()]
 });
 
 export const {
@@ -21,7 +21,7 @@ export const {
 } = authClient;
 
 type EmailPasswordClient = {
-	forgetPassword: (params: {
+	requestPasswordReset: (params: {
 		email: string;
 		redirectTo?: string;
 	}) => Promise<{ error: { message?: string } | null }>;

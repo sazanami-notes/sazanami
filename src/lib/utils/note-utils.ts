@@ -1,4 +1,5 @@
 import type { Note } from '$lib/types';
+import { escapeHtml } from '$lib/utils/sanitize';
 import { generateSlug } from '$lib/utils/slug';
 
 export type SortKey =
@@ -63,15 +64,27 @@ export const extractWikiLinks = (content: string | null | undefined): string[] =
 	return matches.map((match) => match[1]);
 };
 
+/** 公開ページなど、アプリ内と異なる見せ方でWikiLinkを描画する時のオプション */
+export type WikiLinkRenderOptions = {
+	/** 解決済みIDから href を作る（既定はアプリ内の `/home/note/<id>`） */
+	resolveHref?: (targetId: string) => string;
+	/** 未解決リンクの出力。'span' は従来の `.wiki-link-unresolved`、'plain' はカッコを外した素のテキスト */
+	unresolved?: 'span' | 'plain';
+	/** `[[タイトル|表示名]]` の `|` 以降を表示名として使う（公開ページ用。既定は従来どおり全体をタイトル扱い） */
+	alias?: boolean;
+};
+
 /**
  * Markdownコンテンツ内の [[Title]] 構文を実際のリンク（HTML）に変換する。
  * @param content Markdownコンテンツ
  * @param resolvedLinks 解決済みリンクのマップ (JSON文字列またはオブジェクト)
+ * @param options リンク先・未解決時の出力・`|表示名` の扱い（省略時は従来のアプリ内表示）
  * @returns 変換後のHTML文字列
  */
 export function renderWikiLinks(
 	content: string | null | undefined,
-	resolvedLinks: string | Record<string, string> | null | undefined
+	resolvedLinks: string | Record<string, string> | null | undefined,
+	options: WikiLinkRenderOptions = {}
 ): string {
 	if (!content) return '';
 
@@ -92,15 +105,35 @@ export function renderWikiLinks(
 		normalizedMap[key.toLowerCase()] = value;
 	}
 
+	const resolveHref = options.resolveHref ?? ((targetId: string) => `/home/note/${targetId}`);
+	const unresolvedMode = options.unresolved ?? 'span';
+	const allowAlias = options.alias ?? false;
+
 	// [[Title]] または \[\[Title\]\] を置換
-	return content.replace(/\\?\[\\?\[(.*?)\\?\]\\?\]/g, (match, title) => {
+	return content.replace(/\\?\[\\?\[(.*?)\\?\]\\?\]/g, (match, rawTitle: string) => {
+		let title = rawTitle;
+		let label = rawTitle;
+		if (allowAlias) {
+			const pipe = rawTitle.indexOf('|');
+			if (pipe !== -1) {
+				title = rawTitle.slice(0, pipe).trim();
+				const alias = rawTitle.slice(pipe + 1).trim();
+				label = alias || title;
+			} else {
+				title = rawTitle.trim();
+				label = title;
+			}
+		}
 		const targetId = normalizedMap[title.toLowerCase()];
 		if (targetId) {
 			// 解決済み: IDへのリンク
-			return `<a href="/home/note/${targetId}" class="wiki-link" data-wiki-link="resolved">${title}</a>`;
-		} else {
-			// 未解決: スタイルのみ適用（または特殊なリンク）
-			return `<span class="wiki-link-unresolved" data-wiki-link="unresolved">${title}</span>`;
+			return `<a href="${escapeHtml(resolveHref(targetId))}" class="wiki-link" data-wiki-link="resolved">${escapeHtml(label)}</a>`;
 		}
+		if (unresolvedMode === 'plain') {
+			// 公開ページなど: 未解決・非公開はカッコを外した素のテキストにする
+			return escapeHtml(label);
+		}
+		// 未解決: スタイルのみ適用（または特殊なリンク）
+		return `<span class="wiki-link-unresolved" data-wiki-link="unresolved">${escapeHtml(label)}</span>`;
 	});
 }

@@ -4,11 +4,14 @@ import {
 	EMBEDDING_BATCH_SIZE,
 	EMBEDDING_DIM,
 	EMBEDDING_MODEL,
+	EMBEDDING_QUERY_INSTRUCT,
+	EMBEDDING_QUERY_INSTRUCT_VERSION,
 	EMBEDDINGS_URL,
 	embedText,
 	embedTexts,
 	embeddingText,
 	hashText,
+	queryEmbeddingText,
 	toVectorJson,
 	type EmbeddingFetch
 } from '../../src/lib/server/embedding-text';
@@ -54,6 +57,35 @@ describe('embeddings', () => {
 	it('長すぎるテキストは上限で切られる', () => {
 		const long = 'あ'.repeat(30000);
 		expect(embeddingText('', long)).toHaveLength(20000);
+	});
+
+	it('クエリ埋め込みは Instruct/Query 形式の前置きを付ける', () => {
+		expect(EMBEDDING_QUERY_INSTRUCT).toBe('Instruct: ユーザーのノートを検索する\nQuery: ');
+		expect(EMBEDDING_QUERY_INSTRUCT_VERSION).toBe('instruct-v1');
+		expect(queryEmbeddingText('自転車')).toBe(
+			'Instruct: ユーザーのノートを検索する\nQuery: 自転車'
+		);
+	});
+
+	it('ドキュメント埋め込み（embeddingText）は instruction を付けない', () => {
+		const text = embeddingText('自転車', '自転車のノート本文');
+		expect(text).toBe('自転車\n\n自転車のノート本文');
+		expect(text).not.toContain('Instruct:');
+		expect(text).not.toContain('Query:');
+	});
+
+	it('ドキュメント埋め込みは素のテキストのまま API に送る', async () => {
+		const fetchMock = vi.fn(async () =>
+			jsonResponse({ data: [{ index: 0, embedding: vectorWith(1) }] })
+		);
+		await embedText(
+			'sk-test',
+			embeddingText('タイトル', '本文'),
+			fetchMock as unknown as EmbeddingFetch
+		);
+		const [, init] = fetchMock.mock.calls[0] as unknown as [string, { body: string }];
+		const body = JSON.parse(init.body);
+		expect(body.input).toEqual(['タイトル\n\n本文']);
 	});
 
 	it('ハッシュはSHA-256のhexで安定している', async () => {

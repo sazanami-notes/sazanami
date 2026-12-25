@@ -12,7 +12,7 @@ import {
 } from '$lib/server/db/note-filter';
 import { eq, and } from 'drizzle-orm';
 
-import { getBroadcastMode, publicOnly } from '$lib/server/broadcast-mode';
+import { publicOnlyForUser } from '$lib/server/broadcast-mode';
 import { getSessionCached } from '$lib/server/auth-session';
 export const load: PageServerLoad = async ({ request, url }) => {
 	const sessionData = await getSessionCached(request.headers);
@@ -33,7 +33,8 @@ export const load: PageServerLoad = async ({ request, url }) => {
 
 	// 配信モードONなら非公開ノートを一覧にもタグ一覧にも出さない
 	//（タグ名だけ漏れると「何を書いているか」が分かってしまうため両方に掛ける）。
-	const broadcast = await getBroadcastMode(userId);
+	// 判定は user_settings のサブクエリとして各クエリに同梱する（設定取得の別往復を廃止）。
+	const publicCondition = publicOnlyForUser(userId);
 
 	// ノート一覧とタグ一覧は互いに独立なので並列に投げる（Turso は1往復が数十ms）。
 	// 総件数は COUNT(*) OVER () で一覧クエリに同梱し、COUNT の別クエリを廃止。
@@ -47,7 +48,7 @@ export const load: PageServerLoad = async ({ request, url }) => {
 				and(
 					eq(notes.userId, userId),
 					eq(notes.status, 'box'),
-					...publicOnly(broadcast),
+					publicCondition,
 					...visibilityConditions(visibility),
 					...noteListTagConditions(filterTags)
 				)
@@ -63,7 +64,7 @@ export const load: PageServerLoad = async ({ request, url }) => {
 			.from(tags)
 			.innerJoin(noteTags, eq(tags.id, noteTags.tagId))
 			.innerJoin(notes, eq(noteTags.noteId, notes.id))
-			.where(and(eq(notes.userId, userId), eq(tags.isPinned, true), ...publicOnly(broadcast)))
+			.where(and(eq(notes.userId, userId), eq(tags.isPinned, true), publicCondition))
 	]);
 
 	// 総件数（「60件 / 全1,856件」の表示と、もっと読み込むかの判定に使う）

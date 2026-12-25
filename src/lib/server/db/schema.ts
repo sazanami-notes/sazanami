@@ -4,6 +4,7 @@ import {
 	text,
 	index,
 	uniqueIndex,
+	primaryKey,
 	customType,
 	type AnySQLiteColumn
 } from 'drizzle-orm/sqlite-core';
@@ -41,7 +42,7 @@ export const notes = sqliteTable(
 		// 出会い（Encounter）機能用: FSRS式の重み付きランダム再提示
 		lastEncounteredAt: integer('last_encountered_at', { mode: 'timestamp_ms' }), // 最後に出会いとして表示した日時
 		encounterCount: integer('encounter_count').notNull().default(0), // 出会い回数
-		encounterBoost: integer('encounter_boost').notNull().default(0), // フィードバック（また会いたい:+1 / スルー:-1）
+		encounterBoost: integer('encounter_boost').notNull().default(0), // 未使用（旧フィードバック用。列は残置）
 		// リプライ（タイムラインのスレッド表示用）: 親ノートへの参照。親が消えてもメモは残す
 		parentId: text('parent_id').references((): AnySQLiteColumn => notes.id, {
 			onDelete: 'set null'
@@ -215,13 +216,29 @@ export const userSettings = sqliteTable('user_settings', {
 	themeMode: text('theme_mode').notNull().default('system'), // 'light', 'dark', 'system'
 	lightThemeId: text('light_theme_id').notNull().default('sazanami-days'), // 組み込みテーマ名 or themes.id
 	darkThemeId: text('dark_theme_id').notNull().default('sazanami-night'), // 組み込みテーマ名 or themes.id
-	font: text('font').notNull().default('sans-serif'),
+	font: text('font').notNull().default('Noto Sans'),
 	// エディタのブロックハンドル（Notion風ドラッグハンドル）を表示するか
 	blockHandleEnabled: integer('block_handle_enabled', { mode: 'boolean' }).notNull().default(true),
 	// 配信モード: 検索・リンクパネル・関連ノートに公開ノート（公開かつBox）だけを出す
 	broadcastMode: integer('broadcast_mode', { mode: 'boolean' }).notNull().default(false),
 	bio: text('bio')
 });
+
+// ログインした日（JSTの YYYY-MM-DD）の記録。連続ログイン日数の計算に使う。
+// セッション行と違い、ログアウトやセッション期限切れでも消えない。
+export const userLoginDays = sqliteTable(
+	'user_login_days',
+	{
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		date: text('date').notNull(), // JSTの YYYY-MM-DD
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => [primaryKey({ columns: [table.userId, table.date] })]
+);
 
 // API TOKENS テーブル（外部API・MCP用の個人アクセストークン）
 // 平文トークンは保存せず、SHA-256ハッシュのみを持つ。発行時に一度だけ平文を返す。
@@ -389,4 +406,35 @@ export const inviteCodes = sqliteTable(
 		lastUsedByUserId: text('last_used_by_user_id')
 	},
 	(table) => [uniqueIndex('invite_codes_code_unique').on(table.code)]
+);
+
+/**
+ * メールアドレス変更の確認リクエスト。
+ * 設定画面から変更をリクエストすると、新しいメールアドレスへ確認リンクを送る。
+ * トークンは SHA-256 ハッシュのみ保存し、有効期限（1時間）・1回限り・ユーザー紐付けで検証する。
+ * リンクを開いて変更が完了したら used_at を立て、旧アドレスへ通知メールを送る（ベストエフォート）。
+ */
+export const emailChangeRequests = sqliteTable(
+	'email_change_requests',
+	{
+		id: text('id')
+			.notNull()
+			.primaryKey()
+			.$defaultFn(() => ulid()),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		oldEmail: text('old_email').notNull(),
+		newEmail: text('new_email').notNull(),
+		tokenHash: text('token_hash').notNull(),
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+		usedAt: integer('used_at', { mode: 'timestamp_ms' }),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => [
+		uniqueIndex('email_change_requests_token_hash_unique').on(table.tokenHash),
+		index('email_change_requests_user_id_idx').on(table.userId)
+	]
 );

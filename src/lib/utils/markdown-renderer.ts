@@ -2,7 +2,7 @@ import { Marked, type Renderer, type Tokens } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import markedKatex from 'marked-katex-extension';
 import hljs from 'highlight.js/lib/common';
-import { renderWikiLinks } from '$lib/utils/note-utils';
+import { renderWikiLinks, type WikiLinkRenderOptions } from '$lib/utils/note-utils';
 import { protectNoteEmbeds, restoreNoteEmbeds } from '$lib/utils/note-embeds';
 import { isBookmarkableUrl, renderBookmarkCardHtml } from '$lib/utils/bookmark-card';
 import { sanitizeHtml } from '$lib/utils/sanitize';
@@ -146,13 +146,14 @@ export function isHtmlNoteContent(content: string | null | undefined): boolean {
  */
 export function renderNoteHtml(
 	content: string | null | undefined,
-	resolvedLinks?: string | Record<string, string> | null
+	resolvedLinks?: string | Record<string, string> | null,
+	options?: WikiLinkRenderOptions
 ): { html: string; isHtml: boolean } {
 	const raw = content || '';
 	const isHtml = isHtmlNoteContent(raw);
 
 	const { contentHtml, embeds } = protectNoteEmbeds(raw);
-	const withWikiLinks = renderWikiLinks(contentHtml, resolvedLinks);
+	const withWikiLinks = renderWikiLinks(contentHtml, resolvedLinks, options);
 	const restored = restoreNoteEmbeds(withWikiLinks, embeds);
 
 	const html = isHtml ? restored : (customMarked.parse(restored, { breaks: true }) as string);

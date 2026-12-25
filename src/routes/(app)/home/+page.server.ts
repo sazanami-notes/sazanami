@@ -4,7 +4,7 @@ import { notes, noteTags, tags } from '$lib/server/db/schema';
 import { noteListSelect } from '$lib/server/db/note-list';
 import { and, eq, desc } from 'drizzle-orm';
 import { getSessionCached } from '$lib/server/auth-session';
-import { getBroadcastMode } from '$lib/server/broadcast-mode';
+import { publicOnlyForUser } from '$lib/server/broadcast-mode';
 export const load: ServerLoad = async ({ request }) => {
 	const sessionData = await getSessionCached(request.headers);
 
@@ -12,9 +12,8 @@ export const load: ServerLoad = async ({ request }) => {
 		throw redirect(302, '/login');
 	}
 
-	// 配信モード中はタイムラインにも非公開ノートを出さない（公開設定のノートだけ）
-	const broadcastMode = await getBroadcastMode(sessionData.user.id);
-
+	// 配信モード中はタイムラインにも非公開ノートを出さない（公開設定のノートだけ）。
+	// 判定は user_settings のサブクエリで同梱し、設定取得の別往復を行わない。
 	const notesResult = await db
 		.select({ ...noteListSelect })
 		.from(notes)
@@ -24,7 +23,7 @@ export const load: ServerLoad = async ({ request }) => {
 			and(
 				eq(notes.userId, sessionData.user.id),
 				eq(notes.status, 'inbox'),
-				...(broadcastMode ? [eq(notes.isPublic, true)] : [])
+				publicOnlyForUser(sessionData.user.id)
 			)
 		)
 		.groupBy(notes.id)

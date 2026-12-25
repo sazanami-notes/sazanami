@@ -1,5 +1,11 @@
 <script lang="ts">
 	import { t } from '$lib/i18n/t.svelte';
+	import {
+		canCreateTag,
+		getFilteredTagSuggestions,
+		getPinnedTagCandidates,
+		normalizeTagQuery
+	} from '$lib/utils/tag-suggestions';
 
 	/**
 	 * タグ入力UI。
@@ -10,12 +16,14 @@
 	let {
 		tags = [],
 		suggestions = [],
+		pinnedTags = [],
 		placeholder,
 		disabled = false,
 		onchange
 	}: {
 		tags?: string[];
 		suggestions?: string[];
+		pinnedTags?: string[];
 		placeholder?: string;
 		disabled?: boolean;
 		onchange?: (next: string[]) => void;
@@ -24,19 +32,19 @@
 	let inputValue = $state('');
 	let isFocused = $state(false);
 
-	const trimmedInput = $derived(inputValue.trim().replace(/^#+/, ''));
+	const trimmedInput = $derived(normalizeTagQuery(inputValue));
+
+	// ピン留めタグは検索文字列に関係なく候補の先頭に常設する（付与済みは除外）
+	const pinnedCandidates = $derived(getPinnedTagCandidates(pinnedTags, tags));
 
 	const filtered = $derived(
-		trimmedInput.length === 0
-			? []
-			: suggestions
-					.filter((s) => !tags.includes(s))
-					.filter((s) => s.toLowerCase().includes(trimmedInput.toLowerCase()))
-					.slice(0, 8)
+		getFilteredTagSuggestions(suggestions, { tags, pinnedTags, query: trimmedInput })
 	);
 
-	const canCreate = $derived(
-		trimmedInput.length > 0 && !tags.includes(trimmedInput) && !suggestions.includes(trimmedInput)
+	const canCreate = $derived(canCreateTag(trimmedInput, { tags, suggestions, pinnedTags }));
+
+	const showDropdown = $derived(
+		isFocused && (pinnedCandidates.length > 0 || filtered.length > 0 || canCreate)
 	);
 
 	function commit(raw: string) {
@@ -109,14 +117,48 @@
 			onblur={handleBlur}
 		/>
 
-		{#if isFocused && (filtered.length > 0 || canCreate)}
+		{#if showDropdown}
 			<ul
-				class="menu bg-base-100 border-base-200 rounded-box absolute top-full left-0 z-30 mt-1 w-48 border p-1 shadow-lg"
+				class="menu bg-base-100 border-base-200 rounded-box absolute top-full left-0 z-30 mt-1 w-48 border p-1 text-left shadow-lg"
 			>
+				{#if pinnedCandidates.length > 0}
+					<li class="menu-title text-left text-[10px] tracking-wide">
+						{t('editor.tag.pinnedHeading')}
+					</li>
+					{#each pinnedCandidates as pinned (pinned)}
+						<li>
+							<button
+								type="button"
+								onclick={() => commit(pinned)}
+								class="text-xs"
+								data-tag-suggestion="pinned"
+							>
+								<svg
+									class="text-primary h-3 w-3 shrink-0"
+									viewBox="0 0 24 24"
+									fill="currentColor"
+									aria-hidden="true"
+								>
+									<path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" />
+								</svg>
+								<span class="min-w-0 flex-1 text-left">
+									<span class="opacity-50">#</span>{pinned}
+								</span>
+							</button>
+						</li>
+					{/each}
+				{/if}
 				{#each filtered as suggestion (suggestion)}
 					<li>
-						<button type="button" onclick={() => commit(suggestion)} class="text-xs">
-							<span class="opacity-50">#</span>{suggestion}
+						<button
+							type="button"
+							onclick={() => commit(suggestion)}
+							class="text-xs"
+							data-tag-suggestion="filtered"
+						>
+							<span class="min-w-0 flex-1 text-left">
+								<span class="opacity-50">#</span>{suggestion}
+							</span>
 						</button>
 					</li>
 				{/each}

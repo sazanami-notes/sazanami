@@ -14,9 +14,9 @@
 セキュリティに関する脆弱性を発見された場合は、公開のIssueトラッカーなど公の場では報告しないでください。
 以下のいずれかの方法でご報告をお願いいたします。
 
-### GitHub Private Vulnerability Reporting（推奨）
+### GitLab の機密 Issue（推奨）
 
-GitHubリポジトリの "Security" タブにある "Private vulnerability reporting" 機能が有効になっている場合は、そちらからご報告ください。これにより、開発者と安全にやり取りを行うことができます。
+GitLab の Issue 作成画面で「機密（Confidential）」にチェックを入れてご報告ください。公開の Issue には書かないでください。これにより、開発者と非公開でやり取りできます。
 
 ### メールでの報告
 

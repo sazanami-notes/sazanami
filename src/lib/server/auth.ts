@@ -3,10 +3,16 @@
 import { betterAuth } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
-import { magicLink, twoFactor, username } from 'better-auth/plugins';
+import { magicLink, twoFactor, username, emailOTP } from 'better-auth/plugins';
 import { passkey } from '@better-auth/passkey';
-import { sendVerificationEmail, sendMagicLink, sendResetPasswordEmail } from './email';
+import {
+	sendVerificationEmail,
+	sendMagicLink,
+	sendResetPasswordEmail,
+	sendOtpEmail
+} from './email';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { eq } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db } from './db/connection';
 import * as schema from './db/auth-schema';
@@ -19,6 +25,7 @@ import {
 	recordInviteUsedBy,
 	verifyInviteToken
 } from './invite';
+import { recordLoginDay } from './login-days';
 
 /** 実メールアドレスを持たない仮想アカウント（ゲスト・ユーザーID登録）のドメイン */
 const VIRTUAL_EMAIL_DOMAIN = '@sazanami.local';
@@ -161,6 +168,8 @@ export function createAuth(platformEnv?: Record<string, string>) {
 			customRules: {
 				'/sign-up/*': { window: 60, max: 5 },
 				'/sign-in/magic-link': { window: 60, max: 5 },
+				'/email-otp/send-verification-otp': { window: 60, max: 5 },
+				'/sign-in/email-otp': { window: 60, max: 10 },
 				'/sign-in/*': { window: 60, max: 10 }
 			}
 		},
@@ -196,13 +205,40 @@ export function createAuth(platformEnv?: Record<string, string>) {
 			}),
 			magicLink({
 				sendMagicLink: async ({ email, url }, ctx) => {
-					// メール送信前に人間確認を要求する（Turnstile 未設定なら no-op）。
-					// ここでの例外は catch せず 403 としてクライアントへ返す。
-					await requireHumanVerification(ctx?.headers ?? ctx?.request?.headers ?? null);
+					// 人間確認（Turnstile 設定時のみ・未設定なら no-op）は「新規登録」にだけ要求する。
+					// 既存ユーザーのログイン（ログイン画面からのマジックリンク）ではチャレンジを出さないため、
+					// メールアドレスが未登録の時だけ検証する。
+					// ここでの例外は catch せず 400 としてクライアントへ返す。
+					const existing = await db
+						.select({ id: schema.user.id })
+						.from(schema.user)
+						.where(eq(schema.user.email, email))
+						.limit(1);
+					if (existing.length === 0) {
+						await requireHumanVerification(ctx?.headers ?? ctx?.request?.headers ?? null);
+					}
 					try {
 						await sendMagicLink({ email, url });
 					} catch (e) {
 						console.error('Failed to send magic link email:', e);
+					}
+				}
+			}),
+			// メールのワンタイムコード（6桁・5分）でログイン。
+			// 既存アカウント専用（disableSignUp: true）: 新規登録は従来の招待制・Turnstileゲートを通る経路だけ。
+			emailOTP({
+				otpLength: 6,
+				expiresIn: 300,
+				allowedAttempts: 3,
+				disableSignUp: true,
+				storeOTP: 'hashed',
+				sendVerificationOTP: async ({ email, otp, type }, ctx) => {
+					// 送信前に人間確認（Turnstile 設定時のみ・未設定なら no-op）
+					await requireHumanVerification(ctx?.headers ?? ctx?.request?.headers ?? null);
+					try {
+						await sendOtpEmail({ email, otp, type });
+					} catch (e) {
+						console.error('Failed to send OTP email:', e);
 					}
 				}
 			}),
@@ -221,9 +257,7 @@ export function createAuth(platformEnv?: Record<string, string>) {
 			user: {
 				create: {
 					before: async (userData, context) => {
-						await requireHumanVerification(
-							context?.headers ?? context?.request?.headers ?? null
-						);
+						await requireHumanVerification(context?.headers ?? context?.request?.headers ?? null);
 						if (isInviteRequired(platformEnv)) {
 							if (!authSecret) {
 								throw new APIError('BAD_REQUEST', {
@@ -264,6 +298,20 @@ export function createAuth(platformEnv?: Record<string, string>) {
 						const payload = await verifyInviteToken(token, authSecret);
 						if (!payload) return;
 						await recordInviteUsedBy(payload.code, createdUser.id);
+					}
+				}
+			},
+			// ログイン日（JSTの日付）を専用テーブルへ記録する。
+			// パスワード・マジックリンク・Discord/Google・新規登録の自動ログイン、
+			// いずれもセッション作成時にここを通る。失敗してもログイン自体は止めない。
+			session: {
+				create: {
+					after: async (createdSession) => {
+						try {
+							await recordLoginDay(createdSession.userId);
+						} catch (error) {
+							console.error('Failed to record login day:', error);
+						}
 					}
 				}
 			}

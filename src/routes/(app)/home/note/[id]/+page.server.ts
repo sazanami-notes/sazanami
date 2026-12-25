@@ -2,7 +2,7 @@ import type { PageServerLoad, Actions } from './$types';
 import { getNoteById, updateNote, updateNoteLinks } from '$lib/server/db';
 import { db } from '$lib/server/db/connection';
 import { notes, noteTags, tags } from '$lib/server/db/schema';
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import { error, redirect, isRedirect } from '@sveltejs/kit';
 import { scheduleNoteViewed } from '$lib/server/viewed';
 import { emptyNoteLinks, getNoteLinks } from '$lib/server/note-links';
@@ -23,7 +23,7 @@ export const load: PageServerLoad = async ({ params, locals, platform, cookies, 
 	// タグの取得に失敗してもノート本文は読めるべきなので、失敗時は空で続行する。
 	const tagsPromise = (async () => {
 		try {
-			const [noteTagRows, allTagRows] = await Promise.all([
+			const [noteTagRows, allTagRows, pinnedTagRows] = await Promise.all([
 				db
 					.select({ name: tags.name })
 					.from(noteTags)
@@ -36,14 +36,23 @@ export const load: PageServerLoad = async ({ params, locals, platform, cookies, 
 					.innerJoin(notes, eq(noteTags.noteId, notes.id))
 					.where(eq(notes.userId, userId))
 					.groupBy(tags.id, tags.name)
-					.orderBy(desc(sql`COUNT(DISTINCT ${noteTags.noteId})`), tags.name)
+					.orderBy(desc(sql`COUNT(DISTINCT ${noteTags.noteId})`), tags.name),
+				// タグ登録欄に常設する「ピン留めされたタグ」（自分のノートに付いているタグだけ）
+				db
+					.selectDistinct({ name: tags.name })
+					.from(tags)
+					.innerJoin(noteTags, eq(noteTags.tagId, tags.id))
+					.innerJoin(notes, eq(noteTags.noteId, notes.id))
+					.where(and(eq(notes.userId, userId), eq(tags.isPinned, true)))
+					.orderBy(tags.name)
 			]);
-			return { noteTagRows, allTagRows };
+			return { noteTagRows, allTagRows, pinnedTagRows };
 		} catch (tagError) {
 			console.error('Failed to load tags for note:', tagError);
 			return {
 				noteTagRows: [] as { name: string }[],
-				allTagRows: [] as { name: string; count: number }[]
+				allTagRows: [] as { name: string; count: number }[],
+				pinnedTagRows: [] as { name: string }[]
 			};
 		}
 	})();
@@ -77,8 +86,9 @@ export const load: PageServerLoad = async ({ params, locals, platform, cookies, 
 			tags: [...new Set(tagData.noteTagRows.map((row) => row.name).filter(Boolean))]
 		};
 		const allTags = tagData.allTagRows.map((row) => ({ name: row.name, count: Number(row.count) }));
+		const pinnedTags = [...new Set(tagData.pinnedTagRows.map((row) => row.name).filter(Boolean))];
 
-		return { note: noteWithTags, allTags, links };
+		return { note: noteWithTags, allTags, pinnedTags, links };
 	} catch (err) {
 		// If the note itself fails to load, we should still throw an error
 		console.error('Failed to load note or links:', err);

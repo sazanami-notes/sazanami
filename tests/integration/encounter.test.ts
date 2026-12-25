@@ -5,7 +5,6 @@ import { notes, user } from '$lib/server/db/schema';
 import { eq } from 'drizzle-orm';
 import type { RequestEvent } from '@sveltejs/kit';
 import { GET as getEncounter } from '../../src/routes/api/notes/encounter/+server';
-import { POST as postFeedback } from '../../src/routes/api/notes/[id]/encounter-feedback/+server';
 
 // Mock the auth module: routes call createAuth() at module load time and use
 // auth.api.getSession({ headers }) to authenticate.
@@ -43,9 +42,8 @@ const mockSession = {
 
 // APIレスポンスの緩い型（テスト用）
 type EncounterApiResponse = {
-	note?: { id: string; encounterCount: number; encounterBoost: number } | null;
+	note?: { id: string; encounterCount: number } | null;
 	success?: boolean;
-	encounterBoost?: number;
 };
 
 const createMockRequestHandlerParams = async (
@@ -205,127 +203,5 @@ describe('GET /api/notes/encounter', () => {
 		const response = await getEncounter(params as Parameters<typeof getEncounter>[0]);
 		const body = (await response.json()) as EncounterApiResponse;
 		expect(body.note).toBeNull();
-	});
-});
-
-describe('POST /api/notes/{id}/encounter-feedback', () => {
-	let testUserId: string;
-	let noteId: string;
-
-	beforeAll(async () => {
-		testUserId = ulid();
-		mockSession.user.id = testUserId;
-		mockSession.session.userId = testUserId;
-
-		await db.insert(user).values({
-			id: testUserId,
-			name: 'Test User B',
-			email: `feedback-${testUserId}@test.com`,
-			emailVerified: false,
-			createdAt: new Date(),
-			updatedAt: new Date()
-		});
-
-		const insertResult = await db
-			.insert(notes)
-			.values({
-				userId: testUserId,
-				title: 'Feedback Note',
-				slug: `feedback-${ulid()}`,
-				content: 'フィードバックテスト',
-				status: 'inbox',
-				createdAt: new Date(),
-				updatedAt: new Date()
-			})
-			.returning({ id: notes.id });
-		noteId = insertResult[0].id;
-	});
-
-	afterAll(async () => {
-		await db.delete(notes).where(eq(notes.userId, testUserId));
-		await db.delete(user).where(eq(user.id, testUserId));
-	});
-
-	it('未認証なら401を返す', async () => {
-		mockAuth.api.getSession.mockResolvedValueOnce(null);
-		const params = await createMockRequestHandlerParams(
-			`http://localhost/api/notes/${noteId}/encounter-feedback`,
-			'POST',
-			null,
-			{ action: 'like' },
-			{ id: noteId }
-		);
-		const response = await postFeedback(params as Parameters<typeof postFeedback>[0]);
-		expect(response.status).toBe(401);
-	});
-
-	it('actionが不正なら400を返す', async () => {
-		mockAuth.api.getSession.mockResolvedValueOnce(mockSession);
-		const params = await createMockRequestHandlerParams(
-			`http://localhost/api/notes/${noteId}/encounter-feedback`,
-			'POST',
-			mockSession,
-			{ action: 'hug' },
-			{ id: noteId }
-		);
-		const response = await postFeedback(params as Parameters<typeof postFeedback>[0]);
-		expect(response.status).toBe(400);
-	});
-
-	it('likeでencounterBoostが+1される', async () => {
-		mockAuth.api.getSession.mockResolvedValueOnce(mockSession);
-		const params = await createMockRequestHandlerParams(
-			`http://localhost/api/notes/${noteId}/encounter-feedback`,
-			'POST',
-			mockSession,
-			{ action: 'like' },
-			{ id: noteId }
-		);
-		const response = await postFeedback(params as Parameters<typeof postFeedback>[0]);
-		expect(response.status).toBe(200);
-		const body = (await response.json()) as EncounterApiResponse;
-		expect(body.encounterBoost).toBe(1);
-
-		const dbNote = await db
-			.select({ encounterBoost: notes.encounterBoost })
-			.from(notes)
-			.where(eq(notes.id, noteId))
-			.limit(1);
-		expect(dbNote[0].encounterBoost).toBe(1);
-	});
-
-	it('skipでencounterBoostが-1される', async () => {
-		mockAuth.api.getSession.mockResolvedValueOnce(mockSession);
-		const params = await createMockRequestHandlerParams(
-			`http://localhost/api/notes/${noteId}/encounter-feedback`,
-			'POST',
-			mockSession,
-			{ action: 'skip' },
-			{ id: noteId }
-		);
-		const response = await postFeedback(params as Parameters<typeof postFeedback>[0]);
-		expect(response.status).toBe(200);
-		const body = (await response.json()) as EncounterApiResponse;
-		expect(body.encounterBoost).toBe(0);
-
-		const dbNote = await db
-			.select({ encounterBoost: notes.encounterBoost })
-			.from(notes)
-			.where(eq(notes.id, noteId))
-			.limit(1);
-		expect(dbNote[0].encounterBoost).toBe(0);
-	});
-
-	it('存在しないノートなら404を返す', async () => {
-		mockAuth.api.getSession.mockResolvedValueOnce(mockSession);
-		const params = await createMockRequestHandlerParams(
-			'http://localhost/api/notes/does-not-exist/encounter-feedback',
-			'POST',
-			mockSession,
-			{ action: 'like' },
-			{ id: 'does-not-exist' }
-		);
-		const response = await postFeedback(params as Parameters<typeof postFeedback>[0]);
-		expect(response.status).toBe(404);
 	});
 });
