@@ -6,6 +6,7 @@ import { getSessionCached } from '$lib/server/auth-session';
 import { eq, and } from 'drizzle-orm';
 import { translate } from '$lib/i18n';
 import { localeFromRequest } from '$lib/server/locale';
+import { DEFAULT_FONT, normalizeFontSetting } from '$lib/utils/font';
 import {
 	MAX_THEME_JSON_LENGTH,
 	MAX_THEME_NAME_LENGTH,
@@ -33,14 +34,16 @@ export const load: PageServerLoad = async ({ request }) => {
 	});
 
 	return {
-		settings: settings || {
-			themeMode: 'system',
-			lightThemeId: 'sazanami-days',
-			darkThemeId: 'sazanami-night',
-			font: 'sans-serif',
-			blockHandleEnabled: true,
-			broadcastMode: false
-		},
+		settings: settings
+			? { ...settings, font: normalizeFontSetting(settings.font) }
+			: {
+					themeMode: 'system',
+					lightThemeId: 'sazanami-days',
+					darkThemeId: 'sazanami-night',
+					font: DEFAULT_FONT,
+					blockHandleEnabled: true,
+					broadcastMode: false
+				},
 		userThemes
 	};
 };
@@ -58,7 +61,7 @@ export const actions: Actions = {
 		const themeMode = (formData.get('themeMode') as string) || 'system';
 		const lightThemeId = (formData.get('lightThemeId') as string) || 'sazanami-days';
 		const darkThemeId = (formData.get('darkThemeId') as string) || 'sazanami-night';
-		const font = (formData.get('font') as string) || 'sans-serif';
+		const font = normalizeFontSetting(formData.get('font') as string | null);
 		// ブロックハンドル設定（フォームに含まれるときだけ更新。hidden=false + checkbox=true の2値方式）
 		const blockHandleValues = formData.getAll('blockHandleEnabled');
 		const blockHandleEnabled =

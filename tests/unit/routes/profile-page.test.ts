@@ -119,4 +119,21 @@ describe('プロフィールページ /[username]', () => {
 		expect(html).not.toContain('drawer');
 		expect(html).not.toContain('Create Note');
 	});
+
+	it('公開ノートがある時は並び替えUIを出し、?sort= の選択を反映する', () => {
+		const html = ssr({ sort: 'updatedAt_desc' });
+
+		expect(html).toContain('id="sort-select"');
+		expect(html).toContain('並び替え');
+		expect(html).toContain('<option value="updatedAt_desc" selected');
+
+		const sorted = ssr({ sort: 'title_asc' });
+		expect(sorted).toContain('<option value="title_asc" selected');
+	});
+
+	it('公開ノートが0件の時は並び替えUIを出さない', () => {
+		const html = ssr({ notes: [], sort: 'updatedAt_desc' });
+
+		expect(html).not.toContain('id="sort-select"');
+	});
 });

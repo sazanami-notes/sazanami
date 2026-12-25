@@ -2,6 +2,94 @@
 	import JSZip from 'jszip';
 	import { t } from '$lib/i18n/t.svelte';
 
+	// --- エクスポート / Sazanami形式インポート（復元・移行） ---
+	let restoring = $state(false);
+	let exportError = $state('');
+	type RestoreResult = {
+		imported: number;
+		updated: number;
+		skipped: number;
+		failed: number;
+		message?: string;
+	};
+	let restoreResult = $state<RestoreResult | null>(null);
+	let backupFileInput = $state<HTMLInputElement | undefined>();
+
+	async function download(format: 'sazanami' | 'obsidian') {
+		exportError = '';
+		try {
+			const res = await fetch(`/api/export?format=${format}`);
+			if (!res.ok) {
+				exportError = t('settingsTools.export.errStatus', { status: res.status });
+				return;
+			}
+			const blob = await res.blob();
+			const disposition = res.headers.get('content-disposition') ?? '';
+			const match = /filename="([^"]+)"/.exec(disposition);
+			const name = match?.[1] ?? `sazanami-${format}.${format === 'obsidian' ? 'zip' : 'json'}`;
+			const url = URL.createObjectURL(blob);
+			const a = document.createElement('a');
+			a.href = url;
+			a.download = name;
+			document.body.appendChild(a);
+			a.click();
+			a.remove();
+			URL.revokeObjectURL(url);
+		} catch {
+			exportError = t('settingsTools.export.errNetwork');
+		}
+	}
+
+	async function importBackup() {
+		const file = backupFileInput?.files?.[0];
+		if (!file) return;
+		restoring = true;
+		restoreResult = null;
+		try {
+			const text = await file.text();
+			const res = await fetch('/api/import/sazanami', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: text
+			});
+			const data = (await res.json()) as {
+				message?: string;
+				imported?: number;
+				updated?: number;
+				skipped?: number;
+				failed?: number;
+			};
+			if (!res.ok) {
+				restoreResult = {
+					imported: 0,
+					updated: 0,
+					skipped: 0,
+					failed: 0,
+					message: data.message ?? t('settingsTools.export.defaultFail')
+				};
+			} else {
+				restoreResult = {
+					imported: data.imported ?? 0,
+					updated: data.updated ?? 0,
+					skipped: data.skipped ?? 0,
+					failed: data.failed ?? 0
+				};
+				if (backupFileInput) backupFileInput.value = '';
+			}
+		} catch {
+			restoreResult = {
+				imported: 0,
+				updated: 0,
+				skipped: 0,
+				failed: 0,
+				message: t('settingsTools.export.errImportNetwork')
+			};
+		} finally {
+			restoring = false;
+		}
+	}
+
+	// --- Obsidian インポート（.zip / .md） ---
 	let selectedFiles = $state<File[]>([]);
 	let isDragging = $state(false);
 	let isLoading = $state(false);
@@ -186,189 +274,297 @@
 	}
 </script>
 
-<div class="mx-auto max-w-2xl space-y-6">
-	<!-- ヘッダー -->
-	<div>
-		<h2 class="text-xl font-bold">{t('settingsTools.import.title')}</h2>
-		<p class="text-base-content/70 mt-1 text-sm">
-			{t('settingsTools.import.descVault')}<br />
-			{t('settingsTools.import.descFormats')}<br />
-			{t('settingsTools.import.descFrontmatter')}<br />
-			{t('settingsTools.import.intoBoxPrefix')}
-			<span class="badge badge-sm badge-outline">BOX</span>{t('settingsTools.import.intoBoxSuffix')}
-		</p>
-	</div>
+<div class="mx-auto max-w-2xl space-y-8">
+	<h1 class="text-2xl font-bold">{t('settingsTools.importExport.title')}</h1>
 
-	<!-- インポート手順 -->
-	<div class="collapse-arrow bg-base-200 rounded-box collapse">
-		<input type="checkbox" />
-		<div class="collapse-title font-medium">{t('settingsTools.import.howToTitle')}</div>
-		<div class="collapse-content space-y-1 text-sm">
-			<ol class="list-inside list-decimal space-y-1">
-				<li>{t('settingsTools.import.step1')}</li>
-				<li>{t('settingsTools.import.step2')}</li>
-				<li>{t('settingsTools.import.step3')}</li>
-			</ol>
-			<p class="text-base-content/60 mt-2">
-				{t('settingsTools.import.noteFolderStructure')}<br />
-				{t('settingsTools.import.noteSameTitle')}<br />
-				{t('settingsTools.import.noteLargeFiles')}
-			</p>
-		</div>
-	</div>
+	<!-- エクスポート -->
+	<section class="space-y-4">
+		<h2 class="text-xl font-bold">{t('settingsTools.export.sectionTitle')}</h2>
 
-	<!-- ドロップゾーン -->
-	<div
-		role="button"
-		aria-label={t('settingsTools.import.dropzoneAria')}
-		class="border-base-content/20 rounded-box flex min-h-40 cursor-pointer flex-col items-center justify-center gap-3 border-2 border-dashed p-8 transition-colors {isDragging
-			? 'border-primary bg-primary/10'
-			: 'hover:border-primary/50 hover:bg-base-200'}"
-		ondragover={onDragOver}
-		ondragleave={onDragLeave}
-		ondrop={onDrop}
-		onclick={() => fileInputEl?.click()}
-		onkeydown={(e) => e.key === 'Enter' && fileInputEl?.click()}
-		tabindex="0"
-	>
-		<div class="text-4xl">{isDragging ? '📂' : '📤'}</div>
-		<div class="text-center">
-			<p class="font-medium">{t('settingsTools.import.dropHere')}</p>
-			<p class="text-base-content/60 text-sm">{t('settingsTools.import.orClick')}</p>
-		</div>
-		<div class="text-base-content/40 flex gap-2 text-xs">
-			<span class="badge badge-xs badge-outline">.zip</span>
-			<span class="badge badge-xs badge-outline">.md</span>
-		</div>
-	</div>
-
-	<!-- 非表示のファイル入力 -->
-	<input
-		type="file"
-		id="file-input"
-		bind:this={fileInputEl}
-		onchange={onFileInputChange}
-		multiple
-		accept=".zip,.md,text/markdown,application/zip,application/x-zip-compressed"
-		class="hidden"
-		disabled={isLoading}
-	/>
-
-	<!-- 選択済みファイル一覧 -->
-	{#if hasAnyFiles}
-		<div class="space-y-2">
-			<div class="flex items-center justify-between">
-				<h3 class="text-sm font-medium">
-					{t('settingsTools.import.selectedFiles', { count: selectedFiles.length })}
-				</h3>
-				<button class="btn btn-ghost btn-xs" onclick={clearAll} disabled={isLoading}>
-					{t('settingsTools.import.clear')}
-				</button>
-			</div>
-			<ul class="bg-base-200 rounded-box divide-base-300 max-h-48 divide-y overflow-y-auto">
-				{#each selectedFiles as file, i (file.name)}
-					<li class="flex items-center gap-2 px-3 py-2 text-sm">
-						<span>{getFileIcon(file)}</span>
-						<span class="min-w-0 flex-1 truncate">{file.name}</span>
-						<span class="text-base-content/50 shrink-0 text-xs">{formatFileSize(file.size)}</span>
-						<button
-							class="btn btn-ghost btn-xs"
-							onclick={() => removeFile(i)}
-							disabled={isLoading}
-							aria-label={t('settingsTools.import.removeAria')}
-						>
-							✕
-						</button>
-					</li>
-				{/each}
-			</ul>
-		</div>
-	{/if}
-
-	<!-- インポートボタン -->
-	<button
-		class="btn btn-primary w-full"
-		onclick={handleImport}
-		disabled={isLoading || !hasAnyFiles}
-	>
-		{#if isLoading}
-			<span class="loading loading-spinner loading-sm"></span>
-			{t('settingsTools.import.importing')}
-		{:else}
-			{t('settingsTools.import.startButton')}
-		{/if}
-	</button>
-
-	<!-- 進捗表示 -->
-	{#if isLoading && progress.total > 0}
-		<div class="space-y-1">
-			<div class="text-base-content/60 flex justify-between text-xs">
-				<span>{t('settingsTools.import.processing')}</span>
-				<span
-					>{t('settingsTools.import.progressCount', {
-						current: progress.current,
-						total: progress.total
-					})}</span
-				>
-			</div>
-			<progress
-				class="progress progress-primary w-full"
-				value={progress.current}
-				max={progress.total}
-			></progress>
-		</div>
-	{/if}
-
-	<!-- エラーメッセージ -->
-	{#if errorMessage}
-		<div class="alert alert-error">
-			<span>⚠️ {errorMessage}</span>
-		</div>
-	{/if}
-
-	<!-- インポート結果 -->
-	{#if result}
-		<div class="rounded-box border-success space-y-3 border p-4">
-			<h3 class="text-success flex items-center gap-2 font-bold">
-				{t('settingsTools.import.resultTitle')}
-			</h3>
-			<div class="grid grid-cols-2 gap-3">
-				<div class="bg-base-200 rounded-box p-3 text-center">
-					<div class="text-2xl font-bold">{result.importedCount}</div>
-					<div class="text-base-content/60 text-xs">
-						{t('settingsTools.import.importedSuccess')}
+		<div class="bg-base-200 space-y-4 rounded-lg p-6">
+			<div class="space-y-3">
+				<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+					<div>
+						<div class="font-normal">{t('settingsTools.export.sazanamiFormat')}</div>
+						<div class="text-base-content/70 text-sm">
+							{t('settingsTools.export.sazanamiDesc')}
+						</div>
 					</div>
+					<button
+						type="button"
+						class="btn btn-primary btn-sm shrink-0"
+						onclick={() => download('sazanami')}
+					>
+						{t('settingsTools.export.download')}
+					</button>
 				</div>
-				{#if result.skippedCount > 0}
-					<div class="bg-base-200 rounded-box p-3 text-center">
-						<div class="text-2xl font-bold">{result.skippedCount}</div>
-						<div class="text-base-content/60 text-xs">{t('settingsTools.import.skipped')}</div>
+
+				<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+					<div>
+						<div class="font-normal">{t('settingsTools.export.obsidianFormat')}</div>
+						<div class="text-base-content/70 text-sm">
+							{t('settingsTools.export.obsidianDescPrefix')}
+							<code>_attachments/</code>
+							{t('settingsTools.export.obsidianDescSuffix')}
+						</div>
 					</div>
-				{/if}
+					<button
+						type="button"
+						class="btn btn-primary btn-sm shrink-0"
+						onclick={() => download('obsidian')}
+					>
+						{t('settingsTools.export.download')}
+					</button>
+				</div>
 			</div>
-			{#if result.errors.length > 0}
-				<div class="alert alert-warning">
-					<div class="w-full">
-						<p class="text-sm font-medium">{t('settingsTools.import.someFailed')}</p>
-						<ul class="mt-1 list-inside list-disc space-y-0.5 text-xs">
-							{#each result.errors.slice(0, 10) as err (err)}
-								<li>{err}</li>
-							{/each}
-							{#if result.errors.length > 10}
-								<li>
-									{t('settingsTools.import.moreErrors', { count: result.errors.length - 10 })}
-								</li>
-							{/if}
-						</ul>
-					</div>
+
+			{#if exportError}
+				<div class="alert alert-error">
+					<span>{exportError}</span>
 				</div>
 			{/if}
-			<p class="text-base-content/60 text-sm">
-				{t('settingsTools.import.resultBoxPrefix')}
-				<a href="/home/box" class="link link-primary">BOX</a>{t(
-					'settingsTools.import.resultBoxSuffix'
-				)}
-			</p>
 		</div>
-	{/if}
+	</section>
+
+	<!-- インポート -->
+	<section class="space-y-4">
+		<h2 class="text-xl font-bold">{t('settingsTools.importExport.importSection')}</h2>
+
+		<!-- Sazanami形式インポート（復元・移行） -->
+		<div class="bg-base-200 space-y-4 rounded-lg p-6">
+			<h3 class="text-lg font-bold">{t('settingsTools.export.importTitle')}</h3>
+			<p class="text-base-content/70 text-sm">
+				{t('settingsTools.export.importDescLine1')}<br />
+				{t('settingsTools.export.importDescLine2')}
+			</p>
+
+			<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+				<input
+					bind:this={backupFileInput}
+					type="file"
+					accept="application/json,.json"
+					class="file-input file-input-bordered w-full sm:max-w-sm"
+				/>
+				<button
+					type="button"
+					class="btn btn-secondary btn-sm shrink-0"
+					disabled={restoring}
+					onclick={importBackup}
+				>
+					{#if restoring}
+						<span class="loading loading-spinner loading-xs"></span>
+					{/if}
+					{t('settingsTools.export.importButton')}
+				</button>
+			</div>
+
+			{#if restoreResult}
+				<div class="alert {restoreResult.message ? 'alert-error' : 'alert-success'}">
+					<span>
+						{#if restoreResult.message}
+							{restoreResult.message}
+						{:else}
+							{t('settingsTools.export.resultCounts', {
+								imported: restoreResult.imported,
+								updated: restoreResult.updated,
+								skipped: restoreResult.skipped,
+								failed: restoreResult.failed
+							})}
+						{/if}
+					</span>
+				</div>
+			{/if}
+		</div>
+
+		<!-- Obsidian形式インポート（.zip / .md） -->
+		<div class="space-y-4">
+			<div>
+				<h3 class="text-lg font-bold">{t('settingsTools.import.title')}</h3>
+				<p class="text-base-content/70 mt-1 text-sm">
+					{t('settingsTools.import.descVault')}<br />
+					{t('settingsTools.import.descFormats')}<br />
+					{t('settingsTools.import.descFrontmatter')}<br />
+					{t('settingsTools.import.intoBoxPrefix')}
+					<span class="badge badge-sm badge-outline">BOX</span>{t(
+						'settingsTools.import.intoBoxSuffix'
+					)}
+				</p>
+			</div>
+
+			<!-- インポート手順 -->
+			<div class="collapse-arrow bg-base-200 rounded-box collapse">
+				<input type="checkbox" />
+				<div class="collapse-title">{t('settingsTools.import.howToTitle')}</div>
+				<div class="collapse-content space-y-1 text-sm">
+					<ol class="list-inside list-decimal space-y-1">
+						<li>{t('settingsTools.import.step1')}</li>
+						<li>{t('settingsTools.import.step2')}</li>
+						<li>{t('settingsTools.import.step3')}</li>
+					</ol>
+					<p class="text-base-content/60 mt-2">
+						{t('settingsTools.import.noteFolderStructure')}<br />
+						{t('settingsTools.import.noteSameTitle')}<br />
+						{t('settingsTools.import.noteLargeFiles')}
+					</p>
+				</div>
+			</div>
+
+			<!-- ドロップゾーン -->
+			<div
+				role="button"
+				aria-label={t('settingsTools.import.dropzoneAria')}
+				class="border-base-content/20 rounded-box flex min-h-40 cursor-pointer flex-col items-center justify-center gap-3 border-2 border-dashed p-8 transition-colors {isDragging
+					? 'border-primary bg-primary/10'
+					: 'hover:border-primary/50 hover:bg-base-200'}"
+				ondragover={onDragOver}
+				ondragleave={onDragLeave}
+				ondrop={onDrop}
+				onclick={() => fileInputEl?.click()}
+				onkeydown={(e) => e.key === 'Enter' && fileInputEl?.click()}
+				tabindex="0"
+			>
+				<div class="text-4xl">{isDragging ? '📂' : '📤'}</div>
+				<div class="text-center">
+					<p class="font-normal">{t('settingsTools.import.dropHere')}</p>
+					<p class="text-base-content/60 text-sm">{t('settingsTools.import.orClick')}</p>
+				</div>
+				<div class="text-base-content/40 flex gap-2 text-xs">
+					<span class="badge badge-xs badge-outline">.zip</span>
+					<span class="badge badge-xs badge-outline">.md</span>
+				</div>
+			</div>
+
+			<!-- 非表示のファイル入力 -->
+			<input
+				type="file"
+				id="file-input"
+				bind:this={fileInputEl}
+				onchange={onFileInputChange}
+				multiple
+				accept=".zip,.md,text/markdown,application/zip,application/x-zip-compressed"
+				class="hidden"
+				disabled={isLoading}
+			/>
+
+			<!-- 選択済みファイル一覧 -->
+			{#if hasAnyFiles}
+				<div class="space-y-2">
+					<div class="flex items-center justify-between">
+						<h3 class="text-sm">
+							{t('settingsTools.import.selectedFiles', { count: selectedFiles.length })}
+						</h3>
+						<button class="btn btn-ghost btn-xs" onclick={clearAll} disabled={isLoading}>
+							{t('settingsTools.import.clear')}
+						</button>
+					</div>
+					<ul class="bg-base-200 rounded-box divide-base-300 max-h-48 divide-y overflow-y-auto">
+						{#each selectedFiles as file, i (file.name)}
+							<li class="flex items-center gap-2 px-3 py-2 text-sm">
+								<span>{getFileIcon(file)}</span>
+								<span class="min-w-0 flex-1 truncate">{file.name}</span>
+								<span class="text-base-content/50 shrink-0 text-xs"
+									>{formatFileSize(file.size)}</span
+								>
+								<button
+									class="btn btn-ghost btn-xs"
+									onclick={() => removeFile(i)}
+									disabled={isLoading}
+									aria-label={t('settingsTools.import.removeAria')}
+								>
+									✕
+								</button>
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
+
+			<!-- インポートボタン -->
+			<button
+				class="btn btn-primary w-full"
+				onclick={handleImport}
+				disabled={isLoading || !hasAnyFiles}
+			>
+				{#if isLoading}
+					<span class="loading loading-spinner loading-sm"></span>
+					{t('settingsTools.import.importing')}
+				{:else}
+					{t('settingsTools.import.startButton')}
+				{/if}
+			</button>
+
+			<!-- 進捗表示 -->
+			{#if isLoading && progress.total > 0}
+				<div class="space-y-1">
+					<div class="text-base-content/60 flex justify-between text-xs">
+						<span>{t('settingsTools.import.processing')}</span>
+						<span
+							>{t('settingsTools.import.progressCount', {
+								current: progress.current,
+								total: progress.total
+							})}</span
+						>
+					</div>
+					<progress
+						class="progress progress-primary w-full"
+						value={progress.current}
+						max={progress.total}
+					></progress>
+				</div>
+			{/if}
+
+			<!-- エラーメッセージ -->
+			{#if errorMessage}
+				<div class="alert alert-error">
+					<span>⚠️ {errorMessage}</span>
+				</div>
+			{/if}
+
+			<!-- インポート結果 -->
+			{#if result}
+				<div class="rounded-box border-success space-y-3 border p-4">
+					<h3 class="text-success flex items-center gap-2 font-bold">
+						{t('settingsTools.import.resultTitle')}
+					</h3>
+					<div class="grid grid-cols-2 gap-3">
+						<div class="bg-base-200 rounded-box p-3 text-center">
+							<div class="text-2xl font-bold">{result.importedCount}</div>
+							<div class="text-base-content/60 text-xs">
+								{t('settingsTools.import.importedSuccess')}
+							</div>
+						</div>
+						{#if result.skippedCount > 0}
+							<div class="bg-base-200 rounded-box p-3 text-center">
+								<div class="text-2xl font-bold">{result.skippedCount}</div>
+								<div class="text-base-content/60 text-xs">{t('settingsTools.import.skipped')}</div>
+							</div>
+						{/if}
+					</div>
+					{#if result.errors.length > 0}
+						<div class="alert alert-warning">
+							<div class="w-full">
+								<p class="text-sm">{t('settingsTools.import.someFailed')}</p>
+								<ul class="mt-1 list-inside list-disc space-y-0.5 text-xs">
+									{#each result.errors.slice(0, 10) as err (err)}
+										<li>{err}</li>
+									{/each}
+									{#if result.errors.length > 10}
+										<li>
+											{t('settingsTools.import.moreErrors', { count: result.errors.length - 10 })}
+										</li>
+									{/if}
+								</ul>
+							</div>
+						</div>
+					{/if}
+					<p class="text-base-content/60 text-sm">
+						{t('settingsTools.import.resultBoxPrefix')}
+						<a href="/home/box" class="link link-primary">BOX</a>{t(
+							'settingsTools.import.resultBoxSuffix'
+						)}
+					</p>
+				</div>
+			{/if}
+		</div>
+	</section>
 </div>

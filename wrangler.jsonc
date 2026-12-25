@@ -9,13 +9,16 @@
 	"vars": {
 		"STORAGE_DRIVER": "r2",
 		"BETTER_AUTH_URL": "https://sazanami-note.app",
-		"EMAIL_DRIVER": "plunk"
+		"EMAIL_DRIVER": "plunk",
+		// 画像ストレージのユーザー別上限（100MB）。全環境一律・本人含む
+		"MEDIA_QUOTA_BYTES": "104857600"
 	},
 	// 安定版 = sazanami-note.app。旧ドメインはアプリ側で308リダイレクト（ALIAS_HOSTS）
 	"routes": [
 		{ "pattern": "sazanami-note.app", "custom_domain": true },
 		{ "pattern": "sazanami.kaedesato.work/*", "zone_name": "kaedesato.work" }
 	],
+	// 画像ストレージは環境ごとに別バケット（dev/beta/prod）。ここは安定版用。
 	"r2_buckets": [
 		{
 			"binding": "R2",
@@ -36,13 +39,15 @@
 			"vars": {
 				"STORAGE_DRIVER": "r2",
 				"BETTER_AUTH_URL": "https://beta.sazanami-note.app",
-				"EMAIL_DRIVER": "plunk"
+				"EMAIL_DRIVER": "plunk",
+				// 画像ストレージのユーザー別上限（100MB）。全環境一律・本人含む
+				"MEDIA_QUOTA_BYTES": "104857600"
 			},
 			"routes": [{ "pattern": "beta.sazanami-note.app", "custom_domain": true }],
 			"r2_buckets": [
 				{
 					"binding": "R2",
-					"bucket_name": "sazanami-images"
+					"bucket_name": "sazanami-images-beta"
 				}
 			]
 		},
@@ -53,7 +58,9 @@
 			"vars": {
 				"STORAGE_DRIVER": "r2",
 				"BETTER_AUTH_URL": "https://dev.sazanami-note.app",
-				"EMAIL_DRIVER": "plunk"
+				"EMAIL_DRIVER": "plunk",
+				// 画像ストレージのユーザー別上限（100MB）。全環境一律・本人含む
+				"MEDIA_QUOTA_BYTES": "104857600"
 			},
 			"routes": [
 				{ "pattern": "dev.sazanami-note.app", "custom_domain": true },
@@ -62,7 +69,7 @@
 			"r2_buckets": [
 				{
 					"binding": "R2",
-					"bucket_name": "sazanami-images"
+					"bucket_name": "sazanami-images-dev"
 				}
 			]
 		}

@@ -216,9 +216,7 @@
 			<div class="card-body gap-4 p-4 sm:p-6">
 				<div class="form-control w-full">
 					<label class="label" for="theme-name">
-						<span class="label-text font-medium"
-							>{t('settingsTools.themeEditor.themeNameLabel')}</span
-						>
+						<span class="label-text">{t('settingsTools.themeEditor.themeNameLabel')}</span>
 					</label>
 					<input
 						id="theme-name"
@@ -252,7 +250,7 @@
 
 				{#each COLOR_GROUPS as group (group.id)}
 					<div class="space-y-2">
-						<h2 class="text-base-content/70 text-sm font-semibold">{group.label}</h2>
+						<h2 class="text-base-content/70 text-sm font-bold">{group.label}</h2>
 						<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
 							{#each group.keys as field (field.key)}
 								<div class="input input-bordered input-sm flex items-center gap-2">

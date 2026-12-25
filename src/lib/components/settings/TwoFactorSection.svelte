@@ -101,7 +101,7 @@
 </script>
 
 <div class="mt-8">
-	<h2 class="text-xl font-semibold">{t('settings.twoFactor.title')}</h2>
+	<h2 class="text-xl font-bold">{t('settings.twoFactor.title')}</h2>
 	<p class="mt-2 text-sm text-gray-600">
 		{t('settings.twoFactor.description')}
 	</p>
@@ -184,7 +184,7 @@
 						{#if backupCodes.length > 0}
 							<div class="collapse-arrow border-base-300 bg-base-100 rounded-box collapse border">
 								<input type="checkbox" />
-								<div class="collapse-title text-sm font-medium">
+								<div class="collapse-title text-sm">
 									{t('settings.twoFactor.backupCodesToggle')}
 								</div>
 								<div class="collapse-content">

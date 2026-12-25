@@ -9,6 +9,7 @@
 	"main": "./index.mjs",
 	"files": [
 		"index.mjs",
+		"update-payload.mjs",
 		"README.md"
 	],
 	"scripts": {

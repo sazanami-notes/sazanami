@@ -3,5 +3,8 @@ export {
 	sendEmail,
 	sendVerificationEmail,
 	sendMagicLink,
-	sendResetPasswordEmail
+	sendResetPasswordEmail,
+	sendOtpEmail,
+	sendEmailChangeVerificationEmail,
+	sendEmailChangedNotificationEmail
 } from './email/index';

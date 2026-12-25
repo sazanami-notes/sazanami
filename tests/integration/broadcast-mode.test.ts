@@ -2,15 +2,18 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { ulid } from 'ulid';
 import { db } from '$lib/server/db';
 import { notes, noteLinks, noteTags, tags, user, userSettings } from '$lib/server/db/schema';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { RequestEvent } from '@sveltejs/kit';
 
+import { publicOnlyForUser } from '$lib/server/broadcast-mode';
+import { keywordSearch } from '$lib/server/search-keyword';
 import { GET as searchNotes } from '../../src/routes/api/notes/+server';
 import { GET as getNoteLinks } from '../../src/routes/api/notes/[id]/links/+server';
 import { GET as getRelatedNotes } from '../../src/routes/api/notes/[id]/related/+server';
 import { GET as v1Search } from '../../src/routes/api/v1/search/+server';
 import { GET as getSuggestions } from '../../src/routes/api/notes/suggestions/+server';
 import { GET as getEmbed } from '../../src/routes/api/notes/embed/+server';
+import { load as loadHome } from '../../src/routes/(app)/home/+page.server';
 import { load as loadBox } from '../../src/routes/(app)/home/box/+page.server';
 import { load as loadBoxArchived } from '../../src/routes/(app)/home/box/archived/+page.server';
 import { load as loadArchive } from '../../src/routes/(app)/home/archive/+page.server';
@@ -683,5 +686,173 @@ describe('配信モード（一覧・サジェスト・埋め込み）', () => {
 
 		// 未使用変数の警告回避（削除対象としてシードしたことを明示）
 		expect([privateBoxArchivedId, privateArchivedId]).toHaveLength(2);
+	});
+});
+
+// 配信モード判定を user_settings のサブクエリとして本体クエリに同梱する形の検証。
+// ヘルパー単体・タイムライン（/home）・Box（/home/box）・キーワード検索で、
+// ON / OFF（設定行あり false）/ 設定行なし の3通りを確認する。
+describe('配信モード（サブクエリ同梱）', () => {
+	const KEYWORD = 'subquerybc';
+	let onUserId: string;
+	let offUserId: string;
+	let noRowUserId: string;
+	type UserNotes = {
+		publicInboxId: string;
+		privateInboxId: string;
+		publicBoxId: string;
+		privateBoxId: string;
+	};
+	const userNotes = new Map<string, UserNotes>();
+
+	const insertUser = async (id: string, name: string) => {
+		await db.insert(user).values({
+			id,
+			name,
+			email: `${name.toLowerCase().replace(/\s+/g, '-')}-${id}@test.com`,
+			emailVerified: false,
+			createdAt: new Date(),
+			updatedAt: new Date()
+		});
+	};
+
+	const insertNote = async (userId: string, status: 'inbox' | 'box', isPublic: boolean) => {
+		const [row] = await db
+			.insert(notes)
+			.values({
+				id: ulid(),
+				userId,
+				title: `${isPublic ? '公開' : '非公開'} ${status} ${ulid()}`,
+				slug: `subquery-${ulid()}`,
+				content: `${KEYWORD} 本文`,
+				status,
+				isPublic,
+				createdAt: new Date(),
+				updatedAt: new Date()
+			})
+			.returning({ id: notes.id });
+		return row.id;
+	};
+
+	const loadEvent = (path: string) => {
+		const url = `http://localhost${path}`;
+		return { request: new Request(url), url: new URL(url) };
+	};
+
+	const setSessionFor = (userId: string) => {
+		mockSession.user.id = userId;
+		mockSession.session.userId = userId;
+		mockAuth.api.getSession.mockResolvedValueOnce(mockSession);
+	};
+
+	const selectWithHelper = async (userId: string) =>
+		(
+			await db
+				.select({ id: notes.id })
+				.from(notes)
+				.where(and(eq(notes.userId, userId), publicOnlyForUser(userId)))
+		).map((row) => row.id);
+
+	beforeAll(async () => {
+		onUserId = ulid();
+		offUserId = ulid();
+		noRowUserId = ulid();
+
+		await insertUser(onUserId, 'Subquery ON');
+		await insertUser(offUserId, 'Subquery OFF');
+		await insertUser(noRowUserId, 'Subquery NoRow');
+
+		await db.insert(userSettings).values({ userId: onUserId, broadcastMode: true });
+		await db.insert(userSettings).values({ userId: offUserId, broadcastMode: false });
+
+		for (const userId of [onUserId, offUserId, noRowUserId]) {
+			userNotes.set(userId, {
+				publicInboxId: await insertNote(userId, 'inbox', true),
+				privateInboxId: await insertNote(userId, 'inbox', false),
+				publicBoxId: await insertNote(userId, 'box', true),
+				privateBoxId: await insertNote(userId, 'box', false)
+			});
+		}
+	});
+
+	afterAll(async () => {
+		await db
+			.delete(userSettings)
+			.where(inArray(userSettings.userId, [onUserId, offUserId, noRowUserId]));
+		await db.delete(notes).where(inArray(notes.userId, [onUserId, offUserId, noRowUserId]));
+		await db.delete(user).where(inArray(user.id, [onUserId, offUserId, noRowUserId]));
+	});
+
+	it('publicOnlyForUser: ONは公開ノートだけ、OFF（行あり/false）と行なしは全件', async () => {
+		const onIds = await selectWithHelper(onUserId);
+		expect(onIds.sort()).toEqual(
+			[userNotes.get(onUserId)!.publicInboxId, userNotes.get(onUserId)!.publicBoxId].sort()
+		);
+
+		const offIds = await selectWithHelper(offUserId);
+		expect(offIds).toHaveLength(4);
+
+		const noRowIds = await selectWithHelper(noRowUserId);
+		expect(noRowIds).toHaveLength(4);
+	});
+
+	it('/home: ONは公開ノートだけ、OFF・行なしは非公開も返る', async () => {
+		setSessionFor(onUserId);
+		const onLoaded = (await loadHome(loadEvent('/home') as never)) as unknown as {
+			notes: { id: string }[];
+		};
+		expect(onLoaded.notes.map((n) => n.id)).toEqual([userNotes.get(onUserId)!.publicInboxId]);
+
+		setSessionFor(offUserId);
+		const offLoaded = (await loadHome(loadEvent('/home') as never)) as unknown as {
+			notes: { id: string }[];
+		};
+		expect(offLoaded.notes.map((n) => n.id).sort()).toEqual(
+			[userNotes.get(offUserId)!.publicInboxId, userNotes.get(offUserId)!.privateInboxId].sort()
+		);
+
+		setSessionFor(noRowUserId);
+		const noRowLoaded = (await loadHome(loadEvent('/home') as never)) as unknown as {
+			notes: { id: string }[];
+		};
+		expect(noRowLoaded.notes.map((n) => n.id).sort()).toEqual(
+			[userNotes.get(noRowUserId)!.publicInboxId, userNotes.get(noRowUserId)!.privateInboxId].sort()
+		);
+	});
+
+	it('/home/box: ONは公開ノートだけ、OFF・行なしは非公開も返る', async () => {
+		setSessionFor(onUserId);
+		const onLoaded = (await loadBox(loadEvent('/home/box') as never)) as unknown as {
+			notes: { id: string }[];
+		};
+		expect(onLoaded.notes.map((n) => n.id)).toEqual([userNotes.get(onUserId)!.publicBoxId]);
+
+		setSessionFor(offUserId);
+		const offLoaded = (await loadBox(loadEvent('/home/box') as never)) as unknown as {
+			notes: { id: string }[];
+		};
+		expect(offLoaded.notes.map((n) => n.id).sort()).toEqual(
+			[userNotes.get(offUserId)!.publicBoxId, userNotes.get(offUserId)!.privateBoxId].sort()
+		);
+
+		setSessionFor(noRowUserId);
+		const noRowLoaded = (await loadBox(loadEvent('/home/box') as never)) as unknown as {
+			notes: { id: string }[];
+		};
+		expect(noRowLoaded.notes.map((n) => n.id).sort()).toEqual(
+			[userNotes.get(noRowUserId)!.publicBoxId, userNotes.get(noRowUserId)!.privateBoxId].sort()
+		);
+	});
+
+	it('keywordSearch: ONは公開かつBoxだけ、OFF・行なしは全件', async () => {
+		const onResult = await keywordSearch({ userId: onUserId, q: KEYWORD });
+		expect(onResult.notes.map((n) => n.id)).toEqual([userNotes.get(onUserId)!.publicBoxId]);
+		expect(onResult.pagination.total).toBe(1);
+
+		const offResult = await keywordSearch({ userId: offUserId, q: KEYWORD });
+		expect(offResult.notes).toHaveLength(4);
+
+		const noRowResult = await keywordSearch({ userId: noRowUserId, q: KEYWORD });
+		expect(noRowResult.notes).toHaveLength(4);
 	});
 });

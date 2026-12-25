@@ -4,7 +4,7 @@ import type { PageServerLoad } from './$types';
 import { db } from '$lib/server/db/connection';
 import { user, userSettings, notes } from '$lib/server/db/schema';
 import { eq, or, and } from 'drizzle-orm';
-import { noteListOrderBy } from '$lib/server/db/note-order';
+import { noteListOrderBy, parseNoteListSort } from '$lib/server/db/note-order';
 import {
 	buildOgDescription,
 	buildOgImageUrl,
@@ -69,22 +69,26 @@ export const load: PageServerLoad = async ({ params, locals, url, request, cooki
 	// 現在のユーザーが自分自身のページを見ているか判定
 	const isOwner = locals.user?.id === foundUser.id;
 
+	// 並び順はクエリ（?sort=）で切り替える。未指定・未知の値は従来どおり更新日降順（ピン留め優先）。
+	const sort = parseNoteListSort(url.searchParams.get('sort'));
+
 	// 公開プロフィールに出すのは公開設定かつ Box（整理済み）のノートのみ。
 	// 本人がログインして自分のページを見る場合も同じ条件にする（非公開ノートは出さない）。
-	// 並び順はノート一覧と共通で、ピン留め優先→更新日降順→id。
+	// 並び順はノート一覧と共通（noteListOrderBy）。
 	const userNotes = await db.query.notes.findMany({
 		where: and(
 			eq(notes.userId, foundUser.id),
 			eq(notes.isPublic, true),
 			eq(notes.status, 'box') // archivedやtrash・inboxは除外
 		),
-		orderBy: noteListOrderBy('updatedAt_desc'),
+		orderBy: noteListOrderBy(sort),
 		limit: 50 // とりあえず50件
 	});
 
 	return {
 		profile: foundUser,
 		isOwner,
+		sort,
 		// カード描画に必要な項目だけを返す（本文は抜粋に落として転送量を抑える）
 		notes: userNotes.map((note) => ({
 			id: note.id,

@@ -1,14 +1,29 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { format } from 'date-fns';
-	import { enUS, ja } from 'date-fns/locale';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import SortSelector from '$lib/components/SortSelector.svelte';
+	import type { SortKey } from '$lib/utils/note-utils';
+	import { dateFnsLocale, datePattern } from '$lib/i18n/date';
+	import { ogLocale } from '$lib/i18n';
 	import { currentLocale, t } from '$lib/i18n/t.svelte';
 
 	let { data }: { data: PageData } = $props();
 
 	const handle = $derived(data.profile.username || data.profile.id);
-	const dateLocale = $derived(currentLocale() === 'en' ? enUS : ja);
+	const dateLocale = $derived(dateFnsLocale(currentLocale()));
+	const sortKey = $derived<SortKey>(data.sort ?? 'updatedAt_desc');
 	const PIN_ICON = 'M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z';
+
+	// 公開ノート一覧の並び順はURLクエリ（?sort=）で保持する（一覧のSortSelectorと同じ値）。
+	// 既定（更新日降順）の時はクエリを付けない。
+	function handleSort(next: SortKey) {
+		const target = new URL(page.url);
+		if (next === 'updatedAt_desc') target.searchParams.delete('sort');
+		else target.searchParams.set('sort', next);
+		goto(target, { keepFocus: true, noScroll: true, replaceState: true });
+	}
 </script>
 
 <svelte:head>
@@ -18,7 +33,7 @@
 	<!-- OGP: プロフィールをSNSでカード表示させる -->
 	<meta property="og:type" content={data.ogp.type} />
 	<meta property="og:site_name" content={data.ogp.siteName} />
-	<meta property="og:locale" content={currentLocale() === 'en' ? 'en_US' : 'ja_JP'} />
+	<meta property="og:locale" content={ogLocale(currentLocale())} />
 	<meta property="og:title" content={data.ogp.title} />
 	<meta property="og:description" content={data.ogp.description} />
 	<meta property="og:url" content={data.ogp.url} />
@@ -88,13 +103,18 @@
 
 	<!-- Notes Section -->
 	<section class="mt-8">
-		<div class="mb-4 flex items-end justify-between gap-3">
-			<h2 class="text-xl font-bold">
-				{t('auth.profile.publicNotes')}
-			</h2>
-			<span class="text-base-content/50 text-xs"
-				>{t('auth.profile.noteCount', { count: data.notes.length })}</span
-			>
+		<div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+			<div class="flex items-baseline gap-3">
+				<h2 class="text-xl font-bold">
+					{t('auth.profile.publicNotes')}
+				</h2>
+				<span class="text-base-content/50 text-xs"
+					>{t('auth.profile.noteCount', { count: data.notes.length })}</span
+				>
+			</div>
+			{#if data.notes.length > 0}
+				<SortSelector value={sortKey} onsort={handleSort} />
+			{/if}
 		</div>
 
 		{#if data.notes.length === 0}
@@ -149,7 +169,12 @@
 									title={t('home.card.pinned')}
 									aria-label={t('home.card.pinned')}
 								>
-									<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" class="h-4 w-4" fill="currentColor">
+									<svg
+										xmlns="http://www.w3.org/2000/svg"
+										viewBox="0 0 24 24"
+										class="h-4 w-4"
+										fill="currentColor"
+									>
 										<path d={PIN_ICON} />
 									</svg>
 								</span>
@@ -168,11 +193,9 @@
 								class="text-base-content/60 mt-3 block text-xs"
 								datetime={new Date(note.updatedAt).toISOString()}
 							>
-								{format(
-									new Date(note.updatedAt),
-									currentLocale() === 'en' ? 'MMM d, yyyy' : 'yyyy年M月d日',
-									{ locale: dateLocale }
-								)}
+								{format(new Date(note.updatedAt), datePattern(currentLocale(), 'date'), {
+									locale: dateLocale
+								})}
 							</time>
 						</a>
 					</li>

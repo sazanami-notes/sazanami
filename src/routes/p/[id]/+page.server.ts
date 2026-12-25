@@ -16,7 +16,11 @@ import {
 	OGP_SITE_NAME,
 	twitterCardFor
 } from '$lib/utils/ogp';
-import { getPublicLinkedNotes, getPublicRelatedNotes } from '$lib/server/public-related';
+import {
+	getPublicLinkSections,
+	getPublicRelatedNotes,
+	getPublicWikiLinks
+} from '$lib/server/public-related';
 import { localeFromRequest } from '$lib/server/locale';
 import { translate } from '$lib/i18n';
 
@@ -55,15 +59,18 @@ export const load: PageServerLoad = async ({ params, url, platform, request, coo
 	}
 
 	const content = note.content ?? '';
-	// 本文の下に出す「リンクされているノート」「意味の近いノート（同じ人 / ほかの人）」。
+	// 本文の下に出す「このノートからのリンク」「被リンク」「2ホップリンク」
+	// 「意味の近いノート（同じ人 / ほかの人）」。
 	// どれも公開ノートだけを返す。無いセクションは空配列で隠す。
-	const [linkedNotes, related] = await Promise.all([
-		getPublicLinkedNotes(note.id),
+	// 本文中の [[WikiLink]] も同じ著者の公開ノートだけを解決する（非公開は素のテキスト）。
+	const [linkSections, related, wikiLinks] = await Promise.all([
+		getPublicLinkSections(note.id),
 		getPublicRelatedNotes(
 			platform?.env,
 			{ id: note.id, userId: note.userId, title: note.title, content },
 			{ excludeLinked: true }
-		)
+		),
+		getPublicWikiLinks(note.userId, content)
 	]);
 
 	// og:image は本文の先頭画像。無ければ既定画像。
@@ -89,8 +96,11 @@ export const load: PageServerLoad = async ({ params, url, platform, request, coo
 			bio: note.authorBio
 		},
 		excerpt: description,
+		wikiLinks,
 		related: {
-			linked: linkedNotes,
+			linked: linkSections.linked,
+			backlinks: linkSections.backlinks,
+			twoHop: linkSections.twoHop,
 			sameAuthor: related.sameAuthor,
 			otherAuthors: related.otherAuthors
 		},

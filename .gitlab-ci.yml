@@ -31,14 +31,41 @@ test:
     - if: '$CI_COMMIT_BRANCH == "beta"'
     - if: '$CI_COMMIT_BRANCH == "main"'
 
-# 本番DBマイグレーション（main へ drizzle/ か schema.ts が入った時だけ）
-db-migrate:
+# DBマイグレーション（ブランチ = 環境ごとのTursoへ、drizzle/ か schema.ts が変わった時だけ）
+# drizzle-kit migrate は本番の __drizzle_migrations 履歴が欠けていて失敗するので自前スクリプトを使う。
+# scripts/apply-migrations.ts は適用済みファイル名を DB内の __applied_migrations に記録する（冪等）。
+.db-migrate:
   stage: migrate
   script:
     - bun install --frozen-lockfile
-    - bun run db:migrate
+    - bun run scripts/apply-migrations.ts
+
+db-migrate:
+  extends: .db-migrate
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
+      changes:
+        - drizzle/**/*
+        - src/lib/server/db/schema.ts
+
+db-migrate-beta:
+  extends: .db-migrate
+  variables:
+    TURSO_DATABASE_URL: $TURSO_BETA_DATABASE_URL
+    TURSO_AUTH_TOKEN: $TURSO_BETA_AUTH_TOKEN
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "beta"'
+      changes:
+        - drizzle/**/*
+        - src/lib/server/db/schema.ts
+
+db-migrate-dev:
+  extends: .db-migrate
+  variables:
+    TURSO_DATABASE_URL: $TURSO_DEV_DATABASE_URL
+    TURSO_AUTH_TOKEN: $TURSO_DEV_AUTH_TOKEN
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "dev"'
       changes:
         - drizzle/**/*
         - src/lib/server/db/schema.ts
@@ -53,7 +80,7 @@ db-migrate:
 deploy-dev:
   extends: .deploy
   variables:
-    WRANGLER_ENV: "--env dev"
+    WRANGLER_ENV: '--env dev'
   environment:
     name: dev
     url: https://dev.sazanami-note.app
@@ -63,7 +90,7 @@ deploy-dev:
 deploy-beta:
   extends: .deploy
   variables:
-    WRANGLER_ENV: "--env beta"
+    WRANGLER_ENV: '--env beta'
   environment:
     name: beta
     url: https://beta.sazanami-note.app
@@ -73,7 +100,7 @@ deploy-beta:
 deploy-prod:
   extends: .deploy
   variables:
-    WRANGLER_ENV: ""
+    WRANGLER_ENV: ''
   environment:
     name: prod
     url: https://sazanami-note.app
@@ -88,7 +115,7 @@ release-github:
   stage: release
   image: alpine:3.20
   variables:
-    GIT_DEPTH: "0"
+    GIT_DEPTH: '0'
   before_script:
     - apk add --no-cache git curl
   rules:

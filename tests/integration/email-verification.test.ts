@@ -13,7 +13,8 @@ import {
 const emailMocks = vi.hoisted(() => ({
 	sendVerificationEmail: vi.fn(async (_user: { name: string; email: string }, _url: string) => {}),
 	sendMagicLink: vi.fn(async (_payload: { email: string; url: string; token: string }) => {}),
-	sendResetPasswordEmail: vi.fn(async (_user: { name: string; email: string }, _url: string) => {})
+	sendResetPasswordEmail: vi.fn(async (_user: { name: string; email: string }, _url: string) => {}),
+	sendOtpEmail: vi.fn(async (_payload: { email: string; otp: string; type: string }) => {})
 }));
 
 vi.mock('$lib/server/email', () => emailMocks);
@@ -257,6 +258,51 @@ describe('メールアドレス確認（requireEmailVerification）', () => {
 		expect(user).toBeDefined();
 		expect(user?.emailVerified).toBe(true);
 		expect(await sessionsOf(user!.id)).toHaveLength(1);
+	});
+
+	it('email OTP: 既存ユーザーへ6桁コードを送り、コード検証でセッションが作られる', async () => {
+		const email = track(`otp-${ulid()}@example.com`);
+		const uid = ulid();
+		await db.insert(userSchema).values({
+			id: uid,
+			email: email.toLowerCase(),
+			name: 'OTP User',
+			emailVerified: true,
+			twoFactorEnabled: false,
+			createdAt: new Date(),
+			updatedAt: new Date()
+		});
+
+		const sendRes = await postJson('/email-otp/send-verification-otp', {
+			email,
+			type: 'sign-in'
+		});
+		expect(sendRes.status).toBe(200);
+		expect(emailMocks.sendOtpEmail).toHaveBeenCalledTimes(1);
+		const payload = emailMocks.sendOtpEmail.mock.calls[0][0];
+		expect(payload.type).toBe('sign-in');
+		expect(payload.otp).toMatch(/^\d{6}$/);
+
+		const wrong = payload.otp === '000000' ? '111111' : '000000';
+		const badRes = await postJson('/sign-in/email-otp', { email, otp: wrong });
+		expect(badRes.status).toBe(400);
+
+		const okRes = await postJson('/sign-in/email-otp', { email, otp: payload.otp });
+		expect(okRes.status).toBe(200);
+		expect(okRes.headers.get('set-cookie')).toContain('better-auth.session_token');
+		expect(await sessionsOf(uid)).toHaveLength(1);
+	});
+
+	it('email OTP: 未登録メールには送信されず、サインインもできない', async () => {
+		const email = `otp-unknown-${ulid()}@example.com`;
+		const res = await postJson('/email-otp/send-verification-otp', {
+			email,
+			type: 'sign-in'
+		});
+		expect(res.status).toBe(200);
+		expect(emailMocks.sendOtpEmail).not.toHaveBeenCalled();
+		const signIn = await postJson('/sign-in/email-otp', { email, otp: '123456' });
+		expect(signIn.status).toBe(400);
 	});
 
 	it('OAuth（Google）のサインイン導線は維持される', async () => {

@@ -58,6 +58,14 @@
 	} from '$lib/utils/slash-command';
 	import { matchNoteLinkTrigger } from '$lib/utils/note-link-trigger';
 	import { syncEditorEditable } from '$lib/utils/editor-editable-sync';
+	import {
+		canIndentListItem,
+		canOutdentListItem,
+		handleListIndentKeyDown,
+		indentListItem,
+		listItemType,
+		outdentListItem
+	} from '$lib/utils/list-indent';
 	import { t } from '$lib/i18n/t.svelte';
 
 	const lowlight = createLowlight(all);
@@ -364,31 +372,13 @@
 	}
 
 	/** 箇条書き・番号付き・チェックリストのインデント操作 */
-	function listItemType(ed: Editor): 'taskItem' | 'listItem' | null {
-		if (ed.isActive('taskItem')) return 'taskItem';
-		if (ed.isActive('listItem')) return 'listItem';
-		return null;
-	}
-
-	/** 入れ子のリスト項目か（トップレベルの lift はリスト解除になるので「インデントを減らす」には使わない） */
-	function isNestedListItem(ed: Editor, type: 'taskItem' | 'listItem') {
-		const sel = ed.state.selection.$from;
-		for (let d = sel.depth; d > 0; d--) {
-			if (sel.node(d).type.name === type) {
-				const grand = d - 2 >= 0 ? sel.node(d - 2) : null;
-				return !!grand && (grand.type.name === 'listItem' || grand.type.name === 'taskItem');
-			}
-		}
-		return false;
-	}
-
 	function indentList(dir: 'in' | 'out') {
 		const ed = editor;
 		if (!ed) return;
 		const type = listItemType(ed);
 		if (!type) return;
-		if (dir === 'in') ed.chain().focus().sinkListItem(type).run();
-		else if (isNestedListItem(ed, type)) ed.chain().focus().liftListItem(type).run();
+		if (dir === 'in') indentListItem(ed, type);
+		else outdentListItem(ed, type);
 	}
 
 	function runInline(format: 'bold' | 'italic' | 'strike' | 'code') {
@@ -731,8 +721,8 @@
 			code: ed.isActive('code'),
 			link: ed.isActive('link'),
 			hasSelection: hasTextSelection(ed),
-			canIndent: type ? ed.can().sinkListItem(type) : false,
-			canOutdent: type ? isNestedListItem(ed, type) && ed.can().liftListItem(type) : false
+			canIndent: type ? canIndentListItem(ed, type) : false,
+			canOutdent: type ? canOutdentListItem(ed, type) : false
 		};
 	});
 	let slashMenu = $state<{
@@ -1348,7 +1338,7 @@
 				.focus()
 				.deleteRange({ from: deleteFrom, to: from })
 				.insertContent(
-					`<a class="wiki-link font-medium text-primary hover:underline cursor-pointer transition-colors" data-wiki-link="true">${text}</a> `
+					`<a class="wiki-link text-primary hover:underline cursor-pointer transition-colors" data-wiki-link="true">${text}</a> `
 				)
 				.run();
 		}
@@ -1357,24 +1347,16 @@
 		suggestions = [];
 	}
 
+	/** capture段階での keydown 処理（リストの Tab / Shift+Tab インデント） */
+	function handleEditorKeyDownCapture(e: KeyboardEvent) {
+		const ed = editor;
+		if (!ed) return;
+		handleListIndentKeyDown(ed, e);
+	}
+
 	function handleKeyDown(e: KeyboardEvent): boolean {
 		// IME変換中のEnter等はメニュー確定に使わない（日本語入力の邪魔をしない）
 		if (e.isComposing) return false;
-		// リスト内の Tab / Shift+Tab: インデントの増減
-		if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey && editor) {
-			const type = listItemType(editor);
-			if (type) {
-				const cmd = e.shiftKey ? 'lift' : 'sink';
-				const canRun =
-					cmd === 'sink' ? editor.can().sinkListItem(type) : editor.can().liftListItem(type);
-				if (canRun) {
-					e.preventDefault();
-					if (cmd === 'sink') editor.chain().focus().sinkListItem(type).run();
-					else editor.chain().focus().liftListItem(type).run();
-					return true;
-				}
-			}
-		}
 		// スラッシュコマンドのメニュー操作を最優先で消費する
 		if (slashMenu && slashMenu.items.length > 0) {
 			if (e.key === 'ArrowDown') {
@@ -1792,6 +1774,7 @@
 
 <div
 	class="focus-within:border-primary focus-within:ring-primary bg-base-100 border-base-300 relative rounded-md border shadow-sm focus-within:ring-1"
+	onkeydowncapture={handleEditorKeyDownCapture}
 >
 	<!-- ファイル選択（非表示）: スラッシュメニューの「画像」から開く -->
 	<input

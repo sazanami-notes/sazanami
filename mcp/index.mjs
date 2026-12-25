@@ -14,6 +14,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { buildUpdateNoteBody, updateNoteInputShape } from './update-payload.mjs';
 
 const DEFAULT_BASE_URL = 'https://sazanami-dev.kaedesato.work';
 const BASE_URL = (process.env.SAZANAMI_BASE_URL?.trim() || DEFAULT_BASE_URL).replace(/\/+$/, '');
@@ -115,6 +116,72 @@ async function api(path, { method = 'GET', query, body } = {}) {
 	return data;
 }
 
+/** 画像キー（`/uploads/<key>` の key 部分）に正規化する。全 URL でも受け取れる。 */
+function normalizeImageKey(input) {
+	let value = String(input ?? '').trim();
+	if (!value) return '';
+	value = value.split(/[?#]/, 1)[0];
+	const marker = '/uploads/';
+	const idx = value.lastIndexOf(marker);
+	if (idx !== -1) {
+		value = value.slice(idx + marker.length);
+	} else if (value.startsWith('uploads/')) {
+		value = value.slice('uploads/'.length);
+	}
+	return value.replace(/^\/+/, '');
+}
+
+/**
+ * 画像バイトを取得する（JSON 前提の api() とは別）。
+ * 失敗時は api() と同じ ApiError を投げる。
+ */
+async function fetchBinary(path) {
+	const url = new URL(`${BASE_URL}/api/v1${path}`);
+	let res;
+	try {
+		res = await fetch(url, {
+			headers: {
+				authorization: `Bearer ${TOKEN}`,
+				accept: 'image/*'
+			}
+		});
+	} catch (err) {
+		const cause = err?.cause?.code || err?.cause?.message || err?.message || String(err);
+		throw new Error(`Sazanami API に接続できませんでした (${BASE_URL}): ${cause}`);
+	}
+
+	if (!res.ok) {
+		const raw = await res.text();
+		let data = null;
+		if (raw) {
+			try {
+				data = JSON.parse(raw);
+			} catch {
+				data = raw;
+			}
+		}
+		const contentType = res.headers.get('content-type') || '';
+		const errObj =
+			data && typeof data === 'object' && !Array.isArray(data) ? data.error : undefined;
+		const code = errObj && typeof errObj === 'object' ? errObj.code : undefined;
+		let message = errObj && typeof errObj === 'object' ? errObj.message : undefined;
+		if (!message && typeof data === 'string' && data.trim()) {
+			const text = data.trim().startsWith('<') ? htmlToText(data) : data.trim();
+			message = text.length > 300 ? `${text.slice(0, 300)}…` : text;
+		}
+		if (!message) message = res.statusText || '不明なエラー';
+		if (!contentType.includes('json'))
+			message += ` (非JSONレスポンス: content-type=${contentType || '不明'})`;
+		throw new ApiError(res.status, code, message, data);
+	}
+
+	const mimeType = (res.headers.get('content-type') || 'application/octet-stream')
+		.split(';')[0]
+		.trim();
+	const data = Buffer.from(await res.arrayBuffer());
+	return { mimeType, data };
+}
+
 /** 成功レスポンス。 */
 function jsonResult(data) {
 	return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
@@ -153,7 +220,8 @@ const server = new McpServer(
 		instructions:
 			'Sazanami のノートを検索・閲覧・作成・更新する MCP サーバーです。' +
 			'一覧は list_notes、検索は search_notes（semantic: true で意味検索）、単体取得は get_note、' +
-			'バックアップ/移行は export_notes と import_notes を使います。'
+			'バックアップ/移行は export_notes と import_notes、画像の確認と alt 更新は ' +
+			'list_images / get_image / set_image_alt を使います。'
 	}
 );
 
@@ -257,25 +325,17 @@ server.registerTool(
 	'update_note',
 	{
 		title: 'ノート更新',
-		description: '既存ノートのタイトル・本文・ステータス・公開設定を部分更新します。',
-		inputSchema: {
-			id: z.string().min(1).describe('ノートID'),
-			title: z.string().optional().describe('新しいタイトル'),
-			content: z.string().optional().describe('新しい本文（Markdown）'),
-			status: z.enum(NOTE_STATUSES).optional().describe('新しいステータス'),
-			isPublic: z.boolean().optional().describe('公開するかどうか')
-		}
+		description:
+			'既存ノートのタイトル・本文・ステータス・公開設定・AIメモ(context)を部分更新します。AIメモは Markdown をそのまま保存し、ノートの本文とは別枠です。',
+		inputSchema: updateNoteInputShape
 	},
-	tool(async ({ id, title, content, status, isPublic }) => {
-		const body = {};
-		if (title !== undefined) body.title = title;
-		if (content !== undefined) body.content = content;
-		if (status !== undefined) body.status = status;
-		if (isPublic !== undefined) body.isPublic = isPublic;
+	tool(async (args) => {
+		const { id } = args;
+		const body = buildUpdateNoteBody(args);
 
 		if (Object.keys(body).length === 0) {
 			return errorResult(
-				'エラー: 更新するフィールドが指定されていません。title / content / status / isPublic のいずれかを指定してください。'
+				'エラー: 更新するフィールドが指定されていません。title / content / status / isPublic / context（AIメモ）のいずれかを指定してください。'
 			);
 		}
 
@@ -352,6 +412,70 @@ server.registerTool(
 	},
 	tool(async ({ notes, skipExistingTitles }) => {
 		const data = await api('/import', { method: 'POST', body: { notes, skipExistingTitles } });
+		return jsonResult(data);
+	})
+);
+
+// 9. list_images
+server.registerTool(
+	'list_images',
+	{
+		title: '画像一覧',
+		description:
+			'自ユーザーのノート本文に含まれる画像（/uploads/<key>）を更新順に一覧します。missingAlt: true で alt 未設定の画像だけを返します。',
+		inputSchema: {
+			missingAlt: z
+				.boolean()
+				.optional()
+				.describe('true で alt が未設定（空・ファイル名・key と同じ）の画像だけに絞る'),
+			limit: z.number().int().min(1).max(100).optional().describe('取得件数（1〜100、既定50）'),
+			offset: z.number().int().min(0).optional().describe('読み飛ばす件数（既定0）')
+		}
+	},
+	tool(async ({ missingAlt, limit, offset }) => {
+		const data = await api('/images', {
+			query: { missingAlt: missingAlt === true ? '1' : undefined, limit, offset }
+		});
+		return jsonResult(data);
+	})
+);
+
+// 10. get_image
+server.registerTool(
+	'get_image',
+	{
+		title: '画像取得',
+		description:
+			'所有者本人の画像バイトを取得し、MCP の image コンテンツとして返します。key は /uploads/<key> の key 部分でも全体でも受け取れます。',
+		inputSchema: {
+			key: z.string().min(1).describe('画像キー（`<ULID>.<ext>` または `/uploads/<key>`）')
+		}
+	},
+	tool(async ({ key }) => {
+		const normalized = normalizeImageKey(key);
+		if (!normalized) return errorResult('エラー: 画像キーが不正です。');
+		const { mimeType, data } = await fetchBinary(`/images/${encodeURIComponent(normalized)}`);
+		return {
+			content: [{ type: 'image', data: data.toString('base64'), mimeType }]
+		};
+	})
+);
+
+// 11. set_image_alt
+server.registerTool(
+	'set_image_alt',
+	{
+		title: '画像alt更新',
+		description:
+			'ノート内の該当画像すべての alt を書き換えます（本文と content_doc の両方）。alt は空文字も可（装飾画像として alt を消す）。',
+		inputSchema: {
+			noteId: z.string().min(1).describe('ノートID'),
+			url: z.string().min(1).describe('画像URL（`/uploads/<key>` または絶対URL）'),
+			alt: z.string().describe('新しい alt テキスト（空文字可）')
+		}
+	},
+	tool(async ({ noteId, url, alt }) => {
+		const data = await api('/images/alt', { method: 'PUT', body: { noteId, url, alt } });
 		return jsonResult(data);
 	})
 );

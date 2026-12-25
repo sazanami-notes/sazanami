@@ -1,6 +1,6 @@
 // 配信モード: 画面上に非公開ノートが出ないようにするためのユーザー設定。
 // 有効なときだけ検索・リンクパネル・関連ノートを「公開ノート」に絞る。
-import { and, eq, type SQL } from 'drizzle-orm';
+import { and, eq, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 
 import { db } from '$lib/server/db';
@@ -42,4 +42,27 @@ type PublicOnlyColumns = { isPublic: SQLiteColumn };
  */
 export function publicOnly(broadcast: boolean, table: PublicOnlyColumns = notes): SQL[] {
 	return broadcast ? [eq(table.isPublic, true)] : [];
+}
+
+/**
+ * 配信モードOFF（設定行なし含む）なら真になる SQL 条件。
+ * 別クエリの getBroadcastMode() をやめ、本体クエリの WHERE に同梱して往復を1回にする。
+ */
+function broadcastModeOff(userId: string): SQL {
+	return sql`COALESCE((SELECT ${userSettings.broadcastMode} FROM ${userSettings} WHERE ${userSettings.userId} = ${userId}), 0) = 0`;
+}
+
+/**
+ * 配信モードの判定を本体クエリ内のサブクエリで行う条件。
+ * 配信モードOFF（行なし含む）なら常に真、ONなら publicCondition（既定は is_public = 1）だけを通す。
+ *
+ * 例: `and(eq(notes.userId, userId), ...publicOnly(broadcast))` を
+ *     `and(eq(notes.userId, userId), publicOnlyForUser(userId))` に置き換える。
+ */
+export function publicOnlyForUser(
+	userId: string,
+	table: PublicOnlyColumns = notes,
+	publicCondition: SQL = sql`${table.isPublic} = 1`
+): SQL {
+	return sql`(${publicCondition} OR ${broadcastModeOff(userId)})`;
 }

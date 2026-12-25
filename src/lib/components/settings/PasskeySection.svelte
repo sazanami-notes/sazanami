@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Passkey } from '@better-auth/passkey';
 	import { passkey } from '$lib/auth-client';
+	import { intlLocale } from '$lib/i18n';
 	import { t, currentLocale } from '$lib/i18n/t.svelte';
 	import { onMount } from 'svelte';
 
@@ -80,7 +81,7 @@
 </script>
 
 <div class="mt-8">
-	<h2 class="text-xl font-semibold">{t('settings.passkey.title')}</h2>
+	<h2 class="text-xl font-bold">{t('settings.passkey.title')}</h2>
 	<p class="mt-2 text-sm text-gray-600">
 		{t('settings.passkey.description')}
 	</p>
@@ -123,9 +124,7 @@
 								<div class="text-muted text-sm">
 									{t('settings.passkey.createdAt')}
 									{pk.createdAt
-										? new Date(Number(pk.createdAt)).toLocaleString(
-												currentLocale() === 'en' ? 'en-US' : 'ja-JP'
-											)
+										? new Date(Number(pk.createdAt)).toLocaleString(intlLocale(currentLocale()))
 										: '—'}
 								</div>
 							</div>

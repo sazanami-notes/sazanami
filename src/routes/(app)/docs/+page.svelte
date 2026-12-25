@@ -88,7 +88,7 @@
 	{#if failed}
 		<div class="alert alert-warning m-4" role="alert">
 			<div>
-				<p class="font-semibold">{t('core.docs.loadErrorTitle')}</p>
+				<p class="font-bold">{t('core.docs.loadErrorTitle')}</p>
 				<p class="text-sm">
 					{t('core.docs.loadErrorPrefix')}
 					<a class="link" href={SPEC_URL}>openapi.json</a>

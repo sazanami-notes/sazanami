@@ -70,7 +70,7 @@
 				<!-- Profile Image -->
 				<div class="form-control w-full">
 					<label class="label" for="image">
-						<span class="label-text font-semibold">{t('auth.profileEdit.imageLabel')}</span>
+						<span class="label-text font-bold">{t('auth.profileEdit.imageLabel')}</span>
 					</label>
 					<div class="flex items-center gap-4">
 						<div class="avatar">
@@ -100,7 +100,7 @@
 				<!-- 表示名 -->
 				<div class="form-control w-full">
 					<label class="label" for="name">
-						<span class="label-text font-semibold">{t('auth.profileEdit.displayNameLabel')}</span>
+						<span class="label-text font-bold">{t('auth.profileEdit.displayNameLabel')}</span>
 					</label>
 					<input
 						type="text"
@@ -117,7 +117,7 @@
 				<!-- ユーザー名 (ID) -->
 				<div class="form-control w-full">
 					<label class="label" for="username">
-						<span class="label-text font-semibold">{t('auth.profileEdit.usernameLabel')}</span>
+						<span class="label-text font-bold">{t('auth.profileEdit.usernameLabel')}</span>
 						<span class="label-text-alt text-base-content/60"
 							>{t('auth.profileEdit.usernameHint')}</span
 						>
@@ -151,7 +151,7 @@
 				<!-- 自己紹介 (Bio) -->
 				<div class="form-control w-full">
 					<label class="label" for="bio">
-						<span class="label-text font-semibold">{t('auth.profileEdit.bioLabel')}</span>
+						<span class="label-text font-bold">{t('auth.profileEdit.bioLabel')}</span>
 					</label>
 					<textarea
 						id="bio"

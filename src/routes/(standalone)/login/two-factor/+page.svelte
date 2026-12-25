@@ -87,7 +87,7 @@
 
 				<div class="form-control">
 					<label class="label" for="code">
-						<span class="label-text font-medium">
+						<span class="label-text">
 							{mode === 'totp'
 								? t('auth.twoFactor.codeLabel')
 								: t('auth.twoFactor.backupCodeLabel')}

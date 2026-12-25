@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { PageData, ActionData } from './$types';
+	import { intlLocale } from '$lib/i18n';
 	import { t, currentLocale } from '$lib/i18n/t.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -9,7 +10,7 @@
 	let successMessage = $derived(form && form.success === true ? form.message : null);
 
 	const dateFormatter = $derived(
-		new Intl.DateTimeFormat(currentLocale() === 'en' ? 'en-US' : 'ja-JP', {
+		new Intl.DateTimeFormat(intlLocale(currentLocale()), {
 			year: 'numeric',
 			month: '2-digit',
 			day: '2-digit',
@@ -48,7 +49,7 @@
 		<form method="POST" action="?/create" use:enhance class="mt-2 space-y-4">
 			<div class="form-control">
 				<label class="label" for="name">
-					<span class="label-text font-medium">
+					<span class="label-text">
 						{t('settingsTools.webhooks.nameLabel')}
 						<span class="text-base-content/50 text-xs">{t('settingsTools.webhooks.optional')}</span>
 					</span>
@@ -68,7 +69,7 @@
 
 			<div class="form-control">
 				<label class="label" for="url">
-					<span class="label-text font-medium">
+					<span class="label-text">
 						{t('settingsTools.webhooks.urlLabel')} <span class="text-error">*</span>
 					</span>
 				</label>
@@ -108,7 +109,7 @@
 						<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
 							<div class="min-w-0 flex-1">
 								<div class="flex flex-wrap items-center gap-2">
-									<span class="font-medium"
+									<span class="font-normal"
 										>{webhook.name || t('settingsTools.webhooks.unnamed')}</span
 									>
 									{#if webhook.enabled}

@@ -1,25 +1,28 @@
 <script lang="ts">
 	import type { PageData } from './$types';
 	import { format } from 'date-fns';
-	import { enUS, ja } from 'date-fns/locale';
+	import { dateFnsLocale, datePattern } from '$lib/i18n/date';
+	import { ogLocale } from '$lib/i18n';
 	import { currentLocale, t } from '$lib/i18n/t.svelte';
-	import { customMarked } from '$lib/utils/markdown-renderer';
-	import { sanitizeHtml } from '$lib/utils/sanitize';
+	import { renderNoteHtml } from '$lib/utils/markdown-renderer';
 
 	let { data }: { data: PageData } = $props();
 
 	const profileHref = $derived(`/${data.author.username || data.author.id}`);
 	const handle = $derived(data.author.username || data.author.id);
-	const dateLocale = $derived(currentLocale() === 'en' ? enUS : ja);
+	const dateLocale = $derived(dateFnsLocale(currentLocale()));
 	const updatedAt = $derived(
-		format(
-			new Date(data.note.updatedAt),
-			currentLocale() === 'en' ? 'MMM d, yyyy HH:mm' : 'yyyy年M月d日 HH:mm',
-			{ locale: dateLocale }
-		)
+		format(new Date(data.note.updatedAt), datePattern(currentLocale(), 'dateTime'), {
+			locale: dateLocale
+		})
 	);
 	const renderedContent = $derived(
-		sanitizeHtml(customMarked.parse(data.note.content || '', { breaks: true }) as string)
+		renderNoteHtml(data.note.content || '', data.wikiLinks, {
+			// 公開ページのWikiLinkは公開ノートの /p/<id> へ。未解決・非公開はカッコを外した素のテキスト。
+			resolveHref: (id) => `/p/${id}`,
+			unresolved: 'plain',
+			alias: true
+		}).html
 	);
 </script>
 
@@ -30,7 +33,7 @@
 	<!-- OGP: SNSでカード表示させるためのメタ情報（公開ノートのみ到達できる） -->
 	<meta property="og:type" content={data.ogp.type} />
 	<meta property="og:site_name" content={data.ogp.siteName} />
-	<meta property="og:locale" content={currentLocale() === 'en' ? 'en_US' : 'ja_JP'} />
+	<meta property="og:locale" content={ogLocale(currentLocale())} />
 	<meta property="og:title" content={data.ogp.title} />
 	<meta property="og:description" content={data.ogp.description} />
 	<meta property="og:url" content={data.ogp.url} />
@@ -88,7 +91,7 @@
 					<span class="truncate">@{item.authorUsername || item.authorName}</span>
 				{/if}
 				<span class="ml-auto shrink-0">
-					{format(new Date(item.updatedAt), currentLocale() === 'en' ? 'M/d/yyyy' : 'yyyy/M/d', {
+					{format(new Date(item.updatedAt), datePattern(currentLocale(), 'short'), {
 						locale: dateLocale
 					})}
 				</span>
@@ -98,7 +101,7 @@
 
 	{#if data.related.linked.length > 0}
 		<section class="mt-8">
-			<h2 class="text-base-content/60 mb-3 text-sm font-semibold">
+			<h2 class="text-base-content/60 mb-3 text-sm font-bold">
 				🔗 {t('auth.publicNote.linkedNotes')}
 				<span class="text-base-content/40 font-normal">{data.related.linked.length}</span>
 			</h2>
@@ -110,9 +113,37 @@
 		</section>
 	{/if}
 
+	{#if data.related.backlinks.length > 0}
+		<section class="mt-8">
+			<h2 class="text-base-content/60 mb-3 text-sm font-bold">
+				↩️ {t('auth.publicNote.backlinks')}
+				<span class="text-base-content/40 font-normal">{data.related.backlinks.length}</span>
+			</h2>
+			<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+				{#each data.related.backlinks as item (item.id)}
+					{@render relatedCard(item, true)}
+				{/each}
+			</div>
+		</section>
+	{/if}
+
+	{#if data.related.twoHop.length > 0}
+		<section class="mt-8">
+			<h2 class="text-base-content/60 mb-3 text-sm font-bold">
+				🔁 {t('auth.publicNote.twoHop')}
+				<span class="text-base-content/40 font-normal">{data.related.twoHop.length}</span>
+			</h2>
+			<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
+				{#each data.related.twoHop as item (item.id)}
+					{@render relatedCard(item, true)}
+				{/each}
+			</div>
+		</section>
+	{/if}
+
 	{#if data.related.sameAuthor.length > 0}
 		<section class="mt-8">
-			<h2 class="text-base-content/60 mb-3 text-sm font-semibold">
+			<h2 class="text-base-content/60 mb-3 text-sm font-bold">
 				🧭 {t('auth.publicNote.sameAuthor')}
 				<span class="text-base-content/40 font-normal">{data.related.sameAuthor.length}</span>
 			</h2>
@@ -126,7 +157,7 @@
 
 	{#if data.related.otherAuthors.length > 0}
 		<section class="mt-8">
-			<h2 class="text-base-content/60 mb-3 text-sm font-semibold">
+			<h2 class="text-base-content/60 mb-3 text-sm font-bold">
 				🌐 {t('auth.publicNote.otherAuthors')}
 				<span class="text-base-content/40 font-normal">{data.related.otherAuthors.length}</span>
 			</h2>

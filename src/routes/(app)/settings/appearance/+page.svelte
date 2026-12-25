@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import type { PageData, ActionData } from './$types';
 	import { t } from '$lib/i18n/t.svelte';
-	import LocaleSwitcher from '$lib/components/LocaleSwitcher.svelte';
+	import { normalizeFontSetting } from '$lib/utils/font';
 
 	export let data: PageData;
 	export let form: ActionData;
@@ -11,7 +11,7 @@
 	let themeMode = data.settings.themeMode;
 	let lightThemeId = data.settings.lightThemeId;
 	let darkThemeId = data.settings.darkThemeId;
-	let font = data.settings.font;
+	let font = normalizeFontSetting(data.settings.font);
 	let blockHandleEnabled = data.settings.blockHandleEnabled;
 	let broadcastMode = data.settings.broadcastMode;
 
@@ -19,7 +19,7 @@
 		themeMode = data.settings.themeMode;
 		lightThemeId = data.settings.lightThemeId;
 		darkThemeId = data.settings.darkThemeId;
-		font = data.settings.font;
+		font = normalizeFontSetting(data.settings.font);
 		blockHandleEnabled = data.settings.blockHandleEnabled;
 		broadcastMode = data.settings.broadcastMode;
 	}
@@ -54,21 +54,15 @@
 {/if}
 
 <div class="space-y-12">
-	<!-- 表示言語（即時反映・保存ボタンなし） -->
-	<section class="bg-base-200 space-y-4 rounded-lg p-6">
-		<h2 class="text-xl font-semibold">{t('settings.appearance.languageTitle')}</h2>
-		<LocaleSwitcher />
-	</section>
-
 	<!-- セクション1: 表示設定 -->
 	<section class="bg-base-200 space-y-4 rounded-lg p-6">
-		<h2 class="text-xl font-semibold">{t('settings.appearance.displaySettings')}</h2>
+		<h2 class="text-xl font-bold">{t('settings.appearance.displaySettings')}</h2>
 		<form method="POST" action="?/saveSettings" use:enhance class="space-y-6">
 			<div class="grid grid-cols-1 gap-6 md:grid-cols-2">
 				<!-- モード選択 -->
 				<div class="form-control w-full">
 					<label class="label" for="themeMode">
-						<span class="label-text font-medium">{t('settings.appearance.themeModeLabel')}</span>
+						<span class="label-text">{t('settings.appearance.themeModeLabel')}</span>
 					</label>
 					<select
 						id="themeMode"
@@ -85,20 +79,18 @@
 				<!-- フォント選択 -->
 				<div class="form-control w-full">
 					<label class="label" for="font">
-						<span class="label-text font-medium">{t('settings.appearance.fontLabel')}</span>
+						<span class="label-text">{t('settings.appearance.fontLabel')}</span>
 					</label>
 					<select id="font" name="font" class="select select-bordered" bind:value={font}>
-						<option value="sans-serif">{t('settings.appearance.fontSans')}</option>
-						<option value="serif">{t('settings.appearance.fontSerif')}</option>
-						<option value="monospace">{t('settings.appearance.fontMono')}</option>
-						<option value="Noto Sans JP">Noto Sans JP</option>
+						<option value="Noto Sans">{t('settings.appearance.fontNoto')}</option>
+						<option value="LINE Seed">{t('settings.appearance.fontLineSeed')}</option>
 					</select>
 				</div>
 
 				<!-- ライトテーマ割り当て -->
 				<div class="form-control w-full">
 					<label class="label" for="lightThemeId">
-						<span class="label-text font-medium">{t('settings.appearance.lightTheme')}</span>
+						<span class="label-text">{t('settings.appearance.lightTheme')}</span>
 					</label>
 					<select
 						id="lightThemeId"
@@ -122,7 +114,7 @@
 				<!-- ダークテーマ割り当て -->
 				<div class="form-control w-full">
 					<label class="label" for="darkThemeId">
-						<span class="label-text font-medium">{t('settings.appearance.darkTheme')}</span>
+						<span class="label-text">{t('settings.appearance.darkTheme')}</span>
 					</label>
 					<select
 						id="darkThemeId"
@@ -156,7 +148,7 @@
 						class="toggle toggle-primary"
 						bind:checked={blockHandleEnabled}
 					/>
-					<span class="label-text font-medium">{t('settings.appearance.blockHandleLabel')}</span>
+					<span class="label-text">{t('settings.appearance.blockHandleLabel')}</span>
 				</label>
 				<p class="text-base-content/60 mt-1 text-xs">
 					{t('settings.appearance.blockHandleDescription')}
@@ -175,7 +167,7 @@
 						class="toggle toggle-primary"
 						bind:checked={broadcastMode}
 					/>
-					<span class="label-text font-medium">{t('settings.appearance.broadcastModeLabel')}</span>
+					<span class="label-text">{t('settings.appearance.broadcastModeLabel')}</span>
 				</label>
 				<p class="text-base-content/60 mt-1 text-xs">
 					{t('settings.appearance.broadcastModeDescription')}
@@ -190,7 +182,7 @@
 
 	<!-- セクション2: ユーザーテーマの管理・作成 -->
 	<section class="space-y-6">
-		<h2 class="border-b pb-2 text-xl font-semibold">{t('settings.appearance.manageThemes')}</h2>
+		<h2 class="border-b pb-2 text-xl font-bold">{t('settings.appearance.manageThemes')}</h2>
 
 		{#if data.userThemes.length > 0}
 			<div class="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -257,7 +249,7 @@
 			<form method="POST" action="?/importTheme" use:enhance class="space-y-4">
 				<div class="form-control w-full">
 					<label class="label" for="themeJson">
-						<span class="label-text font-medium">{t('settings.appearance.themeJsonLabel')}</span>
+						<span class="label-text">{t('settings.appearance.themeJsonLabel')}</span>
 					</label>
 					<textarea
 						id="themeJson"
@@ -271,7 +263,7 @@
 
 				<div class="form-control w-full">
 					<label class="label" for="themeFile">
-						<span class="label-text font-medium">{t('settings.appearance.chooseJsonFile')}</span>
+						<span class="label-text">{t('settings.appearance.chooseJsonFile')}</span>
 					</label>
 					<input
 						id="themeFile"
@@ -300,7 +292,7 @@
 			<form method="POST" action="?/createTheme" use:enhance class="space-y-6">
 				<div class="form-control w-full max-w-md">
 					<label class="label" for="name">
-						<span class="label-text font-medium"
+						<span class="label-text"
 							>{t('settings.appearance.themeNameLabel')}
 							<span class="text-error">*</span></span
 						>

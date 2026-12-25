@@ -24,6 +24,8 @@ describe('公開ノートページ /p/[id] の数式描画', () => {
 					},
 					related: {
 						linked: [],
+						backlinks: [],
+						twoHop: [],
 						sameAuthor: [],
 						otherAuthors: []
 					},

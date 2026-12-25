@@ -43,6 +43,10 @@ describe('未ログイン時のルートアクセス制御', () => {
 		await expect(run('/p/note-1')).resolves.toMatchObject({ session: null });
 	});
 
+	it('ユーザー探索 /explore は未ログインでも開ける', async () => {
+		await expect(run('/explore')).resolves.toMatchObject({ session: null });
+	});
+
 	it('プロフィール編集 /[username]/edit はログインへ飛ばす', async () => {
 		await expectRedirect('/mizuki/edit', '/login');
 	});

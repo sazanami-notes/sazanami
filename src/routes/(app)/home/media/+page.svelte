@@ -8,6 +8,7 @@
 		toAvifOrOriginal,
 		type ImageQuality
 	} from '$lib/utils/image-convert';
+	import { intlLocale } from '$lib/i18n';
 	import { t, currentLocale } from '$lib/i18n/t.svelte';
 
 	let { data }: { data: PageData } = $props();
@@ -52,7 +53,7 @@
 	function formatDate(date: Date | string | number | null): string {
 		if (!date) return '';
 		const d = new Date(date);
-		return d.toLocaleDateString(currentLocale() === 'en' ? 'en-US' : 'ja-JP', {
+		return d.toLocaleDateString(intlLocale(currentLocale()), {
 			year: 'numeric',
 			month: 'short',
 			day: 'numeric',
@@ -355,7 +356,7 @@
 						d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
 					/>
 				</svg>
-				<p class="text-base-content/50 text-sm font-medium">{t('browse.media.empty')}</p>
+				<p class="text-base-content/50 text-sm">{t('browse.media.empty')}</p>
 				<p class="text-base-content/40 mt-1 text-xs">
 					{t('browse.media.emptyHint')}
 				</p>
@@ -486,7 +487,7 @@
 
 						<!-- ファイル情報 -->
 						<div class="p-2">
-							<p class="truncate text-xs font-medium" title={item.fileName}>{item.fileName}</p>
+							<p class="truncate text-xs" title={item.fileName}>{item.fileName}</p>
 							<p class="text-base-content/50 mt-0.5 text-xs">
 								{formatFileSize(item.fileSize)} · {formatDate(item.createdAt)}
 							</p>

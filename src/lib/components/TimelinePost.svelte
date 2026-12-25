@@ -2,7 +2,7 @@
 	import type { Note } from '$lib/types';
 	import { invalidateAll } from '$app/navigation';
 	import { formatDistanceToNow } from 'date-fns';
-	import { enUS, ja } from 'date-fns/locale';
+	import { dateFnsLocale } from '$lib/i18n/date';
 	import { createEventDispatcher } from 'svelte';
 	import hljs from 'highlight.js/lib/common';
 	import { sanitizeHtml, escapeHtml } from '$lib/utils/sanitize';
@@ -114,7 +114,7 @@
 				wrapper.className =
 					'note-embed-wrapper border-l-4 border-primary pl-4 py-2 my-4 bg-base-200/30 rounded-r-lg';
 				wrapper.innerHTML = `
-					<div class="text-xs text-base-content/50 mb-2 font-semibold flex items-center justify-between">
+					<div class="text-xs text-base-content/50 mb-2 font-bold flex items-center justify-between">
 						<div class="flex items-center gap-1">
 							<span>🔗</span>
 							<span>${escapeHtml(t('home.card.embed', { title }))}</span>
@@ -421,7 +421,7 @@
 	function formatDate(value: string | Date) {
 		return formatDistanceToNow(new Date(value), {
 			addSuffix: true,
-			locale: currentLocale() === 'en' ? enUS : ja
+			locale: dateFnsLocale(currentLocale())
 		});
 	}
 </script>

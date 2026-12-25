@@ -217,6 +217,75 @@ describe('API v1（Bearer認証・スコープ・CRUD）', () => {
 		expect(res.status).toBe(403);
 	});
 
+	it('PUTでAIメモ(context)をMarkdownのまま保存できる（本文contentは変わらない）', async () => {
+		const markdown = '## AIメモ見出し\n\n- 箇条書き\n\n**強調**';
+		const res = await putNote(
+			makeEvent(
+				`http://x/api/v1/notes/${createdId}`,
+				'PUT',
+				writeToken,
+				{ context: markdown },
+				{ id: createdId }
+			)
+		);
+		expect(res.status).toBe(200);
+		const body = await json(res);
+		const note = body.note as { context: string | null; content: string };
+		expect(note.context).toBe(markdown);
+		expect(note.content).toBe('本文です。[[別ノート]]');
+
+		const [row] = await db
+			.select({ context: notes.context, content: notes.content })
+			.from(notes)
+			.where(eq(notes.id, createdId));
+		expect(row.context).toBe(markdown);
+		expect(row.content).toBe('本文です。[[別ノート]]');
+	});
+
+	it('PUTでcontentは従来どおり更新できる（AIメモは独立して残る）', async () => {
+		const res = await putNote(
+			makeEvent(
+				`http://x/api/v1/notes/${createdId}`,
+				'PUT',
+				writeToken,
+				{ content: 'APIから更新した本文' },
+				{ id: createdId }
+			)
+		);
+		expect(res.status).toBe(200);
+		const body = await json(res);
+		const note = body.note as { content: string; context: string | null };
+		expect(note.content).toBe('APIから更新した本文');
+
+		const [row] = await db
+			.select({ context: notes.context, content: notes.content })
+			.from(notes)
+			.where(eq(notes.id, createdId));
+		expect(row.content).toBe('APIから更新した本文');
+		expect(row.context).toContain('## AIメモ見出し');
+	});
+
+	it('PUTでcontext: null によりAIメモを消去できる', async () => {
+		const res = await putNote(
+			makeEvent(
+				`http://x/api/v1/notes/${createdId}`,
+				'PUT',
+				writeToken,
+				{ context: null },
+				{ id: createdId }
+			)
+		);
+		expect(res.status).toBe(200);
+		const body = await json(res);
+		expect((body.note as { context: string | null }).context).toBeNull();
+
+		const [row] = await db
+			.select({ context: notes.context })
+			.from(notes)
+			.where(eq(notes.id, createdId));
+		expect(row.context).toBeNull();
+	});
+
 	it('検索でヒットする', async () => {
 		const res = await searchNotes(makeEvent('http://x/api/v1/search?q=API更新', 'GET', readToken));
 		expect(res.status).toBe(200);
@@ -326,6 +395,23 @@ describe('API v1（Bearer認証・スコープ・CRUD）', () => {
 			})
 		);
 		expect(res.status).toBe(404);
+
+		// 他人のノートのAIメモも更新できない（404 + DB不変）
+		const putRes = await putNote(
+			makeEvent(
+				`http://x/api/v1/notes/${otherNoteId}`,
+				'PUT',
+				writeToken,
+				{ context: '他人のAIメモを書き換える' },
+				{ id: otherNoteId }
+			)
+		);
+		expect(putRes.status).toBe(404);
+		const [otherNote] = await db
+			.select({ context: notes.context })
+			.from(notes)
+			.where(eq(notes.id, otherNoteId));
+		expect(otherNote.context).toBeNull();
 
 		await db.delete(notes).where(inArray(notes.id, [otherNoteId]));
 		await db.delete(user).where(eq(user.id, otherUserId));

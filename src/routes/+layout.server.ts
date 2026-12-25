@@ -4,6 +4,7 @@ import type { LayoutServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
 import { db } from '$lib/server/db/connection';
 import { userSettings, themes } from '$lib/server/db/schema';
+import { DEFAULT_FONT, normalizeFontSetting } from '$lib/utils/font';
 import { eq } from 'drizzle-orm';
 
 export const load: LayoutServerLoad = async ({ request, url, cookies }) => {
@@ -49,13 +50,15 @@ export const load: LayoutServerLoad = async ({ request, url, cookies }) => {
 		session: sessionData?.session || null,
 		user: sessionData?.user || null,
 		userThemes,
-		settings: settings || {
-			themeMode: 'system',
-			lightThemeId: 'sazanami-days',
-			darkThemeId: 'sazanami-night',
-			font: 'sans-serif',
-			blockHandleEnabled: true,
-			broadcastMode: false
-		}
+		settings: settings
+			? { ...settings, font: normalizeFontSetting(settings.font) }
+			: {
+					themeMode: 'system',
+					lightThemeId: 'sazanami-days',
+					darkThemeId: 'sazanami-night',
+					font: DEFAULT_FONT,
+					blockHandleEnabled: true,
+					broadcastMode: false
+				}
 	};
 };

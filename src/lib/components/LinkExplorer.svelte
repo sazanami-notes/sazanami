@@ -28,7 +28,7 @@
 </script>
 
 <div class="mt-8 pb-24">
-	<h2 class="text-base-content/60 mb-3 flex items-center gap-2 text-sm font-semibold">
+	<h2 class="text-base-content/60 mb-3 flex items-center gap-2 text-sm font-bold">
 		<svg
 			xmlns="http://www.w3.org/2000/svg"
 			class="h-4 w-4"
@@ -63,7 +63,7 @@
 
 			{#if twoHopLinks.length > 0}
 				<div>
-					<h3 class="text-base-content/40 mb-2 text-xs font-semibold tracking-wider">
+					<h3 class="text-base-content/40 mb-2 text-xs font-bold tracking-wider">
 						{t('note.links.twoHop')}
 					</h3>
 					<div class="grid grid-cols-2 gap-3 md:grid-cols-3">

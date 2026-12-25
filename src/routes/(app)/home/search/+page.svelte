@@ -3,8 +3,10 @@
 	import type { Note } from '$lib/types';
 	import SortSelector from '$lib/components/SortSelector.svelte';
 	import { sortNotes, type SortKey } from '$lib/utils/note-utils';
+	import { afterNavigate, beforeNavigate } from '$app/navigation';
 	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import { t } from '$lib/i18n/t.svelte';
+	import { getRememberedScrollPosition, rememberScrollPosition } from '$lib/utils/scroll-memory';
 
 	type SearchMode = 'keyword' | 'semantic' | 'hybrid';
 
@@ -33,7 +35,7 @@
 	let sortKey: SortKey = $state('updatedAt_desc');
 
 	// 現在のクエリ・モード。データが差し替わったら非同期取得の結果を捨てる
-	const currentMode = $derived<SearchMode>(data.mode ?? 'hybrid');
+	const currentMode = $derived<SearchMode>(data.mode ?? 'keyword');
 	const requestKey = $derived(`${data.q}\u0000${currentMode}`);
 
 	// 非同期に取得したハイブリッド／ベクトル検索の結果（キーが一致する時だけ使う）
@@ -93,6 +95,46 @@
 	function handleSort(event: CustomEvent<SortKey>) {
 		sortKey = event.detail;
 	}
+
+	// --- 戻ってきた時のスクロール位置の復元 ---
+	// SvelteKit が「戻る／進む」で復元するのは window のスクロールだけ。アプリの主スクロールは
+	// レイアウトの <main>（overflow-y-auto）なので、検索結果からノートを開いて戻ると先頭に戻る。
+	// URL ごとに位置を覚えておき、結果が描画された後に戻す。
+	let scrollRestoreTarget = $state(0);
+	let scrollRestoreApplied = $state(-1);
+
+	function scrollKey(): string {
+		return `${window.location.pathname}${window.location.search}`;
+	}
+
+	function mainScroller(): HTMLElement | null {
+		return typeof document === 'undefined' ? null : document.querySelector('main');
+	}
+
+	beforeNavigate(() => {
+		if (typeof window === 'undefined') return;
+		rememberScrollPosition(scrollKey(), mainScroller()?.scrollTop ?? 0);
+	});
+
+	afterNavigate((navigation) => {
+		if (typeof window === 'undefined') return;
+		// 別ページへ遷移する時にも呼ばれるので、検索ページにいるときだけ
+		if (navigation.to?.url.pathname !== '/home/search') return;
+		scrollRestoreTarget = getRememberedScrollPosition(scrollKey()) ?? 0;
+		scrollRestoreApplied = -1;
+	});
+
+	// 結果（notes）が描画されたタイミングで位置を戻す。ハイブリッド／ベクトル検索は
+	// キーワード検索の結果（SSR）から非同期結果へ差し替わるので、差し替わった後にもう一度戻す。
+	// 高さが足りない時はブラウザが末尾に丸めてくれる。
+	$effect(() => {
+		const count = notes.length;
+		if (scrollRestoreTarget <= 0 || count === 0 || scrollRestoreApplied === count) return;
+		const scroller = mainScroller();
+		if (!scroller) return;
+		scrollRestoreApplied = count;
+		scroller.scrollTo({ top: scrollRestoreTarget });
+	});
 
 	function modeLink(mode: SearchMode) {
 		const params = new SvelteURLSearchParams();

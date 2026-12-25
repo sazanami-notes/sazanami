@@ -1,6 +1,6 @@
 # Sazanami API v1（契約）
 
-最終更新: 2026-11-09
+最終更新: 2026-12-26
 
 外部クライアント（MCP・スクリプト・将来のモバイルアプリ）向けの公開API。
 実装は `src/routes/api/v1/**`。認証は `src/lib/server/api-auth.ts`。
@@ -46,7 +46,9 @@ Authorization: Bearer sznm_xxxxxxxx
 }
 ```
 
-一覧用（`noteSummary`）= `note` から `content` を除き、`excerpt`（本文先頭200文字・改行は空白化）を足したもの。
+一覧用（`noteSummary`）= `note` から `content` と `context` を除き、`excerpt`（本文先頭200文字・改行は空白化）を足したもの。`context` は単体取得（`GET /api/v1/notes/{id}`）で取得する。
+
+`context` は **AIメモ**（Markdown をそのまま保存するテキスト）。ノート詳細画面では読み取り専用で Markdown として表示され、更新は API / MCP から行う。ノート本文（`content`）とは別枠で、AI にノート全体を書き換えさせずに追記・要約を残したい場合は `context`（AIメモ）を使うのが安全。
 
 ## エンドポイント
 
@@ -106,8 +108,11 @@ Authorization: Bearer sznm_xxxxxxxx
 
 - `title` 変更時は `updateBacklinksOnTitleChange` を呼ぶ
 - `title` / `content` 変更時は `updateNoteLinks` を呼ぶ
+- `context` は AIメモ。Markdown 文字列をそのまま保存し、`null` でクリアする。ノート詳細の「📝 AIメモ」に Markdown として表示される
 - 何も変わらなければ200で現状を返す
 - `updatedAt` は更新時のみ更新
+
+> ノート本文（`content`）は API / MCP からも従来どおり更新できる。ただし本文はアプリのエディタで書く想定で、AI にノート全体を書き換えさせず追記・要約を残したい用途では AIメモ（`context`）を使うのが安全。
 
 レスポンス: `{ "note": note }`
 
@@ -143,6 +148,84 @@ Authorization: Bearer sznm_xxxxxxxx
 
 - レスポンス: `{ "imported": 3, "skipped": 1, "failed": 0, "errors": [] }`
 - Markdown/ZIP のインポートは Web UI（`/settings/import`）側の担当
+
+### `GET /api/v1/images`（read）
+
+自ユーザーのノート本文に含まれる画像（`/uploads/<key>`）を一覧する。
+`attachments` に本人所有の行がある画像だけを対象にする（他人の添付や存在しないキーは含めない）。
+
+クエリ:
+
+- `missingAlt`: `1` または `true` で alt 未設定の画像だけに絞る。未設定扱いは「空」「ファイル名と一致（拡張子あり・なし・大文字小文字無視）」「key やその basename と一致」
+- `limit`: 1〜100・既定50
+- `offset`: 既定0
+
+並びはノートの `updatedAt` 降順（同一ノート内は本文出現順）。`url` は `/uploads/<key>` に正規化する。
+
+レスポンス:
+
+```json
+{
+	"images": [
+		{
+			"noteId": "01J...",
+			"noteTitle": "タイトル",
+			"url": "/uploads/01JABC.png",
+			"key": "01JABC.png",
+			"alt": "photo.png",
+			"missingAlt": true,
+			"updatedAt": "2026-12-26T03:00:00.000Z"
+		}
+	],
+	"total": 1,
+	"limit": 50,
+	"offset": 0
+}
+```
+
+### `GET /api/v1/images/{key}`（read）
+
+所有者本人の画像バイトを返す（Bearer の read トークンでも取得できる配信エンドポイント）。
+`attachments` に本人所有の行が無い場合は **404**（他人の画像・存在しないキーは同じ404）。
+
+- `key` は `/uploads/<key>` の `<key>` 部分（例: `01JABC.png`）
+- `..` やスラッシュを含む不正なキーは **400**（`invalid_key`）
+- 拡張子は `png` / `jpg` / `jpeg` / `gif` / `webp` / `avif` のみ。Content-Type は拡張子から決定する
+- `x-content-type-options: nosniff` と `content-security-policy: default-src 'none'; sandbox` を付ける
+- `cache-control: private, max-age=60`、CORSヘッダー（`access-control-allow-origin: *`）付き
+- R2未設定時は404
+
+レスポンス: 画像バイト（`image/png` など）
+
+### `PUT /api/v1/images/alt`（write）
+
+ノート本文（Markdown）と `content_doc`（Tiptap JSON）の該当画像すべての `alt` だけを書き換える。
+他の本文・タイトル・ステータス・リンク・埋め込み・通知には触れない。
+
+ボディ:
+
+```json
+{
+	"noteId": "01J...",
+	"url": "/uploads/01JABC.png",
+	"alt": "夕焼けに染まる海辺の写真"
+}
+```
+
+- `url` は `/uploads/<key>` でも絶対URLでも可（key に正規化する）
+- `alt` は文字列（空文字OK＝装飾画像として alt を消す）。`]`・改行・制御文字は除去、前後空白は trim、最大300字
+- ノートは認証ユーザー本人のもののみ（他人のノート・存在しないノートは404）
+- ノート本文に該当画像が無ければ **422**（`image_not_found`）
+- `content_doc` が null のままなら null のままで保存する（消さない）
+- 本文が変わらない（同じ alt 等）ときは `updatedAt` を更新しない
+
+レスポンス:
+
+```json
+{ "ok": true, "noteId": "01J...", "url": "/uploads/01JABC.png", "alt": "夕景", "updated": 1 }
+```
+
+`updated` は本文中で一致した画像の数。
 
 ## レート制限
 

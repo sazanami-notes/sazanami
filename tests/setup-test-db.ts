@@ -231,7 +231,7 @@ export async function createTables() {
 			theme_mode TEXT DEFAULT 'system' NOT NULL,
 			light_theme_id TEXT DEFAULT 'sazanami-days' NOT NULL,
 			dark_theme_id TEXT DEFAULT 'sazanami-night' NOT NULL,
-			font TEXT DEFAULT 'sans-serif' NOT NULL,
+			font TEXT DEFAULT 'Noto Sans' NOT NULL,
 			block_handle_enabled INTEGER DEFAULT 1 NOT NULL,
 			broadcast_mode INTEGER DEFAULT 0 NOT NULL,
 			bio TEXT,
@@ -320,10 +320,40 @@ export async function createTables() {
 		);
 	`);
 	await client.execute(`CREATE UNIQUE INDEX invite_codes_code_unique ON invite_codes (code);`);
+	await client.execute(`
+		CREATE TABLE email_change_requests (
+			id TEXT PRIMARY KEY NOT NULL,
+			user_id TEXT NOT NULL,
+			old_email TEXT NOT NULL,
+			new_email TEXT NOT NULL,
+			token_hash TEXT NOT NULL,
+			expires_at INTEGER NOT NULL,
+			used_at INTEGER,
+			created_at INTEGER NOT NULL,
+			FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
+		);
+	`);
+	await client.execute(
+		`CREATE UNIQUE INDEX email_change_requests_token_hash_unique ON email_change_requests (token_hash);`
+	);
+	await client.execute(
+		`CREATE INDEX email_change_requests_user_id_idx ON email_change_requests (user_id);`
+	);
+	await client.execute(`
+		CREATE TABLE user_login_days (
+			user_id TEXT NOT NULL,
+			date TEXT NOT NULL,
+			created_at INTEGER NOT NULL,
+			PRIMARY KEY (user_id, date),
+			FOREIGN KEY (user_id) REFERENCES user(id) ON DELETE CASCADE
+		);
+	`);
 }
 
 // Function to drop tables for test cleanup
 export async function dropTables() {
+	await client.execute(`DROP TABLE IF EXISTS user_login_days;`);
+	await client.execute(`DROP TABLE IF EXISTS email_change_requests;`);
 	await client.execute(`DROP TABLE IF EXISTS invite_codes;`);
 	await client.execute(`DROP TABLE IF EXISTS feedback;`);
 	await client.execute(`DROP TABLE IF EXISTS note_embeddings;`);

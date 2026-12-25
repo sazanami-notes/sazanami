@@ -5,9 +5,9 @@
 	const tabs = [
 		{ href: '/settings/account', key: 'settings.tabs.account' },
 		{ href: '/settings/appearance', key: 'settings.tabs.appearance' },
+		{ href: '/settings/language', key: 'settings.tabs.language' },
 		{ href: '/settings/webhooks', key: 'settings.tabs.notifications' },
-		{ href: '/settings/import', key: 'settings.tabs.import' },
-		{ href: '/settings/export', key: 'settings.tabs.export' },
+		{ href: '/settings/import', key: 'settings.tabs.importExport' },
 		{ href: '/settings/feedback', key: 'settings.tabs.feedback' }
 	];
 
@@ -36,7 +36,7 @@
 
 	<!-- 設定ページ共通のリンク -->
 	<section class="bg-base-200 mt-10 space-y-2 rounded-lg p-4 text-sm">
-		<h2 class="text-base-content/70 font-semibold">{t('settings.tabs.links')}</h2>
+		<h2 class="text-base-content/70 font-bold">{t('settings.tabs.links')}</h2>
 		<ul class="space-y-1">
 			{#each links as link (link.href)}
 				<li>

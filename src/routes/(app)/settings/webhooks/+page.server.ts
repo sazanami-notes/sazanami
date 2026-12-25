@@ -279,7 +279,7 @@ export const actions: Actions = {
 		const result = await sendTestNotification(webhook.url);
 		if (!result.ok) {
 			const detail = result.status
-				? locale === 'en'
+				? locale === 'en' || locale === 'ko' || locale === 'es'
 					? ` (HTTP ${result.status})`
 					: `（HTTP ${result.status}）`
 				: '';

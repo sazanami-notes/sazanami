@@ -81,6 +81,7 @@ function isCacheable(requestUrl: URL, response: Response): boolean {
 	if (response.type !== 'basic') return false;
 	const path = requestUrl.pathname;
 	if (path === '/login' || path.startsWith('/login/')) return false;
+	if (path === '/confirm-email-change' || path.startsWith('/confirm-email-change/')) return false;
 	if (path.startsWith('/api/auth/')) return false;
 	return true;
 }

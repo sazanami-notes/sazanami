@@ -1,5 +1,23 @@
 @import 'tailwindcss';
 @import 'highlight.js/styles/github-dark.css';
+
+/* LINE Seed KR は Google Fonts に無いので自前ホスト（LINE Seed JP は Google Fonts から）。
+   ライセンスは同フォルダの OFL.txt（SIL OFL 1.1）。 */
+@font-face {
+	font-family: 'LINE Seed KR';
+	font-style: normal;
+	font-weight: 400;
+	font-display: swap;
+	src: url('/fonts/line-seed-kr/LINESeedKR-Rg.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'LINE Seed KR';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/line-seed-kr/LINESeedKR-Bd.woff2') format('woff2');
+}
+
 @plugin '@tailwindcss/typography';
 
 @plugin 'daisyui' {
@@ -351,7 +369,7 @@ ul[data-type='taskList'] li > div > p {
 
 .md-bookmark-card__title {
 	font-size: 0.95rem;
-	font-weight: 600;
+	font-weight: 700;
 	line-height: 1.35;
 	color: var(--color-base-content);
 	display: -webkit-box;

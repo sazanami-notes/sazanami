@@ -193,7 +193,7 @@
 										onmousedown={(event) => event.preventDefault()}
 										onclick={() => handleSuggestionClick(suggestion)}
 									>
-										<span class="line-clamp-1 text-sm font-medium">{suggestion.title}</span>
+										<span class="line-clamp-1 text-sm">{suggestion.title}</span>
 										<span class="badge badge-ghost badge-sm">{suggestion.status}</span>
 									</button>
 								</li>

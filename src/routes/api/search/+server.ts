@@ -34,7 +34,6 @@ export const GET: RequestHandler = async ({ url, request, platform }) => {
 			const result = await keywordSearch({
 				userId,
 				q,
-				broadcastMode,
 				page,
 				limit: SEARCH_PAGE_LIMIT
 			});

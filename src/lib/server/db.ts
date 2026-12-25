@@ -1,9 +1,10 @@
 import { noteLinks, notes, user } from './db/schema';
-import { eq, and, ne, inArray, sql } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import { ulid } from 'ulid';
 import type { Note } from '$lib/types';
 import { generateSlug } from '$lib/utils/slug';
 import { extractWikiLinks } from '$lib/utils/note-utils';
+import { findWikiLinkTargets } from './wiki-links';
 
 // Import the database connection from the connection file in the db directory
 import { db } from './db/connection';
@@ -166,18 +167,7 @@ export const updateNoteLinks = async (
 			Boolean
 		);
 		const matchedNotes =
-			lowerLinkedTitles.length > 0
-				? await db
-						.select({ id: notes.id, title: notes.title })
-						.from(notes)
-						.where(
-							and(
-								eq(notes.userId, userId),
-								ne(notes.title, ''),
-								inArray(sql`lower(${notes.title})`, lowerLinkedTitles)
-							)
-						)
-				: [];
+			lowerLinkedTitles.length > 0 ? await findWikiLinkTargets(userId, lowerLinkedTitles) : [];
 
 		targetNotes = matchedNotes.filter((n) => n.title);
 	}

@@ -143,7 +143,10 @@
 
 				if (signUpError) {
 					console.error('Registration error:', signUpError);
-					error = signUpError.message || t('auth.loginForm.registerFailed');
+					error =
+						(signUpError as { code?: string }).code === 'HUMAN_VERIFICATION_REQUIRED'
+							? t('auth.login.signupRequired')
+							: signUpError.message || t('auth.loginForm.registerFailed');
 				} else {
 					console.log('Registration successful:', signUpdata);
 					// ダミードメインの場合はメールが届かないため、自動でログインを試みる

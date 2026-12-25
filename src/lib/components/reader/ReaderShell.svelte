@@ -1,5 +1,4 @@
 <script lang="ts">
-	import LocaleSwitcher from '$lib/components/LocaleSwitcher.svelte';
 	import { t } from '$lib/i18n/t.svelte';
 	import type { ReaderAuthor } from './types';
 
@@ -33,14 +32,36 @@
 				aria-label={t('auth.common.homeAria')}
 			>
 				<span
-					class="bg-primary text-primary-content flex h-7 w-7 items-center justify-center rounded-lg text-sm font-black"
+					class="bg-primary text-primary-content flex h-7 w-7 items-center justify-center rounded-lg text-sm font-extrabold"
 					aria-hidden="true">S</span
 				>
 				<span>Sazanami</span>
 			</a>
 
 			<div class="flex min-w-0 items-center gap-1">
-				<LocaleSwitcher size="xs" class="shrink-0" />
+				<a
+					href="/explore"
+					class="btn btn-ghost btn-sm shrink-0 gap-1"
+					aria-label={t('core.nav.explore')}
+					title={t('core.nav.explore')}
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						fill="none"
+						viewBox="0 0 24 24"
+						stroke-width="1.5"
+						stroke="currentColor"
+						class="h-4 w-4"
+						aria-hidden="true"
+					>
+						<path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"
+						/>
+					</svg>
+					<span class="hidden sm:inline">{t('core.nav.explore')}</span>
+				</a>
 
 				{#if showAppLink}
 					<a

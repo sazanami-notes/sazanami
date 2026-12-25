@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { ogLocale } from '$lib/i18n';
 	import { currentLocale, t } from '$lib/i18n/t.svelte';
 
 	// 利用規約（/terms）。未ログインでも見える単独ページ。
@@ -60,7 +61,7 @@
 	<meta name="description" content={description} />
 	<meta property="og:type" content="website" />
 	<meta property="og:site_name" content="Sazanami" />
-	<meta property="og:locale" content={currentLocale() === 'en' ? 'en_US' : 'ja_JP'} />
+	<meta property="og:locale" content={ogLocale(currentLocale())} />
 	<meta property="og:title" content={t('auth.terms.heading')} />
 	<meta property="og:description" content={description} />
 	<meta name="twitter:card" content="summary" />
@@ -77,7 +78,7 @@
 				aria-label={t('auth.common.homeAria')}
 			>
 				<span
-					class="bg-primary text-primary-content flex h-7 w-7 items-center justify-center rounded-lg text-sm font-black"
+					class="bg-primary text-primary-content flex h-7 w-7 items-center justify-center rounded-lg text-sm font-extrabold"
 					aria-hidden="true">S</span
 				>
 				<span>Sazanami</span>
@@ -112,7 +113,7 @@
 					</svg>
 					{t('auth.legal.backToAbout')}
 				</a>
-				<h1 class="mt-3 text-3xl font-black tracking-tight">{t('auth.terms.heading')}</h1>
+				<h1 class="mt-3 text-3xl font-extrabold tracking-tight">{t('auth.terms.heading')}</h1>
 				<p class="text-base-content/60 mt-3 text-xs">{t('auth.terms.effectiveDate')}</p>
 				<p class="text-base-content/60 text-xs">{t('auth.terms.lastUpdated')}</p>
 			</div>

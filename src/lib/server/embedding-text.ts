@@ -25,10 +25,25 @@ export type EmbeddingFetch = (
 	headers?: { get(name: string): string | null };
 }>;
 
-/** 埋め込み対象テキスト（タイトル＋本文）を組み立てる */
+/** 埋め込み対象テキスト（タイトル＋本文）を組み立てる（ドキュメント側・instruction なし） */
 export function embeddingText(title?: string | null, content?: string | null): string {
 	const text = [(title ?? '').trim(), (content ?? '').trim()].filter(Boolean).join('\n\n');
 	return text.slice(0, MAX_CHARS);
+}
+
+/**
+ * Qwen3-Embedding はクエリ側だけ Instruct/Query 形式の前置きを付けると検索精度が上がる。
+ * 実測（qwen/qwen3-embedding-8b + dev DB）: 素の「自転車」は無関係なノートが上位に来たが、
+ * この前置きを付けると自転車関連のノートが上位になった。
+ * **ドキュメント側（note 保存時の embeddingText）には付けない**（instruction なしが正しい形式）。
+ */
+export const EMBEDDING_QUERY_INSTRUCT = 'Instruct: ユーザーのノートを検索する\nQuery: ';
+/** クエリ埋め込みの形式バージョン。形式を変えたら上げる（検索クエリキャッシュのキーに含める） */
+export const EMBEDDING_QUERY_INSTRUCT_VERSION = 'instruct-v1';
+
+/** 検索クエリを Qwen3-Embedding 推奨の Instruct/Query 形式にする */
+export function queryEmbeddingText(query: string): string {
+	return `${EMBEDDING_QUERY_INSTRUCT}${query}`;
 }
 
 /** SHA-256（hex）。内容が変わったかの判定に使う */
