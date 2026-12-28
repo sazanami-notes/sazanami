@@ -20,6 +20,7 @@
 	import { RawMarkdownBlock, RawMarkdownInline } from './extensions/RawMarkdownNodes';
 	import { Mathematics } from '@tiptap/extension-mathematics';
 	import { MathInputRules } from './extensions/MathInputRules';
+	import { AutoJoinList } from './extensions/AutoJoinList';
 	import { Markdown } from '@tiptap/markdown';
 	import {
 		applyMarkdownEscapePolicy,
@@ -35,8 +36,10 @@
 	import { fetchLinkTitle } from '$lib/utils/link-title';
 	import { fetchLinkPreview } from '$lib/utils/link-preview';
 	import {
+		insertBookmarkCardAtBlock,
 		insertBookmarkCardAtSelection,
 		normalizeBookmarkBlocks,
+		normalizeBookmarkUrl,
 		replaceBlockWithBookmarkCard,
 		setBookmarkTitle
 	} from '$lib/utils/bookmark-block';
@@ -47,14 +50,19 @@
 		isTableOperationDisabled,
 		type TableOperationId
 	} from '$lib/utils/table-block';
+	import { insertBlockAfter, insertImageAtBlock, topLevelBlockPos } from '$lib/utils/block-insert';
+	import { handleBlockMoveKeyDown } from '$lib/utils/block-move';
+	import { createBlockHandleElement } from '$lib/utils/block-handle';
 	import {
 		computeSuggestionPosition,
 		suggestionContainerOrigin
 	} from '$lib/utils/suggest-position';
 	import {
+		SLASH_COMMANDS,
 		filterSlashCommands,
 		matchSlashQuery,
-		type SlashCommand
+		type SlashCommand,
+		type SlashCommandId
 	} from '$lib/utils/slash-command';
 	import { matchNoteLinkTrigger } from '$lib/utils/note-link-trigger';
 	import { syncEditorEditable } from '$lib/utils/editor-editable-sync';
@@ -79,6 +87,8 @@
 		showBlockHandle?: boolean;
 		/** エディタ本体の最小高さ（Tailwindのクラス名） */
 		minHeightClass?: string;
+		/** 枠線・影を付けずページの背景に馴染ませる（ノート詳細用） */
+		flat?: boolean;
 		/** マウント後に末尾へフォーカスする（遅延読み込みからの差し替え用） */
 		autofocus?: boolean;
 		/** Ctrl/Cmd+Enter で呼ばれる（クイックキャプチャ・返信の保存） */
@@ -96,6 +106,7 @@
 		placeholder,
 		showBlockHandle = true,
 		minHeightClass = 'min-h-[200px]',
+		flat = false,
 		autofocus = false,
 		onsubmit,
 		onchange
@@ -284,8 +295,12 @@
 	}
 
 	async function insertImageFromFile(file: File) {
+		// ＋メニューから開いた場合は「そのブロックの直後」に入れる（ペースト・ドロップは選択位置）
+		const targetPos = pendingImageInsertPos;
+		pendingImageInsertPos = null;
 		const url = await uploadImageFile(file);
 		if (url && editor) {
+			if (targetPos !== null && insertImageAtBlock(editor, targetPos, url, file.name)) return;
 			editor.chain().focus().setImage({ src: url, alt: file.name }).run();
 		}
 	}
@@ -667,19 +682,40 @@
 		const cursor = state.selection.from;
 		slashMenu = null;
 
-		// 「/クエリ」を消してから挿入する
+		// 「/クエリ」を消してから実行する
 		ed.chain().focus().deleteRange({ from: blockStart, to: cursor }).run();
+		runBlockCommand(item.id, blockPos, 'convert');
+	}
 
-		if (item.id === 'divider') {
-			ed.chain().focus().setHorizontalRule().run();
-			return;
-		}
-		if (item.id === 'image') {
+	/**
+	 * スラッシュメニュー・ブロックハンドルの種類変更メニュー・＋ボタンの挿入メニューで
+	 * 共通のコマンド実行。mode='convert' はそのブロックを変換、mode='insert' は直後に挿入する。
+	 */
+	function runBlockCommand(id: SlashCommandId, blockPos: number, mode: 'convert' | 'insert') {
+		const ed = editor;
+		if (!ed) return;
+		if (id === 'image') {
+			pendingImageInsertPos = blockPos;
 			handleImageButtonClick();
 			return;
 		}
-		activeBlockPos = blockPos;
-		convertBlock(item.id);
+		if (id === 'bookmark') {
+			openBookmarkInput(blockPos);
+			return;
+		}
+		if (id === 'table') {
+			insertTableAtBlock(ed, blockPos);
+			return;
+		}
+		if (id === 'divider') {
+			insertBlockAfter(ed, blockPos, 'divider');
+			return;
+		}
+		if (mode === 'convert') {
+			applyConvertCommand(ed, blockPos, id);
+			return;
+		}
+		insertBlockAfter(ed, blockPos, id);
 	}
 
 	// 選択範囲が動いた／変わったらツールバーを追従させる
@@ -899,16 +935,30 @@
 		const file = input.files?.[0];
 		if (file) {
 			await insertImageFromFile(file);
-			input.value = ''; // リセット
+		} else {
+			// キャンセル時は挿入先を残さない（次のペースト等が別の場所に入らないように）
+			pendingImageInsertPos = null;
 		}
+		input.value = ''; // リセット
 	}
 
-	// --- Notion風ブロックハンドル ---
+	// --- Notion風ブロックハンドル（＋ボタン + 6点ドラッグハンドル） ---
 	let showBlockMenu = $state(false);
 	let blockMenuPos = $state({ top: 0, left: 0 });
+	// ＋ボタンから開く挿入メニュー
+	let showInsertMenu = $state(false);
+	let insertMenuPos = $state({ top: 0, left: 0 });
+	let insertMenuTargetPos = $state<number | null>(null);
+	let pendingImageInsertPos = $state<number | null>(null);
+	// ブックマークのURL入力ポップオーバー
+	let bookmarkInput = $state<{ top: number; left: number; pos: number } | null>(null);
+	let bookmarkInputValue = $state('');
+	let bookmarkInputEl = $state<HTMLInputElement>();
 	let activeBlockPos = $state<number | null>(null);
 	// ハンドルが指しているノードの入れ子の深さ（0=最上位のブロック、1以上=リスト項目など）
 	let activeBlockDepth = 0;
+	// 生成したハンドル本体（onNodeChange でリスト項目かどうかの属性を切り替える）
+	let blockHandleEl: HTMLElement | null = null;
 
 	const blockTypes = [
 		{ id: 'paragraph', label: 'テキスト', labelKey: 'editor.slash.paragraph' },
@@ -926,12 +976,88 @@
 	function openBlockMenu(handleEl: HTMLElement) {
 		const rect = handleEl.getBoundingClientRect();
 		blockMenuPos = { top: rect.bottom + 6, left: Math.max(8, rect.left - 150) };
+		showInsertMenu = false;
+		insertMenuTargetPos = null;
 		showBlockMenu = true;
+	}
+
+	function openInsertMenu(handleEl: HTMLElement) {
+		const ed = editor;
+		if (!ed || activeBlockPos === null) return;
+		const rect = handleEl.getBoundingClientRect();
+		const width = 240;
+		// 入れ子のブロックを渡されたら最上位ブロックの直後に入れる（スキーマ違反を防ぐ）
+		insertMenuTargetPos = topLevelBlockPos(ed.state.doc, activeBlockPos);
+		insertMenuPos = {
+			top: Math.max(8, Math.min(rect.bottom + 6, window.innerHeight - 420)),
+			left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))
+		};
+		showBlockMenu = false;
+		showInsertMenu = true;
+	}
+
+	function selectInsertCommand(item: SlashCommand) {
+		const targetPos = insertMenuTargetPos;
+		showInsertMenu = false;
+		insertMenuTargetPos = null;
+		if (targetPos === null) return;
+		runBlockCommand(item.id, targetPos, 'insert');
+	}
+
+	function openBookmarkInput(pos: number) {
+		const ed = editor;
+		if (!ed) return;
+		let top = 8;
+		let left = 8;
+		try {
+			const inside = Math.min(pos + 1, Math.max(1, ed.state.doc.content.size));
+			const coords = ed.view.coordsAtPos(inside);
+			top = Math.max(8, Math.min(coords.bottom + 6, window.innerHeight - 48));
+			left = Math.max(8, Math.min(coords.left, window.innerWidth - 320));
+		} catch {
+			// 位置が取れないときは左上に出す
+		}
+		bookmarkInputValue = '';
+		bookmarkInput = { top, left, pos };
+		showInsertMenu = false;
+		insertMenuTargetPos = null;
+		void tick().then(() => bookmarkInputEl?.focus());
+	}
+
+	function closeBookmarkInput(focusEditor = true) {
+		bookmarkInput = null;
+		bookmarkInputValue = '';
+		if (focusEditor) editor?.commands.focus();
+	}
+
+	function applyBookmarkInput() {
+		const ed = editor;
+		const current = bookmarkInput;
+		if (!ed || !current) return;
+		const url = normalizeBookmarkUrl(bookmarkInputValue);
+		if (!url) return;
+		if (!insertBookmarkCardAtBlock(ed, current.pos, url)) return;
+		closeBookmarkInput(false);
+		// タイトルはOGP取得後に反映（既存のブックマークカードと同じ経路）
+		void fetchLinkPreview(url).then((preview) => {
+			if (!preview?.title || editor !== ed) return;
+			setBookmarkTitle(ed, url, preview.title);
+		});
 	}
 
 	function convertBlock(type: string) {
 		if (!editor || activeBlockPos === null) return;
-		const chain = editor.chain().focus().setNodeSelection(activeBlockPos);
+		const blockPos = activeBlockPos;
+		showBlockMenu = false;
+		runBlockCommand(type as SlashCommandId, blockPos, 'convert');
+	}
+
+	function applyConvertCommand(
+		ed: Editor,
+		blockPos: number,
+		type: Exclude<SlashCommandId, 'image' | 'bookmark' | 'table' | 'divider'>
+	) {
+		const chain = ed.chain().focus().setNodeSelection(blockPos);
 		switch (type) {
 			case 'paragraph':
 				chain.setParagraph().run();
@@ -960,24 +1086,37 @@
 			case 'codeBlock':
 				chain.toggleCodeBlock().run();
 				break;
-			case 'table': {
-				// 3x3（1行目はヘッダー行）の表を挿入し、カーソルは最初のセルに入る
-				insertTableAtBlock(editor, activeBlockPos);
-				break;
-			}
 		}
-		showBlockMenu = false;
 	}
 
 	// メニュー外クリックで閉じる
 	$effect(() => {
-		if (!showBlockMenu || typeof window === 'undefined') return;
+		if ((!showBlockMenu && !showInsertMenu) || typeof window === 'undefined') return;
 		const handler = (e: MouseEvent) => {
-			const target = e.target as HTMLElement;
-			if (!target.closest('.block-menu')) showBlockMenu = false;
+			const target = e.target as Element | null;
+			if (showBlockMenu && !target?.closest('.block-menu')) showBlockMenu = false;
+			const ownAddButton = blockHandleEl?.querySelector('.block-add-button') ?? null;
+			const insideInsertUi =
+				!!target?.closest('.block-insert-menu') ||
+				(ownAddButton !== null && target?.closest('.block-add-button') === ownAddButton);
+			if (showInsertMenu && !insideInsertUi) {
+				showInsertMenu = false;
+				insertMenuTargetPos = null;
+			}
 		};
 		document.addEventListener('click', handler);
 		return () => document.removeEventListener('click', handler);
+	});
+
+	// ブックマークURL入力の外側をクリックしたら閉じる
+	$effect(() => {
+		if (!bookmarkInput || typeof window === 'undefined') return;
+		const handler = (e: MouseEvent) => {
+			const target = e.target as Element | null;
+			if (!target?.closest('.bookmark-url-popover')) closeBookmarkInput(false);
+		};
+		document.addEventListener('mousedown', handler);
+		return () => document.removeEventListener('mousedown', handler);
 	});
 
 	// --- WikiLink サジェスト ---
@@ -1357,6 +1496,9 @@
 	function handleKeyDown(e: KeyboardEvent): boolean {
 		// IME変換中のEnter等はメニュー確定に使わない（日本語入力の邪魔をしない）
 		if (e.isComposing) return false;
+		// Ctrl/Cmd + Shift + ↑/↓: カーソルがあるブロックを前後の兄弟と入れ替える（Notion準拠）
+		// 修飾キー無しの Shift+↑/↓（文字選択）はここでは扱わない
+		if (editor && handleBlockMoveKeyDown(editor, e)) return true;
 		// スラッシュコマンドのメニュー操作を最優先で消費する
 		if (slashMenu && slashMenu.items.length > 0) {
 			if (e.key === 'ArrowDown') {
@@ -1451,6 +1593,7 @@
 					}
 				}),
 				MathInputRules,
+				AutoJoinList,
 				Markdown
 			];
 
@@ -1463,19 +1606,31 @@
 							allowedContainers: ['bulletList', 'orderedList', 'taskList']
 						},
 						render: () => {
-							const el = document.createElement('div');
-							el.className = 'block-drag-handle';
-							el.setAttribute('title', t('editor.blockHandle.title'));
-							el.innerHTML =
-								'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
-							el.addEventListener('click', (e) => {
-								e.preventDefault();
-								e.stopPropagation();
-								// リスト項目などの入れ子ノードはドラッグ移動だけ（種類変更メニューは出さない）
-								if (activeBlockDepth > 0) return;
-								openBlockMenu(el);
+							const handle = createBlockHandleElement({
+								addLabel: t('editor.blockHandle.add'),
+								dragLabel: t('editor.blockHandle.title'),
+								onAdd: (handleEl) => {
+									const ed = editor;
+									if (!ed || activeBlockPos === null) return;
+									// 同じブロックで再度＋を押したらメニューを閉じる
+									if (
+										showInsertMenu &&
+										insertMenuTargetPos === topLevelBlockPos(ed.state.doc, activeBlockPos)
+									) {
+										showInsertMenu = false;
+										insertMenuTargetPos = null;
+										return;
+									}
+									openInsertMenu(handleEl);
+								},
+								onOpenMenu: (handleEl) => {
+									// リスト項目などの入れ子ノードはドラッグ移動だけ（種類変更メニューは出さない）
+									if (activeBlockDepth > 0) return;
+									openBlockMenu(handleEl);
+								}
 							});
-							return el;
+							blockHandleEl = handle.element;
+							return handle.element;
 						},
 						onNodeChange: ({ node }) => {
 							if (!node || !editor) {
@@ -1494,6 +1649,23 @@
 							if (found >= 0) {
 								activeBlockPos = found;
 								activeBlockDepth = editor.state.doc.resolve(found).depth;
+
+								// 箇条書き・番号付きリストの項目ならハンドルを左へ逃がす
+								// （そのままだとリストの点・番号と重なる）
+								const target = editor.state.doc.nodeAt(found);
+								let isListItem = target?.type.name === 'listItem';
+								if (!isListItem) {
+									const resolved = editor.state.doc.resolve(found);
+									for (let d = resolved.depth; d >= 1; d--) {
+										const name = resolved.node(d).type.name;
+										if (name === 'listItem') {
+											isListItem = true;
+											break;
+										}
+										if (name !== 'paragraph' && name !== 'listItem') break;
+									}
+								}
+								if (blockHandleEl) blockHandleEl.dataset.listItem = isListItem ? 'true' : 'false';
 							}
 						}
 					})
@@ -1508,7 +1680,7 @@
 				contentType: userDoc ? 'json' : 'markdown',
 				editorProps: {
 					attributes: {
-						class: `prose dark:prose-invert prose-sm sm:prose-base lg:prose-lg xl:prose-xl focus:outline-none max-w-none ${minHeightClass} p-4`
+						class: `prose dark:prose-invert prose-sm sm:prose-base lg:prose-lg xl:prose-xl focus:outline-none max-w-none ${minHeightClass} ${flat ? 'py-1' : 'p-4'}`
 					},
 					handleKeyDown(_, event) {
 						// Ctrl/Cmd + Enter: クイックキャプチャ・返信の保存
@@ -1769,11 +1941,26 @@
 			bookmarkChip = null;
 			clearTimeout(bookmarkChipTimer);
 		}
+		if (showBlockMenu && e.key === 'Escape') {
+			e.preventDefault();
+			showBlockMenu = false;
+		}
+		if (showInsertMenu && e.key === 'Escape') {
+			e.preventDefault();
+			showInsertMenu = false;
+			insertMenuTargetPos = null;
+		}
+		if (bookmarkInput && e.key === 'Escape') {
+			e.preventDefault();
+			closeBookmarkInput();
+		}
 	}}
 />
 
 <div
-	class="focus-within:border-primary focus-within:ring-primary bg-base-100 border-base-300 relative rounded-md border shadow-sm focus-within:ring-1"
+	class={flat
+		? 'relative'
+		: 'focus-within:border-primary focus-within:ring-primary bg-base-100 border-base-300 relative rounded-md border shadow-sm focus-within:ring-1'}
 	onkeydowncapture={handleEditorKeyDownCapture}
 >
 	<!-- ファイル選択（非表示）: スラッシュメニューの「画像」から開く -->
@@ -1783,6 +1970,7 @@
 		accept="image/*"
 		class="hidden"
 		onchange={handleFileInputChange}
+		oncancel={() => (pendingImageInsertPos = null)}
 	/>
 
 	<div bind:this={element} class="w-full"></div>
@@ -1828,6 +2016,80 @@
 				</button>
 			{/each}
 		</div>
+	{/if}
+
+	<!-- ブロックハンドルの＋ボタンから開く挿入メニュー（スラッシュコマンドと定義を共有） -->
+	{#if editable && showInsertMenu}
+		<div
+			class="block-insert-menu border-base-300 bg-base-100 fixed z-[100] flex max-h-[60vh] w-60 flex-col overflow-y-auto rounded-lg border py-1 shadow-lg"
+			style="top: {insertMenuPos.top}px; left: {insertMenuPos.left}px;"
+			role="menu"
+			aria-label={t('editor.slash.ariaLabel')}
+			data-testid="block-insert-menu"
+		>
+			{#each SLASH_COMMANDS as item (item.id)}
+				<button
+					type="button"
+					class="block-insert-item hover:bg-base-200 flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-sm"
+					role="menuitem"
+					data-command={item.id}
+					onmousedown={(e) => e.preventDefault()}
+					onclick={(e) => {
+						e.stopPropagation();
+						selectInsertCommand(item);
+					}}
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						class="h-4 w-4 shrink-0 opacity-70"
+						fill="none"
+						viewBox="0 0 24 24"
+						stroke="currentColor"
+						stroke-width="1.6"
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						aria-hidden="true"
+					>
+						{#each item.paths as d (d)}
+							<path {d} />
+						{/each}
+					</svg>
+					<span>{t(item.labelKey)}</span>
+				</button>
+			{/each}
+		</div>
+	{/if}
+
+	<!-- ブックマークURL入力（＋メニュー / スラッシュから） -->
+	{#if editable && bookmarkInput}
+		<form
+			class="bookmark-url-popover border-base-300 bg-base-100 fixed z-[110] flex items-center gap-1 rounded-lg border p-1.5 shadow-lg"
+			style="top: {bookmarkInput.top}px; left: {bookmarkInput.left}px;"
+			data-testid="bookmark-url-popover"
+			onsubmit={(e) => {
+				e.preventDefault();
+				applyBookmarkInput();
+			}}
+		>
+			<input
+				bind:this={bookmarkInputEl}
+				bind:value={bookmarkInputValue}
+				class="input input-bordered input-xs w-56 text-sm"
+				placeholder="https://example.com"
+				aria-label={t('editor.bookmark.urlAria')}
+				onkeydown={(e) => {
+					if (e.isComposing) return;
+					if (e.key === 'Escape') {
+						e.preventDefault();
+						e.stopPropagation();
+						closeBookmarkInput();
+					}
+				}}
+			/>
+			<button type="submit" class="btn btn-primary btn-xs" disabled={!bookmarkInputValue.trim()}>
+				{t('editor.bookmark.insert')}
+			</button>
+		</form>
 	{/if}
 
 	<!-- 選択バブルツールバー（PC=選択時に出る / タッチ端末=編集画面で常時表示の画面幅バー） -->
@@ -2371,8 +2633,22 @@
 		pointer-events: none;
 	}
 
-	/* Notion風ブロックハンドル */
+	/* Notion風ブロックハンドル（＋ボタン + 6点ドラッグハンドル） */
 	:global(.block-drag-handle) {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		height: 22px;
+		color: var(--color-base-content);
+		opacity: 0.45;
+		transition: opacity 0.15s;
+	}
+	:global(.block-drag-handle:hover),
+	:global(.block-drag-handle:focus-within) {
+		opacity: 1;
+	}
+	:global(.block-add-button),
+	:global(.block-drag-grip) {
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -2380,18 +2656,22 @@
 		height: 22px;
 		border-radius: 4px;
 		color: var(--color-base-content);
-		opacity: 0.45;
-		cursor: grab;
-		transition:
-			background-color 0.15s,
-			opacity 0.15s;
+		cursor: pointer;
+		transition: background-color 0.15s;
 	}
-	:global(.block-drag-handle:hover) {
+	:global(.block-add-button:hover),
+	:global(.block-drag-grip:hover) {
 		background-color: var(--color-base-200);
-		opacity: 1;
 	}
-	:global(.block-drag-handle:active) {
+	:global(.block-drag-grip) {
+		cursor: grab;
+	}
+	:global(.block-drag-grip:active) {
 		cursor: grabbing;
+	}
+	/* リスト項目の時は点・番号の分だけ左へ寄せて重なりを防ぐ */
+	:global(.block-drag-handle[data-list-item='true']) {
+		margin-left: -1.25rem;
 	}
 
 	/* Notion風: 本文中の通常リンクはアクセント色＋下線（wiki-linkは独自クラスで同じ見た目） */

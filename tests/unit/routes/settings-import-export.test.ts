@@ -18,7 +18,10 @@ describe('インポート・エクスポート統合ページ /settings/import',
 		// Sazanami形式の復元と Obsidian 形式のインポート
 		expect(html).toContain('Sazanami形式インポート（復元・移行）');
 		expect(html).toContain('Obsidianからインポート');
+		expect(html).toContain('Cosenseからインポート');
+		expect(html).toContain('Notionからインポート');
 		expect(html).toContain('accept="application/json,.json"');
+		expect(html).toContain('.zip,application/zip,application/x-zip-compressed');
 		expect(html).toContain(
 			'accept=".zip,.md,text/markdown,application/zip,application/x-zip-compressed"'
 		);

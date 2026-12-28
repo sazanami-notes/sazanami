@@ -1,8 +1,15 @@
+# 新しいコミットが来たら「割り込み可能」とマークしたジョブだけを自動キャンセルする。
+# （割り込み不可のジョブが含まれるパイプライン＝昇格・デプロイは消されない）
+workflow:
+  auto_cancel:
+    on_new_commit: interruptible
+
 # ブランチ = 環境
 #   dev  → dev.sazanami-note.app   （すべてのコミットを反映）
 #   beta → beta.sazanami-note.app  （ベータ）
 #   main → sazanami-note.app       （安定版・GitHubへリリース）
 stages:
+  - promote
   - test
   - migrate
   - deploy
@@ -20,12 +27,15 @@ default:
 
 test:
   stage: test
+  interruptible: true
   script:
     - bun install --frozen-lockfile
     - bun run check
     - bunx eslint src/ tests/ scripts/ e2e/
     - bun run test
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == "dev"'
     - if: '$CI_COMMIT_BRANCH == "beta"'
@@ -36,6 +46,7 @@ test:
 # scripts/apply-migrations.ts は適用済みファイル名を DB内の __applied_migrations に記録する（冪等）。
 .db-migrate:
   stage: migrate
+  interruptible: true
   script:
     - bun install --frozen-lockfile
     - bun run scripts/apply-migrations.ts
@@ -43,6 +54,8 @@ test:
 db-migrate:
   extends: .db-migrate
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == "main"'
       changes:
         - drizzle/**/*
@@ -54,6 +67,8 @@ db-migrate-beta:
     TURSO_DATABASE_URL: $TURSO_BETA_DATABASE_URL
     TURSO_AUTH_TOKEN: $TURSO_BETA_AUTH_TOKEN
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == "beta"'
       changes:
         - drizzle/**/*
@@ -65,6 +80,8 @@ db-migrate-dev:
     TURSO_DATABASE_URL: $TURSO_DEV_DATABASE_URL
     TURSO_AUTH_TOKEN: $TURSO_DEV_AUTH_TOKEN
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == "dev"'
       changes:
         - drizzle/**/*
@@ -85,6 +102,8 @@ deploy-dev:
     name: dev
     url: https://dev.sazanami-note.app
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == "dev"'
 
 deploy-beta:
@@ -95,6 +114,8 @@ deploy-beta:
     name: beta
     url: https://beta.sazanami-note.app
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == "beta"'
 
 deploy-prod:
@@ -105,6 +126,8 @@ deploy-prod:
     name: prod
     url: https://sazanami-note.app
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == "main"'
 
 # 安定版（main）だけを GitHub に反映し、リリースを作る。
@@ -119,6 +142,8 @@ release-github:
   before_script:
     - apk add --no-cache git curl
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: never
     - if: '$CI_COMMIT_BRANCH == "main"'
   script:
     - |
@@ -159,3 +184,91 @@ release-github:
       test "$HTTP" = "201"
       curl -sS -o /dev/null -X DELETE -H "Authorization: Bearer ${GITHUB_TOKEN}" \
         "https://api.github.com/repos/${REPO}/git/refs/heads/release" || true
+
+# ── 週次・月次のチャンネル昇格（スケジュールパイプライン専用）─────────────────────
+#   週次（スケジュール ref=dev）  : dev を beta にマージ → push → タグ beta-YYYY-MM-DD
+#   月次（スケジュール ref=beta） : 4週間経過した beta-* タグを main にマージ → push
+#     （main への push で deploy-prod と release-github が続けて走る）
+#   スケジュールは GitLab の CI/CD > スケジュール（ref=dev）に登録する。
+#   月次は Open な Issue に「ブロッカー」ラベルが付いている間は見送る。
+.promote-base:
+  stage: promote
+  image: alpine:3.20
+  variables:
+    GIT_DEPTH: '0'
+  before_script:
+    - apk add --no-cache git curl jq coreutils
+    - git config user.email "mizuki@kaedesato.work"
+    - git config user.name "sazanami-release"
+    - git remote set-url origin "https://gitlab-ci-token:${CI_JOB_TOKEN}@gitlab.com/${CI_PROJECT_PATH}.git"
+
+promote-beta:
+  extends: .promote-base
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "dev"'
+  script:
+    - |
+      set -eu
+      git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+      git checkout -q -B tmp-beta origin/beta
+      if git merge-base --is-ancestor origin/dev HEAD; then
+        echo "dev は既に beta に取り込み済み（昇格なし）"
+        exit 0
+      fi
+      git merge --no-ff -m "release: dev を beta に昇格（週次・CI）" origin/dev
+      git push -q origin HEAD:beta
+      # CI_JOB_TOKEN の push はパイプラインを起こさないので、トリガートークンで明示的に起動する
+      curl -sS -X POST -F "token=${PIPELINE_TRIGGER_TOKEN}" -F "ref=beta" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/trigger/pipeline"
+      echo
+      TAG="beta-$(TZ=Asia/Tokyo date +%F)"
+      git tag -f "$TAG" HEAD
+      git push -q -f origin "refs/tags/$TAG"
+      echo "beta 昇格完了: ${TAG} ($(git rev-parse --short HEAD))"
+
+promote-main:
+  extends: .promote-base
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == "beta"'
+    # 手動（Web の Run pipeline / API）で第1月曜以外に昇格させたい時は PROMOTE=main を渡す
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == "beta" && $PROMOTE == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "api" && $CI_COMMIT_BRANCH == "beta" && $PROMOTE == "main"'
+    - if: '$CI_PIPELINE_SOURCE == "trigger" && $CI_COMMIT_BRANCH == "beta" && $PROMOTE == "main"'
+  script:
+    - |
+      set -eu
+      if [ "${CI_PIPELINE_SOURCE}" = "schedule" ] && [ "$(TZ=Asia/Tokyo date +%-d)" -gt 7 ]; then
+        echo "第1月曜以外なので自動昇格しない（手動は PROMOTE=main を付けて実行）"
+        exit 0
+      fi
+      git fetch -q --tags origin '+refs/heads/*:refs/remotes/origin/*'
+      HTTP=$(curl -sS -o /tmp/issues.json -w '%{http_code}' -H "JOB-TOKEN: ${CI_JOB_TOKEN}" \
+        --get --data-urlencode "state=opened" --data-urlencode "labels=ブロッカー" --data-urlencode "per_page=100" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/issues")
+      if [ "$HTTP" != "200" ]; then
+        echo "ブロッカー確認の API が HTTP ${HTTP} で失敗したため見送り（フェイルセーフ）"
+        exit 1
+      fi
+      if [ "$(jq 'length' /tmp/issues.json)" -gt 0 ]; then
+        echo "ブロッカーラベルの Issue があるため昇格を見送り:"
+        jq -r '.[].title' /tmp/issues.json | head -5
+        exit 0
+      fi
+      CUTOFF=$(date -u -d '28 days ago' +%F)
+      TAG=$(git for-each-ref --sort=-creatordate --format='%(refname:short) %(creatordate:short)' 'refs/tags/beta-*' \
+        | awk -v c="$CUTOFF" '$2 <= c {print $1; exit}')
+      if [ -z "$TAG" ]; then
+        echo "4週間経過した beta タグが無い（昇格なし）"
+        exit 0
+      fi
+      if git merge-base --is-ancestor "$TAG" origin/main 2>/dev/null; then
+        echo "${TAG} は既に main に取り込み済み（昇格なし）"
+        exit 0
+      fi
+      git checkout -q -B tmp-main origin/main
+      git merge --no-ff -m "release: ${TAG} を main に昇格（月次・CI）" "$TAG"
+      git push -q origin HEAD:main
+      curl -sS -X POST -F "token=${PIPELINE_TRIGGER_TOKEN}" -F "ref=main" \
+        "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/trigger/pipeline"
+      echo
+      echo "main 昇格完了: ${TAG} ($(git rev-parse --short HEAD))"

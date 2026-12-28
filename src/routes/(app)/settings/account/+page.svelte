@@ -51,6 +51,62 @@
 		}
 	}
 
+	// Delete All Notes Logic
+	let deleteAllModalOpen = $state(false);
+	let deleteAllConfirmChecked = $state(false);
+	let deleteAllConfirmInput = $state('');
+	let isDeletingAllNotes = $state(false);
+	let deleteAllError = $state('');
+	let deleteAllSuccess = $state('');
+	// 削除成功後は再読込を待たずに件数を 0 にする（null の間はサーバーの件数を使う）
+	let deletedAllCount = $state<number | null>(null);
+	const noteCount = $derived(deletedAllCount ?? data.noteCount);
+	const DELETE_ALL_CONFIRM_TEXT = 'DELETE';
+
+	function openDeleteAllModal() {
+		deleteAllConfirmChecked = false;
+		deleteAllConfirmInput = '';
+		deleteAllError = '';
+		deleteAllModalOpen = true;
+	}
+
+	async function deleteAllNotes() {
+		if (
+			!deleteAllConfirmChecked ||
+			deleteAllConfirmInput.trim() !== DELETE_ALL_CONFIRM_TEXT ||
+			isDeletingAllNotes
+		) {
+			return;
+		}
+		isDeletingAllNotes = true;
+		deleteAllError = '';
+		deleteAllSuccess = '';
+		try {
+			const res = await fetch('/api/notes/delete-all', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ confirm: true, confirmText: DELETE_ALL_CONFIRM_TEXT })
+			});
+			const result = (await res.json().catch(() => null)) as {
+				ok?: boolean;
+				deletedNotes?: number;
+			} | null;
+			if (!res.ok || !result?.ok) {
+				throw new Error(`Delete all notes failed: ${res.status}`);
+			}
+			const deleted = result.deletedNotes ?? noteCount;
+			deletedAllCount = 0;
+			deleteAllModalOpen = false;
+			deleteAllSuccess = t('settings.account.deleteAllNotesSuccess', { count: deleted });
+			isDeletingAllNotes = false;
+			invalidateAll().catch(() => {});
+		} catch (e) {
+			console.error('Failed to delete all notes:', e);
+			deleteAllError = t('settings.account.deleteAllNotesFailed');
+			isDeletingAllNotes = false;
+		}
+	}
+
 	// Account Deletion Logic
 	let deleteModalOpen = $state(false);
 	let deleteConfirmChecked = $state(false);
@@ -352,6 +408,99 @@
 		</div>
 	</div>
 </div>
+
+<div class="mt-8">
+	<h2 class="text-xl font-bold">{t('settings.account.deleteAllNotesSection')}</h2>
+	<div class="border-error/40 mt-4 rounded-lg border p-4">
+		<p class="text-sm">{t('settings.account.deleteAllNotesDescription')}</p>
+		<p class="mt-2 text-sm font-bold">
+			{t('settings.account.deleteAllNotesCount', { count: noteCount })}
+		</p>
+		{#if noteCount === 0}
+			<p class="text-base-content/70 mt-1 text-sm">
+				{t('settings.account.deleteAllNotesEmpty')}
+			</p>
+		{/if}
+		{#if deleteAllSuccess}
+			<div role="alert" class="alert alert-success mt-4">
+				<span>{deleteAllSuccess}</span>
+			</div>
+		{/if}
+		<button
+			class="btn btn-error btn-outline btn-sm mt-4"
+			onclick={openDeleteAllModal}
+			disabled={noteCount === 0}
+		>
+			{t('settings.account.deleteAllNotesButton')}
+		</button>
+	</div>
+</div>
+
+{#if deleteAllModalOpen}
+	<div class="modal modal-open z-50">
+		<div class="modal-box">
+			<h3 class="text-lg font-bold">{t('settings.account.deleteAllNotesModalTitle')}</h3>
+			<p class="py-4 text-sm">{t('settings.account.deleteAllNotesDescription')}</p>
+			<p class="text-sm font-bold">
+				{t('settings.account.deleteAllNotesCount', { count: noteCount })}
+			</p>
+			<label class="mt-3 flex cursor-pointer items-start gap-2 text-sm">
+				<input
+					type="checkbox"
+					class="checkbox checkbox-error checkbox-sm mt-0.5"
+					bind:checked={deleteAllConfirmChecked}
+					disabled={isDeletingAllNotes}
+				/>
+				<span>{t('settings.account.deleteAllNotesConfirmCheckbox')}</span>
+			</label>
+			<label for="deleteAllConfirmText" class="mt-3 block text-sm">
+				{t('settings.account.deleteAllNotesTypePrompt')}
+			</label>
+			<input
+				id="deleteAllConfirmText"
+				type="text"
+				class="input input-bordered input-sm mt-1 w-full"
+				placeholder={DELETE_ALL_CONFIRM_TEXT}
+				bind:value={deleteAllConfirmInput}
+				disabled={isDeletingAllNotes}
+				autocomplete="off"
+			/>
+			{#if deleteAllError}
+				<p class="text-error mt-3 text-sm">{deleteAllError}</p>
+			{/if}
+			<div class="modal-action">
+				<button
+					class="btn btn-ghost btn-sm"
+					onclick={() => (deleteAllModalOpen = false)}
+					disabled={isDeletingAllNotes}
+				>
+					{t('settings.account.deleteAllNotesCancel')}
+				</button>
+				<button
+					class="btn btn-error btn-sm"
+					onclick={deleteAllNotes}
+					disabled={!deleteAllConfirmChecked ||
+						deleteAllConfirmInput.trim() !== DELETE_ALL_CONFIRM_TEXT ||
+						isDeletingAllNotes}
+				>
+					{#if isDeletingAllNotes}
+						<span class="loading loading-spinner loading-xs"></span>
+					{/if}
+					{isDeletingAllNotes
+						? t('settings.account.deleteAllNotesDeleting')
+						: t('settings.account.deleteAllNotesConfirm')}
+				</button>
+			</div>
+		</div>
+		<div
+			class="modal-backdrop"
+			role="none"
+			onclick={() => {
+				if (!isDeletingAllNotes) deleteAllModalOpen = false;
+			}}
+		></div>
+	</div>
+{/if}
 
 <div class="mt-8">
 	<h2 class="text-error text-xl font-bold">{t('settings.account.deleteAccountSection')}</h2>

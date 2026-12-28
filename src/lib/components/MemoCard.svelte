@@ -12,6 +12,8 @@
 	// ピン留め中のノートにだけバッジを出す画面（ノート一覧）で true にする。
 	// ピンの付け外しはノート詳細ページで行う。
 	export let showPin = false;
+	// ノート詳細のリンク/関連セクション用: 枠・影なしのフラット表示
+	export let flat = false;
 
 	const dispatch = createEventDispatcher<{ edit: Note }>();
 
@@ -20,6 +22,11 @@
 	// タイムライン（TimelinePost）と同じ描画経路を使う
 	$: rendered = renderNoteHtml(note.content, note.resolvedLinks);
 	$: renderedContent = rendered.html;
+	$: cardClass = `card rounded-box relative block max-h-64 min-h-40 cursor-pointer overflow-hidden p-3 ${
+		flat
+			? 'bg-base-300/40 transition-colors hover:bg-base-300/60'
+			: 'bg-base-100 border-base-200/70 border shadow transition-shadow hover:shadow-md'
+	}`;
 
 	function handleClick() {
 		if (!linkToDetail && note.id) {
@@ -134,7 +141,7 @@
 
 {#if linkToDetail}
 	<div
-		class="card bg-base-100 border-base-200/70 rounded-box relative block max-h-64 min-h-40 cursor-pointer overflow-hidden border p-3 shadow transition-shadow hover:shadow-md"
+		class={cardClass}
 		onclick={(e) => {
 			// WikiLinkへのクリックなら親の遷移を無視する
 			if ((e.target as HTMLElement).closest('a.wiki-link')) return;
@@ -182,7 +189,7 @@
 	</div>
 {:else}
 	<div
-		class="card bg-base-100 border-base-200/70 rounded-box relative block max-h-64 min-h-40 cursor-pointer overflow-hidden border p-3 shadow transition-shadow hover:shadow-md"
+		class={cardClass}
 		onclick={handleClick}
 		role="button"
 		tabindex="0"

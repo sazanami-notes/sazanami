@@ -5,12 +5,46 @@
 	import { ogLocale } from '$lib/i18n';
 	import { currentLocale, t } from '$lib/i18n/t.svelte';
 	import { renderNoteHtml } from '$lib/utils/markdown-renderer';
+	import {
+		buildBlogPostingJsonLd,
+		buildBreadcrumbListJsonLd,
+		jsonLdScriptTag
+	} from '$lib/utils/structured-data';
 
 	let { data }: { data: PageData } = $props();
 
 	const profileHref = $derived(`/${data.author.username || data.author.id}`);
 	const handle = $derived(data.author.username || data.author.id);
 	const dateLocale = $derived(dateFnsLocale(currentLocale()));
+	// og:url はリクエストの origin から作られているので、構造化データの URL もそこから揃える。
+	const origin = $derived.by(() => {
+		try {
+			return new URL(data.ogp.url).origin;
+		} catch {
+			return '';
+		}
+	});
+	const profileUrl = $derived(origin ? `${origin}${profileHref}` : profileHref);
+	const blogPostingJsonLd = $derived(
+		buildBlogPostingJsonLd({
+			title: data.ogp.title,
+			description: data.ogp.description,
+			datePublished: data.note.createdAt,
+			dateModified: data.note.updatedAt,
+			authorName: data.author.name,
+			authorUrl: profileUrl,
+			image: data.ogp.image,
+			url: data.ogp.url
+		})
+	);
+	// パンくず: Home → 著者プロフィール → このノート
+	const breadcrumbJsonLd = $derived(
+		buildBreadcrumbListJsonLd([
+			{ name: 'Home', url: `${origin}/` },
+			{ name: data.author.name, url: profileUrl },
+			{ name: data.ogp.title, url: data.ogp.url }
+		])
+	);
 	const updatedAt = $derived(
 		format(new Date(data.note.updatedAt), datePattern(currentLocale(), 'dateTime'), {
 			locale: dateLocale
@@ -51,6 +85,12 @@
 	<meta name="twitter:title" content={data.ogp.title} />
 	<meta name="twitter:description" content={data.ogp.description} />
 	<meta name="twitter:image" content={data.ogp.image} />
+
+	<!-- 構造化データ: 公開ノート（BlogPosting）とパンくず（Home → 著者 → ノート） -->
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+	{@html jsonLdScriptTag(blogPostingJsonLd)}
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+	{@html jsonLdScriptTag(breadcrumbJsonLd)}
 </svelte:head>
 
 <article>

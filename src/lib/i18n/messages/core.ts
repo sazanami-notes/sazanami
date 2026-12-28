@@ -40,11 +40,31 @@ export const core: Record<Locale, MessageDict> = {
 		'core.sidebar.signOut': 'Sign out',
 		'core.sidebar.signIn': 'Sign in',
 
+		// 右サイドバー（ウィジェット）
+		'core.sidebar.rightSidebarAria': 'サイドバーのウィジェット',
+		'core.sidebar.streakTitle': '連続ログイン',
+		'core.sidebar.streakDays': '{count}日',
+		'core.sidebar.heatmapTitle': 'アクティビティ',
+		'core.sidebar.heatmapAria': '直近{days}日のアクティビティ（作成・更新したノート数）',
+		'core.sidebar.heatmapTotal': '直近{days}日: {count}件',
+		'core.sidebar.clockTitle': '現在時刻',
+
+		// Wave Sound（環境音）
+		'core.waveSound.soundLabel': '音源',
+		'core.waveSound.volumeLabel': '音量',
+		'core.waveSound.soundWave': '波',
+		'core.waveSound.soundRain': '雨',
+		'core.waveSound.soundFire': '焚き火',
+		'core.waveSound.soundWind': '風',
+		'core.waveSound.settingsAria': 'Wave Soundの設定',
+		'core.waveSound.close': '閉じる',
+
 		// レイアウト共通
 		'core.layout.createNote': 'Create Note',
 		'core.layout.loading': '読み込み中',
 		'core.layout.syncSuccess': 'オフライン中の変更を {count} 件同期しました',
 		'core.layout.syncFailed': '同期に失敗した変更があります（再送を待っています）',
+		'core.layout.broadcastBanner': '配信モード中',
 
 		// ヘッダー
 		'core.header.openMenu': 'Open menu',
@@ -77,6 +97,8 @@ export const core: Record<Locale, MessageDict> = {
 		'core.docs.loading': 'APIドキュメントを読み込み中…',
 		'core.docs.noscriptPrefix': 'APIドキュメントの表示にはJavaScriptが必要です。仕様JSONは',
 		'core.docs.noscriptSuffix': 'から取得できます。',
+		'core.docs.backToApp': 'アプリに戻る',
+		'core.docs.backToTop': 'トップへ戻る',
 
 		// 遅延読み込みエディタ
 		'core.lazyEditor.placeholder': 'Write something...',
@@ -118,11 +140,31 @@ export const core: Record<Locale, MessageDict> = {
 		'core.sidebar.signOut': 'Sign out',
 		'core.sidebar.signIn': 'Sign in',
 
+		// Right sidebar (widgets)
+		'core.sidebar.rightSidebarAria': 'Sidebar widgets',
+		'core.sidebar.streakTitle': 'Login streak',
+		'core.sidebar.streakDays': '{count} days',
+		'core.sidebar.heatmapTitle': 'Activity',
+		'core.sidebar.heatmapAria': 'Activity over the last {days} days: notes created or updated',
+		'core.sidebar.heatmapTotal': 'Last {days} days: {count} notes',
+		'core.sidebar.clockTitle': 'Current time',
+
+		// Wave Sound (ambient sound)
+		'core.waveSound.soundLabel': 'Sound',
+		'core.waveSound.volumeLabel': 'Volume',
+		'core.waveSound.soundWave': 'Waves',
+		'core.waveSound.soundRain': 'Rain',
+		'core.waveSound.soundFire': 'Bonfire',
+		'core.waveSound.soundWind': 'Wind',
+		'core.waveSound.settingsAria': 'Wave Sound settings',
+		'core.waveSound.close': 'Close',
+
 		// Shared layout
 		'core.layout.createNote': 'Create Note',
 		'core.layout.loading': 'Loading',
 		'core.layout.syncSuccess': 'Synced {count} offline changes',
 		'core.layout.syncFailed': 'Some changes failed to sync (waiting to retry)',
+		'core.layout.broadcastBanner': 'Streamer Mode On',
 
 		// Header
 		'core.header.openMenu': 'Open menu',
@@ -157,6 +199,8 @@ export const core: Record<Locale, MessageDict> = {
 		'core.docs.noscriptPrefix':
 			'Viewing the API documentation requires JavaScript. You can get the spec JSON from',
 		'core.docs.noscriptSuffix': '.',
+		'core.docs.backToApp': 'Back to App',
+		'core.docs.backToTop': 'Back to Home',
 
 		// Lazy editor
 		'core.lazyEditor.placeholder': 'Write something...',
@@ -194,10 +238,28 @@ export const core: Record<Locale, MessageDict> = {
 		'core.sidebar.waveSound': 'Wave Sound',
 		'core.sidebar.signOut': '로그아웃',
 		'core.sidebar.signIn': '로그인',
+		'core.sidebar.rightSidebarAria': '사이드바 위젯',
+		'core.sidebar.streakTitle': '연속 로그인',
+		'core.sidebar.streakDays': '{count}일',
+		'core.sidebar.heatmapTitle': '활동',
+		'core.sidebar.heatmapAria': '최근 {days}일 활동: 작성·수정한 노트 수',
+		'core.sidebar.heatmapTotal': '최근 {days}일: {count}건',
+		'core.sidebar.clockTitle': '현재 시각',
+
+		// Wave Sound (환경음)
+		'core.waveSound.soundLabel': '소리',
+		'core.waveSound.volumeLabel': '음량',
+		'core.waveSound.soundWave': '파도',
+		'core.waveSound.soundRain': '비',
+		'core.waveSound.soundFire': '모닥불',
+		'core.waveSound.soundWind': '바람',
+		'core.waveSound.settingsAria': 'Wave Sound 설정',
+		'core.waveSound.close': '닫기',
 		'core.layout.createNote': '노트 만들기',
 		'core.layout.loading': '불러오는 중',
 		'core.layout.syncSuccess': '오프라인 변경 사항 {count}건을 동기화했습니다',
 		'core.layout.syncFailed': '동기화에 실패한 변경 사항이 있습니다 (재시도 대기 중)',
+		'core.layout.broadcastBanner': '방송 모드 중',
 		'core.header.openMenu': '메뉴 열기',
 		'core.header.searchPlaceholder': '검색',
 		'core.header.searching': '검색 중...',
@@ -221,6 +283,8 @@ export const core: Record<Locale, MessageDict> = {
 		'core.docs.loading': 'API 문서를 불러오는 중…',
 		'core.docs.noscriptPrefix': 'API 문서를 표시하려면 JavaScript가 필요합니다. 사양 JSON은',
 		'core.docs.noscriptSuffix': '에서 가져올 수 있습니다.',
+		'core.docs.backToApp': '앱으로 돌아가기',
+		'core.docs.backToTop': '홈으로 돌아가기',
 		'core.lazyEditor.placeholder': '무엇이든 적어 보세요...',
 		'core.lazyEditor.hint': 'Enter로 줄바꿈 · Ctrl+Enter로 저장'
 	},
@@ -256,10 +320,28 @@ export const core: Record<Locale, MessageDict> = {
 		'core.sidebar.waveSound': 'Wave Sound',
 		'core.sidebar.signOut': '登出',
 		'core.sidebar.signIn': '登入',
+		'core.sidebar.rightSidebarAria': '側邊欄小工具',
+		'core.sidebar.streakTitle': '連續登入',
+		'core.sidebar.streakDays': '{count} 天',
+		'core.sidebar.heatmapTitle': '活動',
+		'core.sidebar.heatmapAria': '最近 {days} 天的活動（建立或更新的筆記數）',
+		'core.sidebar.heatmapTotal': '最近 {days} 天：{count} 筆',
+		'core.sidebar.clockTitle': '目前時間',
+
+		// Wave Sound（環境音）
+		'core.waveSound.soundLabel': '音源',
+		'core.waveSound.volumeLabel': '音量',
+		'core.waveSound.soundWave': '海浪',
+		'core.waveSound.soundRain': '雨',
+		'core.waveSound.soundFire': '篝火',
+		'core.waveSound.soundWind': '風',
+		'core.waveSound.settingsAria': 'Wave Sound 設定',
+		'core.waveSound.close': '關閉',
 		'core.layout.createNote': '新增筆記',
 		'core.layout.loading': '載入中',
 		'core.layout.syncSuccess': '已同步 {count} 項離線變更',
 		'core.layout.syncFailed': '有部分變更同步失敗（等待重試）',
+		'core.layout.broadcastBanner': '實況模式中',
 		'core.header.openMenu': '開啟選單',
 		'core.header.searchPlaceholder': '搜尋',
 		'core.header.searching': '搜尋中...',
@@ -283,6 +365,8 @@ export const core: Record<Locale, MessageDict> = {
 		'core.docs.loading': '正在載入 API 文件…',
 		'core.docs.noscriptPrefix': '檢視 API 文件需要 JavaScript。規格 JSON 可從',
 		'core.docs.noscriptSuffix': '取得。',
+		'core.docs.backToApp': '返回應用程式',
+		'core.docs.backToTop': '返回首頁',
 		'core.lazyEditor.placeholder': '寫點什麼吧...',
 		'core.lazyEditor.hint': 'Enter 換行 · Ctrl+Enter 儲存'
 	},
@@ -318,10 +402,28 @@ export const core: Record<Locale, MessageDict> = {
 		'core.sidebar.waveSound': 'Wave Sound',
 		'core.sidebar.signOut': '退出登录',
 		'core.sidebar.signIn': '登录',
+		'core.sidebar.rightSidebarAria': '侧边栏小部件',
+		'core.sidebar.streakTitle': '连续登录',
+		'core.sidebar.streakDays': '{count} 天',
+		'core.sidebar.heatmapTitle': '活动',
+		'core.sidebar.heatmapAria': '最近 {days} 天的活动（创建或更新的笔记数）',
+		'core.sidebar.heatmapTotal': '最近 {days} 天：{count} 条',
+		'core.sidebar.clockTitle': '当前时间',
+
+		// Wave Sound（环境音）
+		'core.waveSound.soundLabel': '音源',
+		'core.waveSound.volumeLabel': '音量',
+		'core.waveSound.soundWave': '海浪',
+		'core.waveSound.soundRain': '雨',
+		'core.waveSound.soundFire': '篝火',
+		'core.waveSound.soundWind': '风',
+		'core.waveSound.settingsAria': 'Wave Sound 设置',
+		'core.waveSound.close': '关闭',
 		'core.layout.createNote': '新建笔记',
 		'core.layout.loading': '加载中',
 		'core.layout.syncSuccess': '已同步 {count} 项离线更改',
 		'core.layout.syncFailed': '有部分更改同步失败（等待重试）',
+		'core.layout.broadcastBanner': '直播模式中',
 		'core.header.openMenu': '打开菜单',
 		'core.header.searchPlaceholder': '搜索',
 		'core.header.searching': '搜索中...',
@@ -345,6 +447,8 @@ export const core: Record<Locale, MessageDict> = {
 		'core.docs.loading': '正在加载 API 文档…',
 		'core.docs.noscriptPrefix': '查看 API 文档需要 JavaScript。规范 JSON 可从',
 		'core.docs.noscriptSuffix': '获取。',
+		'core.docs.backToApp': '返回应用',
+		'core.docs.backToTop': '返回首页',
 		'core.lazyEditor.placeholder': '写点什么吧...',
 		'core.lazyEditor.hint': 'Enter 换行 · Ctrl+Enter 保存'
 	},
@@ -380,11 +484,30 @@ export const core: Record<Locale, MessageDict> = {
 		'core.sidebar.waveSound': 'Wave Sound',
 		'core.sidebar.signOut': 'Cerrar sesión',
 		'core.sidebar.signIn': 'Iniciar sesión',
+		'core.sidebar.rightSidebarAria': 'Widgets de la barra lateral',
+		'core.sidebar.streakTitle': 'Racha de inicio de sesión',
+		'core.sidebar.streakDays': '{count} días',
+		'core.sidebar.heatmapTitle': 'Actividad',
+		'core.sidebar.heatmapAria':
+			'Actividad de los últimos {days} días: notas creadas o actualizadas',
+		'core.sidebar.heatmapTotal': 'Últimos {days} días: {count} notas',
+		'core.sidebar.clockTitle': 'Hora actual',
+
+		// Wave Sound (sonido ambiente)
+		'core.waveSound.soundLabel': 'Sonido',
+		'core.waveSound.volumeLabel': 'Volumen',
+		'core.waveSound.soundWave': 'Olas',
+		'core.waveSound.soundRain': 'Lluvia',
+		'core.waveSound.soundFire': 'Fogata',
+		'core.waveSound.soundWind': 'Viento',
+		'core.waveSound.settingsAria': 'Ajustes de Wave Sound',
+		'core.waveSound.close': 'Cerrar',
 		'core.layout.createNote': 'Crear nota',
 		'core.layout.loading': 'Cargando',
 		'core.layout.syncSuccess': 'Se sincronizaron {count} cambios sin conexión',
 		'core.layout.syncFailed':
 			'Algunos cambios no se pudieron sincronizar (esperando para reintentar)',
+		'core.layout.broadcastBanner': 'Modo transmisión activo',
 		'core.header.openMenu': 'Abrir menú',
 		'core.header.searchPlaceholder': 'Buscar',
 		'core.header.searching': 'Buscando...',
@@ -412,6 +535,8 @@ export const core: Record<Locale, MessageDict> = {
 		'core.docs.noscriptPrefix':
 			'Para ver la documentación de la API se necesita JavaScript. Puedes obtener el JSON de la especificación desde',
 		'core.docs.noscriptSuffix': '.',
+		'core.docs.backToApp': 'Volver a la app',
+		'core.docs.backToTop': 'Volver al inicio',
 		'core.lazyEditor.placeholder': 'Escribe algo...',
 		'core.lazyEditor.hint': 'Enter para salto de línea · Ctrl+Enter para guardar'
 	}

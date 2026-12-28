@@ -45,6 +45,11 @@ describe('extractWikiLinks', () => {
     `;
 		expect(extractWikiLinks(content)).toEqual(['Multi-line Link', 'Down Here']);
 	});
+
+	it('should strip the alias after | from wiki links', () => {
+		const content = 'Alias [[Page Title|表示名]] and normal [[Other]].';
+		expect(extractWikiLinks(content)).toEqual(['Page Title', 'Other']);
+	});
 });
 
 describe('renderWikiLinks', () => {

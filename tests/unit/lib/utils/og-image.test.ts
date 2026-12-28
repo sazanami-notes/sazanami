@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	buildOgImageElement,
 	normalizeOgImageText,
+	OGP_ICON_PATH,
 	OGP_IMAGE_AUTHOR_MAX,
 	OGP_IMAGE_DESCRIPTION_MAX,
 	OGP_IMAGE_TITLE_MAX
@@ -56,6 +57,21 @@ describe('og-image-layout: 要素ツリー', () => {
 		const el = buildOgImageElement({ title: 'タイトルだけ' });
 		const json = JSON.stringify(el);
 		expect(json).not.toContain('undefined');
+	});
+
+	it('iconSrc を渡すとメインアイコンの img 要素をサイト名の横に出す', () => {
+		const json = JSON.stringify(
+			buildOgImageElement({ title: 'タイトル' }, 'data:image/png;base64,AAA')
+		);
+		expect(json).toContain('"type":"img"');
+		expect(json).toContain('"src":"data:image/png;base64,AAA"');
+		// メインアイコンのパスは static 直下の公式アイコンを指す
+		expect(OGP_ICON_PATH).toBe('/sazanami-icon-H185-dark-512x512.png');
+	});
+
+	it('iconSrc が無ければ img 要素を出さない', () => {
+		const json = JSON.stringify(buildOgImageElement({ title: 'タイトル' }));
+		expect(json).not.toContain('"type":"img"');
 	});
 
 	it('定数が想定範囲内', () => {

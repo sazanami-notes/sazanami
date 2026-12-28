@@ -5,7 +5,7 @@ import { attachments, user as userSchema } from '$lib/server/db/schema';
 import { eq } from 'drizzle-orm';
 import type { RequestEvent } from '@sveltejs/kit';
 import type { User, Session } from 'better-auth';
-import { POST } from '../../src/routes/api/attachments/+server';
+import { GET, POST } from '../../src/routes/api/attachments/+server';
 import fs from 'fs/promises';
 import path from 'path';
 
@@ -258,5 +258,53 @@ describe('POST /api/attachments 容量上限（MEDIA_QUOTA_BYTES）', () => {
 
 		const response = await POST(event as Parameters<typeof POST>[0]);
 		expect(response.status).toBe(201);
+	});
+});
+
+describe('GET /api/attachments（limit/offset のクランプ）', () => {
+	function buildGetEvent(query: string) {
+		const request = new Request(`http://localhost/api/attachments${query}`, { method: 'GET' });
+		return {
+			request,
+			url: new URL(request.url),
+			locals: { user: mockSession.user, session: mockSession.session }
+		} as unknown as RequestEvent;
+	}
+
+	beforeEach(async () => {
+		await db.delete(attachments).where(eq(attachments.userId, testUser.id));
+		mockAuth.api.getSession.mockResolvedValue(mockSession);
+		for (let i = 0; i < 3; i++) {
+			await db.insert(attachments).values({
+				id: ulid(),
+				userId: testUser.id,
+				fileName: `f${i}.png`,
+				filePath: `/uploads/${ulid()}.png`,
+				mimeType: 'image/png',
+				fileSize: 1,
+				createdAt: new Date(Date.now() + i * 1000)
+			});
+		}
+	});
+
+	it('数値でない limit/offset でも 200 で既定値にフォールバックする', async () => {
+		const response = await GET(buildGetEvent('?limit=abc&offset=xyz') as Parameters<typeof GET>[0]);
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as unknown[];
+		expect(body.length).toBe(3);
+	});
+
+	it('負の limit でも 200 で既定値にフォールバックする', async () => {
+		const response = await GET(buildGetEvent('?limit=-5&offset=-1') as Parameters<typeof GET>[0]);
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as unknown[];
+		expect(body.length).toBe(3);
+	});
+
+	it('limit は最大 100 にクランプされる', async () => {
+		const response = await GET(buildGetEvent('?limit=99999') as Parameters<typeof GET>[0]);
+		expect(response.status).toBe(200);
+		const body = (await response.json()) as unknown[];
+		expect(body.length).toBe(3);
 	});
 });

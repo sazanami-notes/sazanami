@@ -181,13 +181,15 @@ describe('メールアドレス確認（requireEmailVerification）', () => {
 		expect(signInRes.headers.get('set-cookie')).toContain('better-auth.session_token');
 	});
 
-	it('ゲストログイン（guest_*@sazanami.local）は確認メール不要でサインインできる', async () => {
+	it('旧ゲスト形式（guest_*@sazanami.local）は既存アカウント互換として確認済みで扱われる', async () => {
+		// 新規のゲスト登録は廃止済み。過去に作られた @sazanami.local の既存アカウントが
+		// 確認メール不要・確認済み扱いのまま動くことを保証する互換テスト。
 		const guestId = `guest_${ulid().toLowerCase()}`;
 		const email = track(`${guestId}@sazanami.local`);
 		const password = 'guest-password-12345';
 
 		const signUpRes = await postJson('/sign-up/email', {
-			name: `ゲスト (${guestId.slice(6, 12)})`,
+			name: guestId,
 			email,
 			password,
 			callbackURL: '/home'

@@ -60,8 +60,12 @@ export const extractWikiLinks = (content: string | null | undefined): string[] =
 	const regex = /\\?\[\\?\[(.*?)\\?\]\\?\]/g;
 	const matches = [...content.matchAll(regex)];
 	if (!matches.length) return [];
-	// グループ1 (タイトル部分) を抽出
-	return matches.map((match) => match[1]);
+	// グループ1 (タイトル部分) を抽出（[[タイトル|表示名]] の | 以降は表示名なので除く）
+	return matches.map((match) => {
+		const raw = match[1];
+		const pipe = raw.indexOf('|');
+		return pipe === -1 ? raw : raw.slice(0, pipe).trim();
+	});
 };
 
 /** 公開ページなど、アプリ内と異なる見せ方でWikiLinkを描画する時のオプション */

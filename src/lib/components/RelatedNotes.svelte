@@ -32,14 +32,14 @@
 </script>
 
 {#if loading}
-	<div class="mt-8 pb-24">
+	<div class="mt-10">
 		<h2 class="text-base-content/60 mb-3 flex items-center gap-2 text-sm font-bold">
 			🧭 {t('note.related.heading')}
 		</h2>
 		<p class="text-base-content/40 text-sm">{t('note.related.searching')}</p>
 	</div>
 {:else if related.length > 0}
-	<div class="mt-8 pb-24">
+	<div class="mt-10">
 		<h2 class="text-base-content/60 mb-3 flex items-center gap-2 text-sm font-bold">
 			🧭 {t('note.related.heading')}
 			<span class="text-base-content/40 font-normal">{related.length}</span>
@@ -47,7 +47,7 @@
 		<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
 			{#each related as item (item.id)}
 				<div class="relative">
-					<MemoCard note={item} linkToDetail={true} />
+					<MemoCard note={item} linkToDetail={true} flat />
 					<span
 						class="badge badge-sm bg-base-200/90 absolute top-2 right-2 border-0 font-mono"
 						title={t('note.related.similarityTitle')}

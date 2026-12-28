@@ -5,6 +5,7 @@ import { redirect } from '@sveltejs/kit';
 import { db } from '$lib/server/db/connection';
 import { userSettings, themes } from '$lib/server/db/schema';
 import { DEFAULT_FONT, normalizeFontSetting } from '$lib/utils/font';
+import { buildCanonicalUrl } from '$lib/utils/structured-data';
 import { eq } from 'drizzle-orm';
 
 export const load: LayoutServerLoad = async ({ request, url, cookies }) => {
@@ -47,6 +48,9 @@ export const load: LayoutServerLoad = async ({ request, url, cookies }) => {
 
 	return {
 		locale,
+		// 公開ページだけ canonical URL を出す（認証ページは null）。
+		// クエリは含めず pathname のみ（末尾スラッシュなし）。
+		canonicalUrl: buildCanonicalUrl(url.origin, url.pathname),
 		session: sessionData?.session || null,
 		user: sessionData?.user || null,
 		userThemes,

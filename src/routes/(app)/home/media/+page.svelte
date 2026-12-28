@@ -62,11 +62,15 @@
 		});
 	}
 
+	// 添付の filePath は環境によって "/uploads/x" や "uploads/x" 形式になるため、
+	// 先頭スラッシュを補って絶対パス/URLに揃える
+	function publicAttachmentUrl(filePath: string): string {
+		if (filePath.startsWith('http')) return filePath;
+		return `/${filePath.replace(/^\/+/, '')}`;
+	}
 	// URLをクリップボードにコピー
 	async function copyUrl(attachment: (typeof attachments)[number]) {
-		const url = attachment.filePath.startsWith('http')
-			? attachment.filePath
-			: `${location.origin}${attachment.filePath}`;
+		const url = `${location.origin}${publicAttachmentUrl(attachment.filePath)}`;
 		await navigator.clipboard.writeText(url);
 		copiedId = attachment.id;
 		setTimeout(() => {
@@ -76,9 +80,7 @@
 
 	// Markdown 形式でURLをコピー
 	async function copyMarkdown(attachment: (typeof attachments)[number]) {
-		const url = attachment.filePath.startsWith('http')
-			? attachment.filePath
-			: `${location.origin}${attachment.filePath}`;
+		const url = `${location.origin}${publicAttachmentUrl(attachment.filePath)}`;
 		const md = `![${attachment.fileName}](${url})`;
 		await navigator.clipboard.writeText(md);
 		copiedId = attachment.id + '_md';
@@ -372,7 +374,7 @@
 						<div class="bg-base-300 relative aspect-square overflow-hidden">
 							{#if item.mimeType.startsWith('image/')}
 								<img
-									src={item.filePath.startsWith('http') ? item.filePath : item.filePath}
+									src={publicAttachmentUrl(item.filePath)}
 									alt={item.fileName}
 									class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
 									loading="lazy"

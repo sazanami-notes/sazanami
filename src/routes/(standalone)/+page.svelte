@@ -2,11 +2,64 @@
 	import { page } from '$app/state';
 	import { ogLocale } from '$lib/i18n';
 	import { currentLocale, t } from '$lib/i18n/t.svelte';
+	import {
+		buildSoftwareApplicationJsonLd,
+		buildWebSiteJsonLd,
+		jsonLdScriptTag
+	} from '$lib/utils/structured-data';
 
 	// ランディングページのOGP。画像は既定のブランド画像を使う。
 	const description = $derived(t('auth.landing.description'));
 	const origin = $derived(page.url.origin);
 	const image = $derived(`${origin}/ogp-default.png`);
+	const siteUrl = $derived(`${origin}/`);
+
+	// 構造化データ: WebSite と、無料のWebアプリであることを示す SoftwareApplication。
+	const websiteJsonLd = $derived(
+		buildWebSiteJsonLd({
+			name: 'Sazanami',
+			url: siteUrl,
+			description,
+			inLanguage: currentLocale()
+		})
+	);
+	const softwareApplicationJsonLd = $derived(
+		buildSoftwareApplicationJsonLd({
+			name: 'Sazanami',
+			description,
+			url: siteUrl
+		})
+	);
+
+	// FAQ。表示と FAQPage 構造化データで同じ文言を使う。
+	const faqItems = $derived([
+		{ question: t('auth.landing.faqFreeQ'), answer: t('auth.landing.faqFreeA') },
+		{ question: t('auth.landing.faqMarkdownQ'), answer: t('auth.landing.faqMarkdownA') },
+		{ question: t('auth.landing.faqCompareQ'), answer: t('auth.landing.faqCompareA') },
+		{ question: t('auth.landing.faqPublicQ'), answer: t('auth.landing.faqPublicA') },
+		{ question: t('auth.landing.faqAiQ'), answer: t('auth.landing.faqAiA') },
+		{ question: t('auth.landing.faqExportQ'), answer: t('auth.landing.faqExportA') }
+	]);
+
+	// FAQPage JSON-LD。`<` をエスケープして script タグを閉じられないようにする。
+	const faqJsonLd = $derived(
+		JSON.stringify({
+			'@context': 'https://schema.org',
+			'@type': 'FAQPage',
+			mainEntity: faqItems.map((item) => ({
+				'@type': 'Question',
+				name: item.question,
+				acceptedAnswer: { '@type': 'Answer', text: item.answer }
+			}))
+		}).replace(/</g, '\\u003c')
+	);
+
+	// svelte:head に {@html} で差し込む script タグ全文。
+	// ソース中に script タグの開始・終了を直書きすると ESLint の Svelte パーサが
+	// コンポーネントの script ブロックと誤認するため、文字列を分割して組み立てる。
+	const faqJsonLdScript = $derived(
+		`<scr${'ipt'} type="application/ld+json">${faqJsonLd}</scr${'ipt'}>`
+	);
 </script>
 
 <svelte:head>
@@ -28,6 +81,15 @@
 	<meta name="twitter:title" content="Sazanami" />
 	<meta name="twitter:description" content={description} />
 	<meta name="twitter:image" content={image} />
+
+	<!-- 構造化データ: WebSite / SoftwareApplication -->
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+	{@html jsonLdScriptTag(websiteJsonLd)}
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+	{@html jsonLdScriptTag(softwareApplicationJsonLd)}
+	<!-- FAQPage 構造化データ（表示と同じ文言を i18n から生成） -->
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+	{@html faqJsonLdScript}
 </svelte:head>
 
 <div class="bg-base-100 flex min-h-screen flex-col items-center">
@@ -51,22 +113,13 @@
 		<div class="hero-content relative z-10">
 			<div class="max-w-xl">
 				<div class="mb-6 flex justify-center">
-					<div
-						class="bg-primary flex h-20 w-20 rotate-12 transform items-center justify-center rounded-2xl shadow-lg"
-					>
-						<svg
-							xmlns="http://www.w3.org/2000/svg"
-							height="48"
-							viewBox="0 0 24 24"
-							width="48"
-							fill="white"
-						>
-							<path d="M0 0h24v24H0V0z" fill="none" />
-							<path
-								d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 15.5L6.5 13l1.41-1.41L11 14.67l6.09-6.09L18.5 10 11 17.5z"
-							/>
-						</svg>
-					</div>
+					<img
+						src="/sazanami-icon-H185-dark-192x192.png"
+						alt=""
+						width="80"
+						height="80"
+						class="h-20 w-20 drop-shadow-lg"
+					/>
 				</div>
 				<h1 class="mb-4 text-6xl font-extrabold tracking-tight">Sazanami</h1>
 				<p class="text-base-content/70 mb-8 text-2xl">
@@ -118,13 +171,13 @@
 								fill="currentColor"
 							>
 								<path d="M0 0h24v24H0z" fill="none" /><path
-									d="M19.35 10.04C18.67 6.59 15.64 4 12 4 9.11 4 6.6 5.64 5.35 8.04 2.34 8.36 0 10.91 0 14c0 3.31 2.69 6 6 6h13c2.76 0 5-2.24 5-5 0-2.64-2.05-4.78-4.65-4.96zM19 18H6c-2.21 0-4-1.79-4-4 0-2.05 1.53-3.76 3.56-3.97l1.07-.11.5-.95C8.08 7.14 9.94 6 12 6c2.62 0 4.88 1.86 5.39 4.43l.3 1.5 1.53.11c1.56.1 2.78 1.41 2.78 2.96 0 1.65-1.35 3-3 3z"
+									d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"
 								/>
 							</svg>
 						</div>
-						<h3 class="card-title text-xl">{t('auth.landing.featureSyncTitle')}</h3>
+						<h3 class="card-title text-xl">{t('auth.landing.featureLinksTitle')}</h3>
 						<p class="text-base-content/70">
-							{t('auth.landing.featureSyncBody')}
+							{t('auth.landing.featureLinksBody')}
 						</p>
 					</div>
 				</div>
@@ -141,13 +194,13 @@
 								fill="currentColor"
 							>
 								<path d="M0 0h24v24H0z" fill="none" /><path
-									d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9c.83 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c2.76 0 5-2.24 5-5 0-4.42-4.03-8-9-8zm-5.5 9c-.83 0-1.5-.67-1.5-1.5S5.67 9 6.5 9 8 9.67 8 10.5 7.33 12 6.5 12zm3-4C8.67 8 8 7.33 8 6.5S8.67 5 9.5 5s1.5.67 1.5 1.5S10.33 8 9.5 8zm5 0c-.83 0-1.5-.67-1.5-1.5S13.67 5 14.5 5s1.5.67 1.5 1.5S15.33 8 14.5 8zm3 4c-.83 0-1.5-.67-1.5-1.5S16.67 9 17.5 9s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"
+									d="M17.63 5.84C17.27 5.33 16.67 5 16 5L5 5.01C3.9 5.01 3 5.9 3 7v10c0 1.1.9 1.99 2 1.99L16 19c.67 0 1.27-.33 1.63-.84L22 12l-4.37-6.16zM16 17H5V7h11l3.55 5L16 17z"
 								/>
 							</svg>
 						</div>
-						<h3 class="card-title text-xl">{t('auth.landing.featureThemesTitle')}</h3>
+						<h3 class="card-title text-xl">{t('auth.landing.featureTagsTitle')}</h3>
 						<p class="text-base-content/70">
-							{t('auth.landing.featureThemesBody')}
+							{t('auth.landing.featureTagsBody')}
 						</p>
 					</div>
 				</div>
@@ -164,7 +217,7 @@
 								fill="currentColor"
 							>
 								<path d="M0 0h24v24H0z" fill="none" /><path
-									d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zM7 10h10V7H7v3zm0 4h10v-3H7v3zm0 3h10v-3H7v3z"
+									d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"
 								/>
 							</svg>
 						</div>
@@ -187,7 +240,7 @@
 								fill="currentColor"
 							>
 								<path d="M0 0h24v24H0z" fill="none" /><path
-									d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"
+									d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"
 								/>
 							</svg>
 						</div>
@@ -197,6 +250,41 @@
 						</p>
 					</div>
 				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- FAQ Section -->
+	<section class="bg-base-100 w-full px-4 py-20" aria-labelledby="landing-faq-heading">
+		<div class="mx-auto max-w-4xl">
+			<h2 id="landing-faq-heading" class="mb-4 text-center text-3xl font-bold">
+				{t('auth.landing.faqHeading')}
+			</h2>
+			<p class="text-base-content/60 mb-12 text-center">{t('auth.landing.faqIntro')}</p>
+			<div class="space-y-4">
+				{#each faqItems as item (item.question)}
+					<details class="card bg-base-100 border-base-300 border shadow-sm">
+						<summary
+							class="flex cursor-pointer list-none items-start justify-between gap-4 p-5 text-left"
+						>
+							<span class="min-w-0 flex-1 font-bold">{item.question}</span>
+							<svg
+								xmlns="http://www.w3.org/2000/svg"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								stroke-width="2"
+								class="faq-chevron mt-0.5 h-5 w-5 shrink-0 opacity-60 transition-transform"
+								aria-hidden="true"
+							>
+								<path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+							</svg>
+						</summary>
+						<p class="text-base-content/70 px-5 pb-5 text-sm leading-relaxed">
+							{item.answer}
+						</p>
+					</details>
+				{/each}
 			</div>
 		</div>
 	</section>
@@ -234,5 +322,14 @@
 	}
 	.animate-ripple {
 		animation: ripple 3s infinite linear;
+	}
+	details > summary {
+		list-style: none;
+	}
+	details > summary::-webkit-details-marker {
+		display: none;
+	}
+	details[open] .faq-chevron {
+		transform: rotate(180deg);
 	}
 </style>

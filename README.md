@@ -38,7 +38,7 @@ Sazanami（さざなみ）は「Markdownで書けるScrapbox」を基本コン�
 - **エクスポート / インポート**: Sazanami 形式（JSON）と Obsidian 形式（zip）。
 - **テーマと表示言語**: ライト / ダーク（Sazanami Days・Sazanami Night）とテーマエディタ、日本語 / English の UI 切替。
 - **PWA・オフライン対応**: インストール可能。オフライン中の保存は接続回復後に同期します。
-- **認証**: ゲスト、メール + パスワード、マジックリンク、Google / Discord、パスキー、2要素認証。
+- **認証**: メール + パスワード、マジックリンク、Google / Discord、パスキー、2要素認証。
 - **通知**: 公開時の Discord Webhook 通知（ユーザーごとに設定可能）、配信モード（Streamer Mode）。
 - **公開 API v1 と MCP**: 個人アクセストークンでノートの読み書き・検索・エクスポートができます。
 

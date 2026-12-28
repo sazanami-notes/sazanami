@@ -2,6 +2,8 @@
 	import Header from '$lib/components/Header.svelte';
 	import Footer from '$lib/components/Footer.svelte';
 	import LangButton from '$lib/components/LangButton.svelte';
+	import RightSidebar from '$lib/components/RightSidebar.svelte';
+	import type { SidebarActivity } from '$lib/utils/right-sidebar';
 	import { t } from '$lib/i18n/t.svelte';
 	import type { LayoutData } from './$types';
 	import { invalidateAll, goto } from '$app/navigation';
@@ -11,6 +13,15 @@
 	import { browser } from '$app/environment';
 	import { isDarkModeFor, resolveThemeName } from '$lib/utils/theme';
 	import { normalizeFontSetting } from '$lib/utils/font';
+	import {
+		DEFAULT_WAVE_SOUND_ID,
+		DEFAULT_WAVE_SOUND_VOLUME,
+		WAVE_SOUNDS,
+		loadWaveSoundSettings,
+		resolveWaveSound,
+		saveWaveSoundSettings,
+		waveSoundVolumeToGain
+	} from '$lib/utils/wave-sound';
 
 	// サイドバーのナビゲーション定義（アイコンはHeroicons outline 24x24 のパス）
 	const navMain = $derived([
@@ -83,12 +94,39 @@
 
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
+	// 右サイドバーのデータ。通常は (app)/+layout.server.ts の sidebar。
+	// /home/activity だけは重複取得を避け、ページの activity から組み立てる。
+	const sidebarData = $derived.by<SidebarActivity | null>(() => {
+		if (data.sidebar) return data.sidebar;
+		const activity = (
+			$page.data as {
+				activity?: Partial<SidebarActivity>;
+			}
+		).activity;
+		if (activity?.today && activity.streak) {
+			return {
+				today: activity.today,
+				dailyCounts: activity.dailyCounts ?? {},
+				streak: activity.streak
+			};
+		}
+		return null;
+	});
+
 	let drawerChecked = $state(false);
-	let waveSoundEnabled = $state(false);
 	let audioElement = $state<HTMLAudioElement>();
+	// Wave Sound（環境音）の設定。localStorage に保存し、SSR では既定値のまま描画する
+	let waveSoundEnabled = $state(false);
+	let waveSoundId = $state(DEFAULT_WAVE_SOUND_ID);
+	let waveSoundVolume = $state(DEFAULT_WAVE_SOUND_VOLUME);
+	// 復元が終わるまでは保存しない（既定値で保存済みの設定を上書きしないため）
+	let waveSoundLoaded = $state(false);
+	let waveSoundDialog = $state<HTMLDialogElement>();
+	const currentWaveSound = $derived(resolveWaveSound(waveSoundId));
 
 	// テーマモード切替で「保存を待たずに」色を変えるための元値。
 	// 実際のテーマ適用はルートレイアウト（+layout.svelte）が持つ。
+	const broadcastMode = $derived(Boolean(data.settings?.broadcastMode));
 	const themeMode = $derived(data.settings?.themeMode || 'system');
 	const lightThemeId = $derived(data.settings?.lightThemeId || 'sazanami-days');
 	const darkThemeId = $derived(data.settings?.darkThemeId || 'sazanami-night');
@@ -154,17 +192,74 @@
 		};
 	});
 
+	// Wave Sound の設定（音源・音量・ON/OFF）を localStorage から復元する。
+	// サイドバーの折りたたみと同じく、ハイドレーション後に反映する（SSR では既定値）
 	$effect(() => {
-		if (audioElement) {
-			if (waveSoundEnabled) {
-				audioElement.play().catch((e) => {
-					console.error('Failed to play wave sound:', e);
-				});
-			} else {
-				audioElement.pause();
-			}
+		if (!browser) return;
+		const saved = loadWaveSoundSettings();
+		waveSoundId = saved.soundId;
+		waveSoundVolume = saved.volume;
+		waveSoundEnabled = saved.enabled;
+		waveSoundLoaded = true;
+	});
+
+	// 変更を localStorage に保存する（復元前に既定値で上書きしない）
+	$effect(() => {
+		if (!browser || !waveSoundLoaded) return;
+		saveWaveSoundSettings({
+			enabled: waveSoundEnabled,
+			soundId: waveSoundId,
+			volume: waveSoundVolume
+		});
+	});
+
+	// 自動再生がブロックされた時（リロード直後など）は、最初の操作で再生をやり直す
+	let waveResumeBound = false;
+	function resumeWaveSoundOnGesture() {
+		if (waveResumeBound) return;
+		waveResumeBound = true;
+		const retry = () => {
+			waveResumeBound = false;
+			document.removeEventListener('pointerdown', retry);
+			document.removeEventListener('keydown', retry);
+			if (waveSoundEnabled) audioElement?.play().catch(() => {});
+		};
+		document.addEventListener('pointerdown', retry);
+		document.addEventListener('keydown', retry);
+	}
+
+	function playWaveSound() {
+		const audio = audioElement;
+		if (!audio) return;
+		const played = audio.play();
+		played?.catch(() => {
+			// ユーザー操作が無いと再生できないのは仕様（故障ではない）→ 操作時に再試行する
+			resumeWaveSoundOnGesture();
+		});
+	}
+
+	// 音源の切り替え・音量・再生/停止を <audio> に反映する
+	$effect(() => {
+		const audio = audioElement;
+		if (!audio) return;
+		const sound = currentWaveSound;
+		const enabled = waveSoundEnabled;
+		audio.volume = waveSoundVolumeToGain(waveSoundVolume);
+		// 再生前に音源を確実に切り替える（マークアップの src 属性も同じ値に更新される）
+		if (audio.getAttribute('src') !== sound.src) audio.setAttribute('src', sound.src);
+		if (enabled) {
+			playWaveSound();
+		} else {
+			audio.pause();
 		}
 	});
+
+	function openWaveSoundPanel() {
+		const dialog = waveSoundDialog;
+		if (!dialog) return;
+		if (typeof dialog.showModal === 'function') dialog.showModal();
+		else dialog.setAttribute('open', '');
+	}
 
 	// モード変更時にサーバーへ保存
 	async function handleModeChange(e: Event) {
@@ -219,23 +314,48 @@
 
 <div class="drawer lg:drawer-open">
 	<input id="main-menu-drawer" type="checkbox" class="drawer-toggle" bind:checked={drawerChecked} />
-	<div class="drawer-content bg-base-300 flex min-h-screen flex-col items-center">
-		<div class="bg-base-100 relative flex h-[100dvh] w-full flex-col shadow-xl lg:max-w-4xl">
-			<Header user={data.user} />
+	<div class="drawer-content bg-base-100 flex h-[100dvh] w-full flex-col items-center">
+		{#if broadcastMode}
+			<div
+				class="bg-primary text-primary-content sticky top-0 z-20 flex h-7 w-full shrink-0 items-center justify-center gap-1.5 px-3 text-xs font-bold"
+				data-testid="broadcast-banner"
+			>
+				<span
+					class="bg-primary-content h-2 w-2 shrink-0 animate-pulse rounded-full motion-reduce:animate-none"
+					aria-hidden="true"
+				></span>
+				<span class="truncate">{t('core.layout.broadcastBanner')}</span>
+			</div>
+		{/if}
+		<div class="flex min-h-0 w-full flex-1 justify-center">
+			<div class="bg-base-100 relative flex h-full min-h-0 w-full flex-col lg:max-w-3xl">
+				<Header user={data.user} />
 
-			<main class="relative w-full flex-grow overflow-y-auto">
-				{@render children()}
-			</main>
+				<main class="relative w-full flex-grow overflow-y-auto">
+					{@render children()}
+				</main>
 
-			{#if syncToast}
-				<div class="toast toast-top toast-center z-50" role="status" aria-live="polite">
-					<div class="alert alert-success shadow-lg">
-						<span>{syncToast}</span>
+				{#if syncToast}
+					<div class="toast toast-top toast-center z-50" role="status" aria-live="polite">
+						<div class="alert alert-success shadow-lg">
+							<span>{syncToast}</span>
+						</div>
 					</div>
-				</div>
-			{/if}
+				{/if}
 
-			<Footer />
+				<Footer />
+			</div>
+
+			<!-- 右サイドバー（広いデスクトップのみ・3カラム目） -->
+			{#if data.user && sidebarData}
+				<aside
+					class="bg-base-200 border-base-200 hidden h-full w-56 shrink-0 flex-col overflow-y-auto border-l p-3 xl:flex 2xl:w-64"
+					aria-label={t('core.sidebar.rightSidebarAria')}
+					data-testid="right-sidebar"
+				>
+					<RightSidebar data={sidebarData} />
+				</aside>
+			{/if}
 		</div>
 	</div>
 	<div class="drawer-side z-30">
@@ -293,6 +413,7 @@
 							class="justify-start font-bold {navItemClass}"
 							class:menu-active={$page.url.pathname === item.href}
 							title={item.label}
+							onclick={() => (drawerChecked = false)}
 						>
 							<svg
 								xmlns="http://www.w3.org/2000/svg"
@@ -317,6 +438,7 @@
 							class="justify-start font-bold {navItemClass}"
 							class:menu-active={item.match($page.url.pathname)}
 							title={item.label}
+							onclick={() => (drawerChecked = false)}
 						>
 							<svg
 								xmlns="http://www.w3.org/2000/svg"
@@ -352,11 +474,35 @@
 					</select>
 				</div>
 			</li>
-			<li class="mt-4 {sidebarCollapsed ? 'lg:hidden' : ''}">
-				<div class="flex items-center justify-between p-0">
-					<span class="label-text">{t('core.sidebar.waveSound')}</span>
-					<input type="checkbox" class="toggle toggle-sm" bind:checked={waveSoundEnabled} />
-				</div>
+			<li class="mt-4 {sidebarCollapsed ? 'lg:hidden' : ''}" data-testid="wave-sound-controls">
+				{@render waveSoundControls('sidebar')}
+			</li>
+			<!-- 折りたたみ時（PCのみ）はアイコンだけ出し、押すと設定パネルを開く -->
+			<li class="mt-4 {sidebarCollapsed ? 'hidden lg:flex lg:justify-center' : 'hidden'}">
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm btn-square {waveSoundEnabled ? 'text-primary' : ''}"
+					title={t('core.waveSound.settingsAria')}
+					aria-label={t('core.waveSound.settingsAria')}
+					onclick={openWaveSoundPanel}
+					data-testid="wave-sound-open"
+				>
+					<svg
+						xmlns="http://www.w3.org/2000/svg"
+						fill="none"
+						viewBox="0 0 24 24"
+						stroke-width="1.5"
+						stroke="currentColor"
+						class="h-5 w-5 shrink-0"
+						aria-hidden="true"
+					>
+						<path
+							stroke-linecap="round"
+							stroke-linejoin="round"
+							d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"
+						/>
+					</svg>
+				</button>
 			</li>
 			<li class="mt-4 {sidebarCollapsed ? 'lg:flex lg:flex-row lg:justify-center' : ''}">
 				{#if data.session}
@@ -398,4 +544,84 @@
 	</div>
 </div>
 
-<audio bind:this={audioElement} src="/sazanami-loop.mp3" loop></audio>
+{#snippet waveSoundControls(prefix: string)}
+	<!-- DaisyUI の .menu は li > * に align-items:center を当てるので items-stretch で打ち消す -->
+	<div class="flex flex-col items-stretch gap-2">
+		<div class="flex w-full items-center justify-between gap-2 p-0">
+			<label class="label-text cursor-pointer" for="{prefix}-wave-sound-enabled"
+				>{t('core.sidebar.waveSound')}</label
+			>
+			<input
+				id="{prefix}-wave-sound-enabled"
+				type="checkbox"
+				class="toggle toggle-sm"
+				bind:checked={waveSoundEnabled}
+				data-testid="wave-sound-toggle"
+			/>
+		</div>
+		<select
+			id="{prefix}-wave-sound-source"
+			class="select select-bordered select-sm w-full"
+			aria-label={t('core.waveSound.soundLabel')}
+			bind:value={waveSoundId}
+			data-testid="wave-sound-select"
+		>
+			{#each WAVE_SOUNDS as sound (sound.id)}
+				<option value={sound.id}>{t(sound.labelKey)}</option>
+			{/each}
+		</select>
+		<div class="flex items-center gap-2">
+			<svg
+				xmlns="http://www.w3.org/2000/svg"
+				fill="none"
+				viewBox="0 0 24 24"
+				stroke-width="1.5"
+				stroke="currentColor"
+				class="h-4 w-4 shrink-0 opacity-70"
+				aria-hidden="true"
+			>
+				<path
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"
+				/>
+			</svg>
+			<input
+				id="{prefix}-wave-sound-volume"
+				type="range"
+				min="0"
+				max="100"
+				step="1"
+				class="range range-xs flex-1"
+				aria-label={t('core.waveSound.volumeLabel')}
+				bind:value={waveSoundVolume}
+				data-testid="wave-sound-volume"
+			/>
+			<span class="w-9 text-right text-xs tabular-nums" data-testid="wave-sound-volume-value"
+				>{waveSoundVolume}%</span
+			>
+		</div>
+	</div>
+{/snippet}
+
+<!-- 折りたたみ時の Wave Sound 設定パネル（モーダル） -->
+<dialog
+	bind:this={waveSoundDialog}
+	class="modal modal-bottom sm:modal-middle"
+	aria-label={t('core.waveSound.settingsAria')}
+>
+	<div class="modal-box max-w-sm">
+		<h3 class="mb-3 text-lg font-bold">{t('core.sidebar.waveSound')}</h3>
+		{@render waveSoundControls('dialog')}
+		<div class="modal-action">
+			<form method="dialog">
+				<button class="btn btn-sm">{t('core.waveSound.close')}</button>
+			</form>
+		</div>
+	</div>
+	<form method="dialog" class="modal-backdrop">
+		<button>{t('core.waveSound.close')}</button>
+	</form>
+</dialog>
+
+<audio bind:this={audioElement} src={currentWaveSound.src} loop></audio>

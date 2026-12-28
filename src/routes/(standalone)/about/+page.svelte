@@ -47,10 +47,13 @@
 				class="flex shrink-0 items-center gap-2 font-bold tracking-tight"
 				aria-label={t('auth.common.homeAria')}
 			>
-				<span
-					class="bg-primary text-primary-content flex h-7 w-7 items-center justify-center rounded-lg text-sm font-extrabold"
-					aria-hidden="true">S</span
-				>
+				<img
+					src="/sazanami-icon-H185-dark-192x192.png"
+					alt=""
+					width="56"
+					height="56"
+					class="h-7 w-7 shrink-0"
+				/>
 				<span>Sazanami</span>
 			</a>
 			<a href="/login" class="btn btn-ghost btn-sm shrink-0">{t('auth.common.login')}</a>

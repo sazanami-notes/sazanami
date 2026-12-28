@@ -71,4 +71,11 @@ describe('ReaderShell', () => {
 		expect(html).toContain('href="/explore"');
 		expect(html).toContain('ユーザーを探す');
 	});
+
+	it('ヘッダーのロゴは Sazanami のメインアイコンを使う（文字だけの仮アイコンにしない）', () => {
+		const html = ssr({ author });
+
+		expect(html).toContain('src="/sazanami-icon-H185-dark-192x192.png"');
+		expect(html).not.toContain('>S</span>');
+	});
 });

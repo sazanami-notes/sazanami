@@ -8,7 +8,8 @@ import { verifyPassword } from 'better-auth/crypto';
 import { env } from '$env/dynamic/private';
 import { db } from '$lib/server/db/connection';
 import { account, user, verification } from '$lib/server/db/auth-schema';
-import { eq, and, desc, like, gt } from 'drizzle-orm';
+import { notes } from '$lib/server/db/schema';
+import { count, eq, and, desc, like, gt } from 'drizzle-orm';
 import { translate } from '$lib/i18n';
 import { localeFromRequest } from '$lib/server/locale';
 import { sendEmailChangeVerificationEmail } from '$lib/server/email';
@@ -29,9 +30,10 @@ export const load: PageServerLoad = async ({ request }) => {
 		throw redirect(302, '/login');
 	}
 
-	const [accounts, freshUser] = await Promise.all([
+	const [accounts, freshUser, noteCountRows] = await Promise.all([
 		db.select().from(account).where(eq(account.userId, sessionData.user.id)),
-		db.select({ email: user.email }).from(user).where(eq(user.id, sessionData.user.id)).limit(1)
+		db.select({ email: user.email }).from(user).where(eq(user.id, sessionData.user.id)).limit(1),
+		db.select({ count: count() }).from(notes).where(eq(notes.userId, sessionData.user.id))
 	]);
 
 	const hasPassword = accounts.some((a) => a.providerId === 'credential');
@@ -40,7 +42,9 @@ export const load: PageServerLoad = async ({ request }) => {
 		// メールアドレスはセッションの cookieCache（最大30分）ではなく DB の最新値を見せる
 		user: freshUser[0] ? { ...sessionData.user, email: freshUser[0].email } : sessionData.user,
 		accounts,
-		hasPassword
+		hasPassword,
+		// 「すべてのノートを削除」の確認画面に出す件数（ゴミ箱・アーカイブも含む全ノート）
+		noteCount: Number(noteCountRows[0]?.count ?? 0)
 	};
 };
 
