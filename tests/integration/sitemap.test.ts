@@ -179,6 +179,7 @@ describe('GET /sitemap.xml', () => {
 		expect(body).toContain(`<loc>${ORIGIN}/about</loc>`);
 		expect(body).toContain(`<loc>${ORIGIN}/terms</loc>`);
 		expect(body).toContain(`<loc>${ORIGIN}/privacy</loc>`);
+		expect(body).toContain(`<loc>${ORIGIN}/docs</loc>`);
 
 		// 非公開・box以外のノートは含めない
 		expect(body).not.toContain(privateNoteId);

@@ -9,6 +9,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.placeholder': '「/」でコマンド、または入力…',
 		'editor.loadFailed': 'エディタの読み込みに失敗しました: {message}',
 		'editor.blockHandle.title': 'ドラッグで移動 / クリックで種類変更',
+		'editor.blockHandle.add': 'ブロックを追加',
 		'editor.common.cancel': 'キャンセル',
 		'editor.common.save': '保存',
 		'editor.common.close': '閉じる',
@@ -38,6 +39,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.slash.divider': '区切り線',
 		'editor.slash.table': '表',
 		'editor.slash.image': '画像',
+		'editor.slash.bookmark': 'ブックマーク',
 
 		// 表の操作バー
 		'editor.table.barAria': '表の操作',
@@ -79,6 +81,8 @@ export const editor: Record<Locale, MessageDict> = {
 
 		// ブックマークチップ
 		'editor.bookmark.title': 'ブックマークとして貼り付ける',
+		'editor.bookmark.urlAria': 'ブックマークするURL',
+		'editor.bookmark.insert': '挿入',
 		'editor.bookmark.action': 'カードにする',
 
 		// 切り出し（ノートコンパイザ）ダイアログ
@@ -116,6 +120,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.placeholder': 'Type “/” for commands, or start writing…',
 		'editor.loadFailed': 'Failed to load the editor: {message}',
 		'editor.blockHandle.title': 'Drag to move / Click to change type',
+		'editor.blockHandle.add': 'Add block',
 		'editor.common.cancel': 'Cancel',
 		'editor.common.save': 'Save',
 		'editor.common.close': 'Close',
@@ -145,6 +150,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.slash.divider': 'Divider',
 		'editor.slash.table': 'Table',
 		'editor.slash.image': 'Image',
+		'editor.slash.bookmark': 'Bookmark',
 
 		// 表の操作バー
 		'editor.table.barAria': 'Table actions',
@@ -186,6 +192,8 @@ export const editor: Record<Locale, MessageDict> = {
 
 		// ブックマークチップ
 		'editor.bookmark.title': 'Attach as bookmark',
+		'editor.bookmark.urlAria': 'URL to bookmark',
+		'editor.bookmark.insert': 'Insert',
 		'editor.bookmark.action': 'Turn into card',
 
 		// 切り出し（ノートコンパイザ）ダイアログ
@@ -221,6 +229,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.placeholder': '‘/’로 명령을 실행하거나 입력하세요…',
 		'editor.loadFailed': '에디터를 불러오지 못했습니다: {message}',
 		'editor.blockHandle.title': '드래그하여 이동 / 클릭하여 유형 변경',
+		'editor.blockHandle.add': '블록 추가',
 		'editor.common.cancel': '취소',
 		'editor.common.save': '저장',
 		'editor.common.close': '닫기',
@@ -244,6 +253,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.slash.divider': '구분선',
 		'editor.slash.table': '표',
 		'editor.slash.image': '이미지',
+		'editor.slash.bookmark': '북마크',
 		'editor.table.barAria': '표 작업',
 		'editor.table.addRowBefore': '위에 행 추가',
 		'editor.table.addRowAfter': '아래에 행 추가',
@@ -277,6 +287,8 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.link.remove': '해제',
 		'editor.link.apply': '적용',
 		'editor.bookmark.title': '북마크로 붙여넣기',
+		'editor.bookmark.urlAria': '북마크할 URL',
+		'editor.bookmark.insert': '삽입',
 		'editor.bookmark.action': '카드로 만들기',
 		'editor.extract.heading': '선택 범위를 노트로 추출',
 		'editor.extract.description': '새 노트를 만들고 원래 위치에 임베드(![[제목]])를 삽입합니다.',
@@ -307,6 +319,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.placeholder': '輸入「/」開啟指令，或直接開始輸入…',
 		'editor.loadFailed': '無法載入編輯器：{message}',
 		'editor.blockHandle.title': '拖曳以移動 / 點擊以變更類型',
+		'editor.blockHandle.add': '新增區塊',
 		'editor.common.cancel': '取消',
 		'editor.common.save': '儲存',
 		'editor.common.close': '關閉',
@@ -330,6 +343,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.slash.divider': '分隔線',
 		'editor.slash.table': '表格',
 		'editor.slash.image': '圖片',
+		'editor.slash.bookmark': '書籤',
 		'editor.table.barAria': '表格操作',
 		'editor.table.addRowBefore': '在上方新增列',
 		'editor.table.addRowAfter': '在下方新增列',
@@ -363,6 +377,8 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.link.remove': '移除',
 		'editor.link.apply': '套用',
 		'editor.bookmark.title': '貼為書籤',
+		'editor.bookmark.urlAria': '要加入書籤的網址',
+		'editor.bookmark.insert': '插入',
 		'editor.bookmark.action': '轉為卡片',
 		'editor.extract.heading': '將選取範圍擷取為筆記',
 		'editor.extract.description': '建立新筆記，並在原本的位置插入嵌入（![[標題]]）。',
@@ -390,6 +406,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.placeholder': '输入“/”使用命令，或直接开始输入…',
 		'editor.loadFailed': '无法加载编辑器：{message}',
 		'editor.blockHandle.title': '拖动以移动 / 点击以更改类型',
+		'editor.blockHandle.add': '添加区块',
 		'editor.common.cancel': '取消',
 		'editor.common.save': '保存',
 		'editor.common.close': '关闭',
@@ -413,6 +430,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.slash.divider': '分隔线',
 		'editor.slash.table': '表格',
 		'editor.slash.image': '图片',
+		'editor.slash.bookmark': '书签',
 		'editor.table.barAria': '表格操作',
 		'editor.table.addRowBefore': '在上方插入行',
 		'editor.table.addRowAfter': '在下方插入行',
@@ -446,6 +464,8 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.link.remove': '移除',
 		'editor.link.apply': '应用',
 		'editor.bookmark.title': '粘贴为书签',
+		'editor.bookmark.urlAria': '要添加书签的网址',
+		'editor.bookmark.insert': '插入',
 		'editor.bookmark.action': '转为卡片',
 		'editor.extract.heading': '将所选内容提取为笔记',
 		'editor.extract.description': '创建新笔记，并在原位置插入嵌入（![[标题]]）。',
@@ -473,6 +493,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.placeholder': 'Escribe “/” para ver los comandos o empieza a escribir…',
 		'editor.loadFailed': 'No se pudo cargar el editor: {message}',
 		'editor.blockHandle.title': 'Arrastra para mover / Haz clic para cambiar el tipo',
+		'editor.blockHandle.add': 'Añadir bloque',
 		'editor.common.cancel': 'Cancelar',
 		'editor.common.save': 'Guardar',
 		'editor.common.close': 'Cerrar',
@@ -496,6 +517,7 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.slash.divider': 'Separador',
 		'editor.slash.table': 'Tabla',
 		'editor.slash.image': 'Imagen',
+		'editor.slash.bookmark': 'Marcador',
 		'editor.table.barAria': 'Acciones de tabla',
 		'editor.table.addRowBefore': 'Insertar fila arriba',
 		'editor.table.addRowAfter': 'Insertar fila abajo',
@@ -529,6 +551,8 @@ export const editor: Record<Locale, MessageDict> = {
 		'editor.link.remove': 'Quitar',
 		'editor.link.apply': 'Aplicar',
 		'editor.bookmark.title': 'Adjuntar como marcador',
+		'editor.bookmark.urlAria': 'URL para marcar',
+		'editor.bookmark.insert': 'Insertar',
 		'editor.bookmark.action': 'Convertir en tarjeta',
 		'editor.extract.heading': 'Extraer la selección a una nota',
 		'editor.extract.description':

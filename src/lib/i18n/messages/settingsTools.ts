@@ -126,6 +126,38 @@ export const settingsTools: Record<Locale, MessageDict> = {
 		'settingsTools.export.resultCounts':
 			'追加 {imported}件 / 更新 {updated}件 / スキップ {skipped}件 / 失敗 {failed}件',
 
+		// Cosense インポート
+		'settingsTools.importCosense.title': 'Cosenseからインポート',
+		'settingsTools.importCosense.desc':
+			'Cosense（旧Scrapbox）のプロジェクトエクスポートJSONをインポートできます。',
+		'settingsTools.importCosense.detail':
+			'インデントはMarkdownのネストリストに、[ページ名] は [[ページ名]] リンクに変換され、BOXに保存されます。',
+		'settingsTools.importCosense.pasteLabel': 'JSONを貼り付け（ファイルを選ばない場合）',
+		'settingsTools.importCosense.pastePlaceholder': 'CosenseのエクスポートJSONをここに貼り付け',
+		'settingsTools.importCosense.button': 'Cosenseからインポート',
+		'settingsTools.importCosense.importing': 'インポート中...',
+		'settingsTools.importCosense.errEmpty': 'JSONファイルを選択するか、JSONを貼り付けてください。',
+		'settingsTools.importCosense.errReadFailed': 'ファイルを読み込めませんでした。',
+		'settingsTools.importCosense.resultCounts':
+			'追加 {imported}件 / スキップ {skipped}件 / 失敗 {failed}件',
+
+		// Notion インポート
+		'settingsTools.importNotion.title': 'Notionからインポート',
+		'settingsTools.importNotion.desc':
+			'Notionの「エクスポート → Markdown & CSV」で出力したZIPをインポートできます。',
+		'settingsTools.importNotion.detail':
+			'ページID（末尾の32文字ハッシュ）はタイトルから除かれ、コールアウトやチェックボックスはMarkdownに寄せて変換されます。',
+		'settingsTools.importNotion.csvNote':
+			'CSV（データベース）は取り込まず、件数のみ結果に表示します。',
+		'settingsTools.importNotion.button': 'Notionからインポート',
+		'settingsTools.importNotion.importing': 'インポート中...',
+		'settingsTools.importNotion.errEmpty': 'NotionのエクスポートZIPを選択してください。',
+		'settingsTools.importNotion.errReadFailed': 'ZIPファイルを読み込めませんでした。',
+		'settingsTools.importNotion.resultCounts':
+			'追加 {imported}件 / スキップ {skipped}件 / 失敗 {failed}件',
+		'settingsTools.importNotion.csvSkipped':
+			'CSV {count}件はスキップしました（データベースは取り込みません）。',
+
 		// テーマエディタ
 		'settingsTools.themeEditor.pageTitle': 'テーマエディタ | Sazanami',
 		'settingsTools.themeEditor.back': '← 外観設定に戻る',
@@ -321,6 +353,38 @@ export const settingsTools: Record<Locale, MessageDict> = {
 		'settingsTools.export.resultCounts':
 			'Added {imported} / Updated {updated} / Skipped {skipped} / Failed {failed}',
 
+		// Cosense import
+		'settingsTools.importCosense.title': 'Import from Cosense',
+		'settingsTools.importCosense.desc':
+			'Import a Cosense (formerly Scrapbox) project export JSON file.',
+		'settingsTools.importCosense.detail':
+			'Indentation becomes nested Markdown lists, [Page] links become [[Page]] links, and notes are saved to BOX.',
+		'settingsTools.importCosense.pasteLabel': 'Paste JSON (if not choosing a file)',
+		'settingsTools.importCosense.pastePlaceholder': 'Paste the Cosense export JSON here',
+		'settingsTools.importCosense.button': 'Import from Cosense',
+		'settingsTools.importCosense.importing': 'Importing...',
+		'settingsTools.importCosense.errEmpty': 'Choose a JSON file or paste JSON.',
+		'settingsTools.importCosense.errReadFailed': 'Could not read the file.',
+		'settingsTools.importCosense.resultCounts':
+			'Added {imported} / Skipped {skipped} / Failed {failed}',
+
+		// Notion import
+		'settingsTools.importNotion.title': 'Import from Notion',
+		'settingsTools.importNotion.desc':
+			'Import the ZIP exported from Notion via Export → Markdown & CSV.',
+		'settingsTools.importNotion.detail':
+			'Page IDs (trailing 32-character hashes) are removed from titles, and callouts and checkboxes are converted to Markdown.',
+		'settingsTools.importNotion.csvNote':
+			'CSV (database) files are not imported; only their count is reported.',
+		'settingsTools.importNotion.button': 'Import from Notion',
+		'settingsTools.importNotion.importing': 'Importing...',
+		'settingsTools.importNotion.errEmpty': 'Choose a Notion export ZIP file.',
+		'settingsTools.importNotion.errReadFailed': 'Could not read the ZIP file.',
+		'settingsTools.importNotion.resultCounts':
+			'Added {imported} / Skipped {skipped} / Failed {failed}',
+		'settingsTools.importNotion.csvSkipped':
+			'Skipped {count} CSV file(s) (databases are not imported).',
+
 		// Theme editor
 		'settingsTools.themeEditor.pageTitle': 'Theme Editor | Sazanami',
 		'settingsTools.themeEditor.back': '← Back to Appearance Settings',
@@ -501,6 +565,37 @@ export const settingsTools: Record<Locale, MessageDict> = {
 		'settingsTools.export.errImportNetwork': '네트워크 오류로 실패했습니다',
 		'settingsTools.export.resultCounts':
 			'추가 {imported}건 / 업데이트 {updated}건 / 건너뜀 {skipped}건 / 실패 {failed}건',
+		// Cosense 가져오기
+		'settingsTools.importCosense.title': 'Cosense에서 가져오기',
+		'settingsTools.importCosense.desc':
+			'Cosense(구 Scrapbox) 프로젝트 내보내기 JSON 파일을 가져올 수 있습니다.',
+		'settingsTools.importCosense.detail':
+			'들여쓰기는 Markdown 중첩 목록으로, [페이지명] 링크는 [[페이지명]] 링크로 변환되며 노트는 BOX에 저장됩니다.',
+		'settingsTools.importCosense.pasteLabel': 'JSON 붙여넣기 (파일을 선택하지 않는 경우)',
+		'settingsTools.importCosense.pastePlaceholder': 'Cosense 내보내기 JSON을 여기에 붙여넣기',
+		'settingsTools.importCosense.button': 'Cosense에서 가져오기',
+		'settingsTools.importCosense.importing': '가져오는 중...',
+		'settingsTools.importCosense.errEmpty': 'JSON 파일을 선택하거나 JSON을 붙여넣으세요.',
+		'settingsTools.importCosense.errReadFailed': '파일을 읽을 수 없습니다.',
+		'settingsTools.importCosense.resultCounts':
+			'추가 {imported}건 / 건너뜀 {skipped}건 / 실패 {failed}건',
+
+		// Notion 가져오기
+		'settingsTools.importNotion.title': 'Notion에서 가져오기',
+		'settingsTools.importNotion.desc':
+			'Notion의 "내보내기 → Markdown & CSV"로 출력한 ZIP을 가져올 수 있습니다.',
+		'settingsTools.importNotion.detail':
+			'페이지 ID(끝의 32자 해시)는 제목에서 제거되고, 콜아웃과 체크박스는 Markdown 형식으로 변환됩니다.',
+		'settingsTools.importNotion.csvNote':
+			'CSV(데이터베이스)는 가져오지 않고 건수만 결과에 표시합니다.',
+		'settingsTools.importNotion.button': 'Notion에서 가져오기',
+		'settingsTools.importNotion.importing': '가져오는 중...',
+		'settingsTools.importNotion.errEmpty': 'Notion 내보내기 ZIP 파일을 선택하세요.',
+		'settingsTools.importNotion.errReadFailed': 'ZIP 파일을 읽을 수 없습니다.',
+		'settingsTools.importNotion.resultCounts':
+			'추가 {imported}건 / 건너뜀 {skipped}건 / 실패 {failed}건',
+		'settingsTools.importNotion.csvSkipped':
+			'CSV {count}건을 건너뛰었습니다 (데이터베이스는 가져오지 않습니다).',
 		'settingsTools.themeEditor.pageTitle': '테마 편집기 | Sazanami',
 		'settingsTools.themeEditor.back': '← 테마 설정으로 돌아가기',
 		'settingsTools.themeEditor.heading': '테마 편집기',
@@ -674,6 +769,33 @@ export const settingsTools: Record<Locale, MessageDict> = {
 		'settingsTools.export.errImportNetwork': '因網路錯誤而失敗',
 		'settingsTools.export.resultCounts':
 			'新增 {imported} 筆 / 更新 {updated} 筆 / 略過 {skipped} 筆 / 失敗 {failed} 筆',
+		// Cosense 匯入
+		'settingsTools.importCosense.title': '從 Cosense 匯入',
+		'settingsTools.importCosense.desc': '可匯入 Cosense（舊 Scrapbox）專案匯出的 JSON 檔案。',
+		'settingsTools.importCosense.detail':
+			'縮排會轉換為 Markdown 的巢狀清單，[頁面] 連結會轉換為 [[頁面]] 連結，筆記會儲存到 BOX。',
+		'settingsTools.importCosense.pasteLabel': '貼上 JSON（未選擇檔案時）',
+		'settingsTools.importCosense.pastePlaceholder': '在此貼上 Cosense 匯出的 JSON',
+		'settingsTools.importCosense.button': '從 Cosense 匯入',
+		'settingsTools.importCosense.importing': '匯入中...',
+		'settingsTools.importCosense.errEmpty': '請選擇 JSON 檔案或貼上 JSON。',
+		'settingsTools.importCosense.errReadFailed': '無法讀取檔案。',
+		'settingsTools.importCosense.resultCounts':
+			'新增 {imported} 筆 / 略過 {skipped} 筆 / 失敗 {failed} 筆',
+
+		// Notion 匯入
+		'settingsTools.importNotion.title': '從 Notion 匯入',
+		'settingsTools.importNotion.desc': '可匯入 Notion「匯出 → Markdown & CSV」輸出的 ZIP 檔案。',
+		'settingsTools.importNotion.detail':
+			'頁面 ID（結尾的 32 字元雜湊）會從標題中移除，標註與核取方塊會轉換為 Markdown。',
+		'settingsTools.importNotion.csvNote': 'CSV（資料庫）不會匯入，僅在結果中顯示略過件數。',
+		'settingsTools.importNotion.button': '從 Notion 匯入',
+		'settingsTools.importNotion.importing': '匯入中...',
+		'settingsTools.importNotion.errEmpty': '請選擇 Notion 匯出的 ZIP 檔案。',
+		'settingsTools.importNotion.errReadFailed': '無法讀取 ZIP 檔案。',
+		'settingsTools.importNotion.resultCounts':
+			'新增 {imported} 筆 / 略過 {skipped} 筆 / 失敗 {failed} 筆',
+		'settingsTools.importNotion.csvSkipped': '已略過 {count} 筆 CSV（資料庫不會匯入）。',
 		'settingsTools.themeEditor.pageTitle': '主題編輯器 | Sazanami',
 		'settingsTools.themeEditor.back': '← 返回外觀設定',
 		'settingsTools.themeEditor.heading': '主題編輯器',
@@ -842,6 +964,33 @@ export const settingsTools: Record<Locale, MessageDict> = {
 		'settingsTools.export.errImportNetwork': '因网络错误而失败',
 		'settingsTools.export.resultCounts':
 			'新增 {imported} 条 / 更新 {updated} 条 / 跳过 {skipped} 条 / 失败 {failed} 条',
+		// Cosense 导入
+		'settingsTools.importCosense.title': '从 Cosense 导入',
+		'settingsTools.importCosense.desc': '可导入 Cosense（旧 Scrapbox）项目导出的 JSON 文件。',
+		'settingsTools.importCosense.detail':
+			'缩进会转换为 Markdown 的嵌套列表，[页面] 链接会转换为 [[页面]] 链接，笔记会保存到 BOX。',
+		'settingsTools.importCosense.pasteLabel': '粘贴 JSON（未选择文件时）',
+		'settingsTools.importCosense.pastePlaceholder': '在此粘贴 Cosense 导出的 JSON',
+		'settingsTools.importCosense.button': '从 Cosense 导入',
+		'settingsTools.importCosense.importing': '导入中...',
+		'settingsTools.importCosense.errEmpty': '请选择 JSON 文件或粘贴 JSON。',
+		'settingsTools.importCosense.errReadFailed': '无法读取文件。',
+		'settingsTools.importCosense.resultCounts':
+			'新增 {imported} 条 / 跳过 {skipped} 条 / 失败 {failed} 条',
+
+		// Notion 导入
+		'settingsTools.importNotion.title': '从 Notion 导入',
+		'settingsTools.importNotion.desc': '可导入 Notion“导出 → Markdown & CSV”输出的 ZIP 文件。',
+		'settingsTools.importNotion.detail':
+			'页面 ID（末尾的 32 位哈希）会从标题中移除，标注与复选框会转换为 Markdown。',
+		'settingsTools.importNotion.csvNote': 'CSV（数据库）不会导入，仅在结果中显示跳过数量。',
+		'settingsTools.importNotion.button': '从 Notion 导入',
+		'settingsTools.importNotion.importing': '导入中...',
+		'settingsTools.importNotion.errEmpty': '请选择 Notion 导出的 ZIP 文件。',
+		'settingsTools.importNotion.errReadFailed': '无法读取 ZIP 文件。',
+		'settingsTools.importNotion.resultCounts':
+			'新增 {imported} 条 / 跳过 {skipped} 条 / 失败 {failed} 条',
+		'settingsTools.importNotion.csvSkipped': '已跳过 {count} 条 CSV（数据库不会导入）。',
 		'settingsTools.themeEditor.pageTitle': '主题编辑器 | Sazanami',
 		'settingsTools.themeEditor.back': '← 返回外观设置',
 		'settingsTools.themeEditor.heading': '主题编辑器',
@@ -1019,6 +1168,37 @@ export const settingsTools: Record<Locale, MessageDict> = {
 		'settingsTools.export.errImportNetwork': 'No se pudo completar por un error de red',
 		'settingsTools.export.resultCounts':
 			'Añadidas {imported} / Actualizadas {updated} / Omitidas {skipped} / Fallidas {failed}',
+		// Importar desde Cosense
+		'settingsTools.importCosense.title': 'Importar desde Cosense',
+		'settingsTools.importCosense.desc':
+			'Puedes importar el JSON de exportación de un proyecto de Cosense (antes Scrapbox).',
+		'settingsTools.importCosense.detail':
+			'La sangría se convierte en listas anidadas de Markdown, los enlaces [Página] pasan a [[Página]] y las notas se guardan en BOX.',
+		'settingsTools.importCosense.pasteLabel': 'Pegar JSON (si no eliges un archivo)',
+		'settingsTools.importCosense.pastePlaceholder': 'Pega aquí el JSON exportado de Cosense',
+		'settingsTools.importCosense.button': 'Importar desde Cosense',
+		'settingsTools.importCosense.importing': 'Importando...',
+		'settingsTools.importCosense.errEmpty': 'Elige un archivo JSON o pega el JSON.',
+		'settingsTools.importCosense.errReadFailed': 'No se pudo leer el archivo.',
+		'settingsTools.importCosense.resultCounts':
+			'Añadidas {imported} / Omitidas {skipped} / Fallidas {failed}',
+
+		// Importar desde Notion
+		'settingsTools.importNotion.title': 'Importar desde Notion',
+		'settingsTools.importNotion.desc':
+			'Puedes importar el ZIP exportado desde Notion con «Exportar → Markdown & CSV».',
+		'settingsTools.importNotion.detail':
+			'El ID de página (hash de 32 caracteres al final) se elimina del título y las llamadas y casillas se convierten a Markdown.',
+		'settingsTools.importNotion.csvNote':
+			'Los CSV (bases de datos) no se importan; solo se muestra su número.',
+		'settingsTools.importNotion.button': 'Importar desde Notion',
+		'settingsTools.importNotion.importing': 'Importando...',
+		'settingsTools.importNotion.errEmpty': 'Elige un archivo ZIP exportado de Notion.',
+		'settingsTools.importNotion.errReadFailed': 'No se pudo leer el archivo ZIP.',
+		'settingsTools.importNotion.resultCounts':
+			'Añadidas {imported} / Omitidas {skipped} / Fallidas {failed}',
+		'settingsTools.importNotion.csvSkipped':
+			'Se omitieron {count} archivo(s) CSV (las bases de datos no se importan).',
 		'settingsTools.themeEditor.pageTitle': 'Editor de temas | Sazanami',
 		'settingsTools.themeEditor.back': '← Volver a Ajustes de apariencia',
 		'settingsTools.themeEditor.heading': 'Editor de temas',

@@ -15,28 +15,48 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.common.homeAria': 'Sazanami のトップへ',
 
 		// ランディングページ（/）
-		'auth.landing.title': 'Sazanami | 思考のさざなみを、すべて書き留める',
+		'auth.landing.title': 'Sazanami | リンクでつながる、シンプルなNotionライクメモアプリ',
 		'auth.landing.description':
-			'思考のさざなみを、すべて書き留める。Markdownで書けるメモアプリ Sazanami。',
+			'リンクでつながる、シンプルなNotionライクのメモアプリ。Wikiリンクとバックリンク、タグ、検索で、書いたメモがつながって育つ。',
 		'auth.landing.heroTitleBefore': 'Capture Every ',
 		'auth.landing.heroTitleAccent': 'Ripple',
 		'auth.landing.heroTitleAfter': ' of Thought',
 		'auth.landing.heroSubtitle':
-			'思考のさざなみを、すべて書き留める。あなたのアイデアが流れ、育つためのミニマルな空間。',
+			'リンクでつながる、シンプルなNotionライクのメモアプリ。書いたメモがWikiリンクとバックリンクでつながり、タグと検索でいつでも見つかる。',
 		'auth.landing.startFree': '無料で始める',
-		'auth.landing.featuresHeading': '心地よいノート体験を',
-		'auth.landing.featureSyncTitle': 'どこでも同期',
-		'auth.landing.featureSyncBody':
-			'デバイスを問わず、あなたの思考にいつでもアクセス。クラウド同期で安心です。',
-		'auth.landing.featureThemesTitle': '多彩なテーマ',
-		'auth.landing.featureThemesBody':
-			'海のさざなみのように、心地よい複数のテーマを用意。あなたの気分に合わせて選べます。',
-		'auth.landing.featureEditorTitle': 'ミニマルな編集',
+		'auth.landing.featuresHeading': 'シンプルで、リンクが強い',
+		'auth.landing.featureLinksTitle': 'リンクでつながる',
+		'auth.landing.featureLinksBody':
+			'「[[ノート名]]」と書くだけでWikiリンクが張れる。バックリンクと2ホップリンクから、関連するノートが自動で見つかる。',
+		'auth.landing.featureEditorTitle': 'Notionライクに書ける',
 		'auth.landing.featureEditorBody':
-			'集中を妨げない、洗練されたエディタ。マークダウン形式で直感的に記述できます。',
+			'見出し・リスト・チェックリスト・表・コード・引用を、スラッシュコマンドからすぐ挿入。URLを貼るだけでブックマークカードになる。',
+		'auth.landing.featureTagsTitle': 'タグで整理',
+		'auth.landing.featureTagsBody':
+			'ノートにタグを付けて分類し、よく使うタグはピン留め。書き溜めたメモを、自分らしい切り口で整理できる。',
 		'auth.landing.featureSearchTitle': '強力な検索',
 		'auth.landing.featureSearchBody':
-			'溜まったノートも瞬時に検索。あなたの知識をいつでも引き出せます。',
+			'キーワード検索に加えて、意味の近さで探せる検索にも対応。溜まったノートから必要な知識をすぐに引き出せる。',
+		'auth.landing.faqHeading': 'よくある質問',
+		'auth.landing.faqIntro': 'Sazanami についてよく寄せられる質問と回答です。',
+		'auth.landing.faqFreeQ': '無料で使えますか？',
+		'auth.landing.faqFreeA':
+			'はい、無料で始められます。メールアドレスや Google・Discord アカウント、パスキーで登録でき、クレジットカードは不要です。',
+		'auth.landing.faqMarkdownQ': 'どんなふうに書けますか？',
+		'auth.landing.faqMarkdownA':
+			'見出し・箇条書き・チェックリスト・表・コードブロック・画像・数式を、スラッシュコマンドからすぐ挿入できます。[[Wikiリンク]] と ![[埋め込み]] にも対応しています。',
+		'auth.landing.faqCompareQ': 'Scrapbox や Obsidian と何が違うの？',
+		'auth.landing.faqCompareA':
+			'Sazanami は「リンクが強く、シンプルな Notion ライクのメモアプリ」です。[[Wikiリンク]] とバックリンク、1-hop / 2-hop のリンク探索、![[埋め込み]] を備え、ブラウザだけでスマホからも PC からも使えます。Cosense（Scrapbox）・Obsidian・Notion のデータを取り込めるので、既存のノートを移行して続けられます。',
+		'auth.landing.faqPublicQ': '書いたノートは公開できますか？',
+		'auth.landing.faqPublicA':
+			'はい。ノートを公開設定にして Box に置くと、公開ページとプロフィールページに表示され、ログインなしで読めるようになります。公開されるのは「公開」かつ Box のノートだけで、Inbox の下書きや非公開ノートは表示されません。',
+		'auth.landing.faqAiQ': 'AI に読ませられますか？',
+		'auth.landing.faqAiA':
+			'はい。公開 API v1 と MCP サーバーがあり、AI やスクリプトからノートの検索・読み出し・作成・更新ができます。設定画面で API トークン（read / write）を発行し、Hermes や Claude Desktop などの MCP クライアントに登録してください。キーワード検索と意味検索、リンク取得、画像の alt 更新など 11 個のツールを利用できます。API の仕様は /docs で公開しています。',
+		'auth.landing.faqExportQ': 'データはエクスポートできますか？',
+		'auth.landing.faqExportA':
+			'はい。設定の「インポート・エクスポート」から、Sazanami 形式のバックアップ JSON と Obsidian 形式（.md ファイルをまとめた ZIP、画像は _attachments/ に同梱）をダウンロードできます。Sazanami 形式はそのまま再インポートして復元でき、Obsidian 形式も Sazanami に取り込めます。API v1 の export / import も利用できます。',
 		'auth.landing.ctaHeading': 'さあ、ノートを書き始めましょう',
 		'auth.landing.ctaButton': '今すぐ登録',
 		'auth.landing.aboutLink': 'Sazanamiについて',
@@ -48,9 +68,6 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.login.invalidLink': '無効なリンクです。',
 		'auth.login.signInFailed': 'ログイン出来ませんでした。',
 		'auth.login.passkeyFailed': 'パスキーによるログインに失敗しました。',
-		'auth.login.guestFailed': 'ゲストログインに失敗しました。',
-		'auth.login.guestName': 'ゲスト ({id})',
-		'auth.login.guestStart': 'アカウント不要で始める (ゲスト)',
 		'auth.login.passkeyLogin': 'パスキーでログイン',
 		'auth.login.magicLinkLogin': 'マジックリンクでログイン',
 		'auth.login.otpLogin': 'ワンタイムコードでログイン',
@@ -93,6 +110,8 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.reset.newPassword': '新しいパスワード',
 		'auth.reset.confirmPassword': '新しいパスワード（確認）',
 		'auth.reset.submit': 'パスワードを更新する',
+		'auth.reset.showPassword': 'パスワードを表示',
+		'auth.reset.back': '戻る',
 
 		// Sazanamiについて（/about）
 		'auth.about.title': 'Sazanamiについて - Sazanami',
@@ -373,28 +392,48 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.common.homeAria': 'Back to Sazanami Home',
 
 		// Landing page (/)
-		'auth.landing.title': 'Sazanami | Capture Every Ripple of Thought',
+		'auth.landing.title': 'Sazanami | Simple, Link-First Note-Taking',
 		'auth.landing.description':
-			'Capture every ripple of thought. Sazanami is a Markdown note-taking app.',
+			'A simple, Notion-like note app built around links. Wiki links, backlinks, tags, and search connect and grow everything you write.',
 		'auth.landing.heroTitleBefore': 'Capture Every ',
 		'auth.landing.heroTitleAccent': 'Ripple',
 		'auth.landing.heroTitleAfter': ' of Thought',
 		'auth.landing.heroSubtitle':
-			'Capture every ripple of thought. A minimal space where your ideas can flow and grow.',
+			'A simple, Notion-like note app built around links. Wiki links and backlinks tie your notes together, and tags and search keep them within reach.',
 		'auth.landing.startFree': 'Get Started Free',
-		'auth.landing.featuresHeading': 'A Comfortable Note-Taking Experience',
-		'auth.landing.featureSyncTitle': 'Sync Everywhere',
-		'auth.landing.featureSyncBody':
-			'Access your thoughts from any device, anytime. Cloud sync keeps everything safe.',
-		'auth.landing.featureThemesTitle': 'Rich Themes',
-		'auth.landing.featureThemesBody':
-			'A selection of soothing themes inspired by ocean ripples. Pick the one that suits your mood.',
-		'auth.landing.featureEditorTitle': 'Minimal Editing',
+		'auth.landing.featuresHeading': 'Simple, and strong on links',
+		'auth.landing.featureLinksTitle': 'Connected by Links',
+		'auth.landing.featureLinksBody':
+			'Type [[Note Title]] to create a wiki link. Backlinks and two-hop links surface related notes automatically.',
+		'auth.landing.featureEditorTitle': 'Write Like Notion',
 		'auth.landing.featureEditorBody':
-			'A refined editor that stays out of your way. Write intuitively in Markdown.',
+			'Insert headings, lists, checklists, tables, code, and quotes from the slash menu. Paste a URL and it becomes a bookmark card.',
+		'auth.landing.featureTagsTitle': 'Organize with Tags',
+		'auth.landing.featureTagsBody':
+			'Tag your notes and pin the tags you use most. Keep everything you write organized the way you think.',
 		'auth.landing.featureSearchTitle': 'Powerful Search',
 		'auth.landing.featureSearchBody':
-			'Search through all your notes in an instant. Your knowledge is always within reach.',
+			'Beyond keyword search, you can also search by meaning. Pull the knowledge you need out of all your notes in an instant.',
+		'auth.landing.faqHeading': 'Frequently Asked Questions',
+		'auth.landing.faqIntro': 'Answers to common questions about Sazanami.',
+		'auth.landing.faqFreeQ': 'Is Sazanami free to use?',
+		'auth.landing.faqFreeA':
+			'Yes. You can get started for free with an email address, a Google or Discord account, or a passkey, and no credit card is required.',
+		'auth.landing.faqMarkdownQ': 'How do I write notes?',
+		'auth.landing.faqMarkdownA':
+			'Headings, lists, checklists, tables, code blocks, images, and math can be inserted straight from the slash command. [[wiki links]] and ![[embeds]] are supported too.',
+		'auth.landing.faqCompareQ': 'How is it different from Scrapbox or Obsidian?',
+		'auth.landing.faqCompareA':
+			'Sazanami is a simple, Notion-like note-taking app with strong linking. It has [[wiki links]], backlinks, 1-hop / 2-hop link exploration, and ![[embeds]], and works in the browser on both phones and PCs. You can import data from Cosense (Scrapbox), Obsidian, and Notion, so you can bring your existing notes along.',
+		'auth.landing.faqPublicQ': 'Can I publish the notes I write?',
+		'auth.landing.faqPublicA':
+			'Yes. When you mark a note as public and move it to Box, it appears on its own public page and on your profile, readable without logging in. Only notes that are both public and in Box are shown; Inbox drafts and private notes stay hidden.',
+		'auth.landing.faqAiQ': 'Can I let AI read and write my notes?',
+		'auth.landing.faqAiA':
+			'Yes. A public API v1 and an MCP server let AI and scripts search, read, create, and update notes. Issue an API token (read / write) in Settings and add it to an MCP client such as Hermes or Claude Desktop. It provides 11 tools, including keyword and semantic search, link lookup, and image alt updates. The API reference is published at /docs.',
+		'auth.landing.faqExportQ': 'Can I export my data?',
+		'auth.landing.faqExportA':
+			'Yes. From Import & Export in Settings, you can download a Sazanami backup JSON or Obsidian format (a ZIP of .md files with images bundled in _attachments/). The Sazanami JSON can be re-imported to restore your data, and Obsidian-format files can also be imported into Sazanami. The API v1 export / import endpoints are available too.',
 		'auth.landing.ctaHeading': 'Start Writing Your Notes Today',
 		'auth.landing.ctaButton': 'Sign Up Now',
 		'auth.landing.aboutLink': 'About Sazanami',
@@ -406,9 +445,6 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.login.invalidLink': 'This link is invalid.',
 		'auth.login.signInFailed': 'Could not log in.',
 		'auth.login.passkeyFailed': 'Passkey login failed.',
-		'auth.login.guestFailed': 'Guest login failed.',
-		'auth.login.guestName': 'Guest ({id})',
-		'auth.login.guestStart': 'Start Without an Account (Guest)',
 		'auth.login.passkeyLogin': 'Log In with a Passkey',
 		'auth.login.magicLinkLogin': 'Log In with Magic Link',
 		'auth.login.otpLogin': 'Log In with One-Time Code',
@@ -451,6 +487,8 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.reset.newPassword': 'New Password',
 		'auth.reset.confirmPassword': 'Confirm New Password',
 		'auth.reset.submit': 'Update Password',
+		'auth.reset.showPassword': 'Show password',
+		'auth.reset.back': 'Back',
 
 		// About Sazanami (/about)
 		'auth.about.title': 'About Sazanami - Sazanami',
@@ -742,28 +780,48 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.common.unexpectedError': '예기치 않은 오류가 발생했습니다.',
 		'auth.common.emailRequired': '이메일 주소를 입력해 주세요.',
 		'auth.common.homeAria': 'Sazanami 홈으로',
-		'auth.landing.title': 'Sazanami | 생각의 잔물결을 모두 기록하세요',
+		'auth.landing.title': 'Sazanami | 링크로 이어지는 심플한 노션 스타일 메모 앱',
 		'auth.landing.description':
-			'생각의 잔물결을 모두 기록하세요. Markdown으로 쓸 수 있는 메모 앱 Sazanami.',
+			'링크로 이어지는 심플한 노션 스타일 메모 앱. 위키 링크와 백링크, 태그, 검색으로 쓴 메모가 이어지고 자라납니다.',
 		'auth.landing.heroTitleBefore': '생각의 ',
 		'auth.landing.heroTitleAccent': '잔물결',
 		'auth.landing.heroTitleAfter': '을 모두 기록하세요',
 		'auth.landing.heroSubtitle':
-			'생각의 잔물결을 모두 기록하세요. 아이디어가 흐르고 자라나는 미니멀한 공간.',
+			'링크로 이어지는 심플한 노션 스타일 메모 앱. 위키 링크와 백링크가 메모를 연결하고, 태그와 검색으로 언제든 찾을 수 있습니다.',
 		'auth.landing.startFree': '무료로 시작하기',
-		'auth.landing.featuresHeading': '쾌적한 노트 경험',
-		'auth.landing.featureSyncTitle': '어디서나 동기화',
-		'auth.landing.featureSyncBody':
-			'어떤 기기에서든 언제든지 생각에 접근하세요. 클라우드 동기화로 안전하게 보관됩니다.',
-		'auth.landing.featureThemesTitle': '다양한 테마',
-		'auth.landing.featureThemesBody':
-			'바다의 잔물결처럼 편안한 테마를 여러 가지 준비했습니다. 기분에 맞게 골라 보세요.',
-		'auth.landing.featureEditorTitle': '미니멀한 편집',
+		'auth.landing.featuresHeading': '심플하고, 링크가 강한',
+		'auth.landing.featureLinksTitle': '링크로 연결',
+		'auth.landing.featureLinksBody':
+			'[[노트 이름]]이라고 쓰면 위키 링크가 만들어집니다. 백링크와 2단계 링크로 관련 노트를 자동으로 찾아 줍니다.',
+		'auth.landing.featureEditorTitle': '노션처럼 작성',
 		'auth.landing.featureEditorBody':
-			'집중을 방해하지 않는 세련된 에디터. Markdown 형식으로 직관적으로 작성할 수 있습니다.',
+			'제목, 목록, 체크리스트, 표, 코드, 인용을 슬래시 명령으로 바로 삽입. URL을 붙여 넣으면 북마크 카드가 됩니다.',
+		'auth.landing.featureTagsTitle': '태그로 정리',
+		'auth.landing.featureTagsBody':
+			'노트에 태그를 달고 자주 쓰는 태그는 고정하세요. 쌓아 둔 메모를 내 방식대로 정리할 수 있습니다.',
 		'auth.landing.featureSearchTitle': '강력한 검색',
 		'auth.landing.featureSearchBody':
-			'쌓여 있는 노트도 순식간에 검색. 언제든지 나의 지식을 꺼내 쓸 수 있습니다.',
+			'키워드 검색에 더해 의미로 찾는 검색도 지원합니다. 쌓여 있는 노트에서 필요한 지식을 바로 꺼낼 수 있습니다.',
+		'auth.landing.faqHeading': '자주 묻는 질문',
+		'auth.landing.faqIntro': 'Sazanami에 대해 자주 묻는 질문과 답변입니다.',
+		'auth.landing.faqFreeQ': '무료로 사용할 수 있나요?',
+		'auth.landing.faqFreeA':
+			'네. 이메일 주소나 Google·Discord 계정, 패스키로 무료로 시작할 수 있으며 신용카드는 필요 없습니다.',
+		'auth.landing.faqMarkdownQ': '어떻게 쓰나요?',
+		'auth.landing.faqMarkdownA':
+			'제목, 목록, 체크리스트, 표, 코드 블록, 이미지, 수식을 슬래시 명령으로 바로 넣을 수 있습니다. [[위키 링크]]와 ![[노트 임베드]]도 지원합니다.',
+		'auth.landing.faqCompareQ': 'Scrapbox나 Obsidian과 무엇이 다른가요?',
+		'auth.landing.faqCompareA':
+			'Sazanami는 "링크가 강한, 심플한 Notion 라이크 노트 앱"입니다. [[위키 링크]]와 백링크, 1-hop / 2-hop 링크 탐색, ![[임베드]]를 갖추고 있으며 브라우저만으로 스마트폰과 PC에서 사용할 수 있습니다. Cosense(Scrapbox)·Obsidian·Notion 데이터를 가져올 수 있어 기존 노트를 이어서 쓸 수 있습니다.',
+		'auth.landing.faqPublicQ': '작성한 노트를 공개할 수 있나요?',
+		'auth.landing.faqPublicA':
+			'네. 노트를 공개로 설정하고 Box에 두면 공개 페이지와 프로필 페이지에 표시되어 로그인 없이 읽을 수 있습니다. 공개되는 것은 공개 설정이면서 Box에 있는 노트뿐이며, Inbox 초안과 비공개 노트는 표시되지 않습니다.',
+		'auth.landing.faqAiQ': 'AI가 노트를 읽고 쓰게 할 수 있나요?',
+		'auth.landing.faqAiA':
+			'네. 공개 API v1과 MCP 서버가 있어 AI나 스크립트에서 노트를 검색·읽기·작성·수정할 수 있습니다. 설정 화면에서 API 토큰(read / write)을 발급해 Hermes나 Claude Desktop 같은 MCP 클라이언트에 등록하세요. 키워드 검색과 의미 검색, 링크 조회, 이미지 alt 업데이트 등 11개 도구를 쓸 수 있습니다. API 명세는 /docs에 공개되어 있습니다.',
+		'auth.landing.faqExportQ': '데이터를 내보낼 수 있나요?',
+		'auth.landing.faqExportA':
+			'네. 설정의 "가져오기 및 내보내기"에서 Sazanami 형식의 백업 JSON과 Obsidian 형식(.md 파일을 묶은 ZIP, 이미지는 _attachments/에 동봉)을 내려받을 수 있습니다. Sazanami 형식은 그대로 다시 가져와 복원할 수 있고, Obsidian 형식도 Sazanami로 가져올 수 있습니다. API v1의 export / import도 사용할 수 있습니다.',
 		'auth.landing.ctaHeading': '자, 노트를 쓰기 시작해 보세요',
 		'auth.landing.ctaButton': '지금 가입하기',
 		'auth.landing.aboutLink': 'Sazanami 소개',
@@ -773,9 +831,6 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.login.invalidLink': '유효하지 않은 링크입니다.',
 		'auth.login.signInFailed': '로그인할 수 없습니다.',
 		'auth.login.passkeyFailed': '패스키 로그인에 실패했습니다.',
-		'auth.login.guestFailed': '게스트 로그인에 실패했습니다.',
-		'auth.login.guestName': '게스트 ({id})',
-		'auth.login.guestStart': '계정 없이 시작하기 (게스트)',
 		'auth.login.passkeyLogin': '패스키로 로그인',
 		'auth.login.magicLinkLogin': '매직 링크로 로그인',
 		'auth.login.otpLogin': '일회용 코드로 로그인',
@@ -811,6 +866,8 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.reset.newPassword': '새 비밀번호',
 		'auth.reset.confirmPassword': '새 비밀번호 확인',
 		'auth.reset.submit': '비밀번호 변경',
+		'auth.reset.showPassword': '비밀번호 표시',
+		'auth.reset.back': '돌아가기',
 		'auth.about.title': 'Sazanami 소개 - Sazanami',
 		'auth.about.description':
 			"Sazanami는 'Markdown으로 쓸 수 있는 Scrapbox'를 기본 콘셉트로 한 노트 앱입니다.",
@@ -1055,23 +1112,48 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.common.unexpectedError': '發生未預期的錯誤。',
 		'auth.common.emailRequired': '請輸入電子郵件地址。',
 		'auth.common.homeAria': '回到 Sazanami 首頁',
-		'auth.landing.title': 'Sazanami | 記下每一道思緒的漣漪',
-		'auth.landing.description': '記下每一道思緒的漣漪。可用 Markdown 書寫的筆記應用程式 Sazanami。',
+		'auth.landing.title': 'Sazanami | 以連結串起、簡潔的 Notion 風格筆記',
+		'auth.landing.description':
+			'以連結串起的簡潔 Notion 風格筆記應用程式。透過 Wiki 連結、反向連結、標籤與搜尋，讓寫下的筆記彼此串連、持續成長。',
 		'auth.landing.heroTitleBefore': '捕捉',
 		'auth.landing.heroTitleAccent': '每一道',
 		'auth.landing.heroTitleAfter': '思緒的漣漪',
-		'auth.landing.heroSubtitle': '記下每一道思緒的漣漪。讓你的想法自由流動、成長的極簡空間。',
+		'auth.landing.heroSubtitle':
+			'以連結串起的簡潔 Notion 風格筆記應用程式。Wiki 連結與反向連結把筆記連在一起，標籤與搜尋讓你隨時找到需要的內容。',
 		'auth.landing.startFree': '免費開始使用',
-		'auth.landing.featuresHeading': '舒適的筆記體驗',
-		'auth.landing.featureSyncTitle': '隨處同步',
-		'auth.landing.featureSyncBody':
-			'無論使用哪種裝置，隨時都能存取你的想法。雲端同步讓你安心無憂。',
-		'auth.landing.featureThemesTitle': '多樣的主題',
-		'auth.landing.featureThemesBody': '如海面漣漪般舒適的多款主題，任你依心情挑選。',
-		'auth.landing.featureEditorTitle': '極簡編輯',
-		'auth.landing.featureEditorBody': '不打擾專注的簡潔編輯器，用 Markdown 格式直覺地書寫。',
+		'auth.landing.featuresHeading': '簡潔，而且連結強大',
+		'auth.landing.featureLinksTitle': '用連結串起',
+		'auth.landing.featureLinksBody':
+			'輸入 [[筆記標題]] 就能建立 Wiki 連結。反向連結與兩步連結會自動找出相關的筆記。',
+		'auth.landing.featureEditorTitle': '像 Notion 一樣書寫',
+		'auth.landing.featureEditorBody':
+			'透過斜線指令快速插入標題、清單、待辦清單、表格、程式碼與引用。貼上網址就會變成書籤卡片。',
+		'auth.landing.featureTagsTitle': '用標籤整理',
+		'auth.landing.featureTagsBody':
+			'為筆記加上標籤，並把常用的標籤釘選起來。用適合自己的方式整理寫下的筆記。',
 		'auth.landing.featureSearchTitle': '強大的搜尋',
-		'auth.landing.featureSearchBody': '累積的筆記也能瞬間搜尋，隨時取出你的知識。',
+		'auth.landing.featureSearchBody':
+			'除了關鍵字搜尋，也支援依語意尋找。隨時從累積的筆記中取出需要的知識。',
+		'auth.landing.faqHeading': '常見問題',
+		'auth.landing.faqIntro': '關於 Sazanami 的常見問題與解答。',
+		'auth.landing.faqFreeQ': '可以免費使用嗎？',
+		'auth.landing.faqFreeA':
+			'可以。使用電子郵件地址、Google 或 Discord 帳號、Passkey 即可免費開始，不需要信用卡。',
+		'auth.landing.faqMarkdownQ': '可以怎麼書寫？',
+		'auth.landing.faqMarkdownA':
+			'可從斜線指令直接插入標題、清單、待辦清單、表格、程式碼區塊、圖片與數學式，也支援 [[Wiki 連結]] 與 ![[筆記嵌入]]。',
+		'auth.landing.faqCompareQ': '和 Scrapbox 或 Obsidian 有什麼不同？',
+		'auth.landing.faqCompareA':
+			'Sazanami 是「連結強大、簡潔的 Notion 風格筆記應用程式」。具備 [[Wiki 連結]]、反向連結、1-hop / 2-hop 連結探索與 ![[嵌入]]，只需瀏覽器即可在手機與電腦上使用。也能匯入 Cosense（Scrapbox）、Obsidian、Notion 的資料，讓既有筆記無縫延續。',
+		'auth.landing.faqPublicQ': '可以將筆記公開嗎？',
+		'auth.landing.faqPublicA':
+			'可以。將筆記設為公開並移到 Box 後，會顯示在公開頁面與個人檔案頁面，無需登入即可閱讀。只有「公開」且位於 Box 的筆記會顯示，Inbox 草稿與非公開筆記不會出現。',
+		'auth.landing.faqAiQ': '可以讓 AI 讀取筆記嗎？',
+		'auth.landing.faqAiA':
+			'可以。我們提供公開 API v1 與 MCP 伺服器，讓 AI 或腳本搜尋、讀取、建立、更新筆記。在設定頁面發行 API 權杖（read / write），再註冊到 Hermes 或 Claude Desktop 等 MCP 用戶端即可。可使用關鍵字搜尋、語意搜尋、取得連結、更新圖片 alt 等 11 個工具。API 規格公開於 /docs。',
+		'auth.landing.faqExportQ': '可以匯出資料嗎？',
+		'auth.landing.faqExportA':
+			'可以。在設定的「匯入與匯出」中，可以下載 Sazanami 格式的備份 JSON，以及 Obsidian 格式（.md 打包成 ZIP，圖片一併放入 _attachments/）。Sazanami 格式可直接重新匯入還原，Obsidian 格式也能匯入 Sazanami。API v1 的 export / import 也可使用。',
 		'auth.landing.ctaHeading': '現在就開始寫筆記吧',
 		'auth.landing.ctaButton': '立即註冊',
 		'auth.landing.aboutLink': '關於 Sazanami',
@@ -1081,9 +1163,6 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.login.invalidLink': '此連結無效。',
 		'auth.login.signInFailed': '無法登入。',
 		'auth.login.passkeyFailed': 'Passkey 登入失敗。',
-		'auth.login.guestFailed': '訪客登入失敗。',
-		'auth.login.guestName': '訪客 ({id})',
-		'auth.login.guestStart': '免帳號開始使用（訪客）',
 		'auth.login.passkeyLogin': '使用 Passkey 登入',
 		'auth.login.magicLinkLogin': '使用魔法連結登入',
 		'auth.login.otpLogin': '使用一次性驗證碼登入',
@@ -1119,6 +1198,8 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.reset.newPassword': '新密碼',
 		'auth.reset.confirmPassword': '確認新密碼',
 		'auth.reset.submit': '更新密碼',
+		'auth.reset.showPassword': '顯示密碼',
+		'auth.reset.back': '返回',
 		'auth.about.title': '關於 Sazanami - Sazanami',
 		'auth.about.description':
 			'Sazanami 是以「可用 Markdown 書寫的 Scrapbox」為核心概念的筆記應用程式。',
@@ -1349,23 +1430,48 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.common.unexpectedError': '发生了意外错误。',
 		'auth.common.emailRequired': '请输入邮箱地址。',
 		'auth.common.homeAria': '返回 Sazanami 首页',
-		'auth.landing.title': 'Sazanami | 记录每一道思绪的涟漪',
-		'auth.landing.description': '记录每一道思绪的涟漪。可用 Markdown 书写的笔记应用 Sazanami。',
+		'auth.landing.title': 'Sazanami | 用链接串联、简洁的 Notion 风格笔记',
+		'auth.landing.description':
+			'用链接串联的简洁 Notion 风格笔记应用。通过 Wiki 链接、反向链接、标签与搜索，让写下的笔记彼此连接、不断成长。',
 		'auth.landing.heroTitleBefore': '捕捉',
 		'auth.landing.heroTitleAccent': '每一道',
 		'auth.landing.heroTitleAfter': '思绪的涟漪',
-		'auth.landing.heroSubtitle': '记录每一道思绪的涟漪。让你的想法自由流动、生长的极简空间。',
+		'auth.landing.heroSubtitle':
+			'用链接串联的简洁 Notion 风格笔记应用。Wiki 链接与反向链接把笔记连在一起，标签与搜索让你随时找到需要的内容。',
 		'auth.landing.startFree': '免费开始使用',
-		'auth.landing.featuresHeading': '舒适的笔记体验',
-		'auth.landing.featureSyncTitle': '随处同步',
-		'auth.landing.featureSyncBody':
-			'无论使用哪种设备，随时都能访问你的想法。云端同步让你安心无忧。',
-		'auth.landing.featureThemesTitle': '多样的主题',
-		'auth.landing.featureThemesBody': '如海面涟漪般舒适的多款主题，任你按心情挑选。',
-		'auth.landing.featureEditorTitle': '极简编辑',
-		'auth.landing.featureEditorBody': '不打扰专注的简洁编辑器，用 Markdown 格式直观地书写。',
+		'auth.landing.featuresHeading': '简洁，而且链接强大',
+		'auth.landing.featureLinksTitle': '用链接串联',
+		'auth.landing.featureLinksBody':
+			'输入 [[笔记标题]] 就能建立 Wiki 链接。反向链接与两步链接会自动找出相关的笔记。',
+		'auth.landing.featureEditorTitle': '像 Notion 一样书写',
+		'auth.landing.featureEditorBody':
+			'通过斜线命令快速插入标题、列表、待办清单、表格、代码与引用。粘贴网址就会变成书签卡片。',
+		'auth.landing.featureTagsTitle': '用标签整理',
+		'auth.landing.featureTagsBody':
+			'为笔记加上标签，并把常用的标签固定起来。用适合自己的方式整理写下的笔记。',
 		'auth.landing.featureSearchTitle': '强大的搜索',
-		'auth.landing.featureSearchBody': '积累的笔记也能瞬间搜索，随时调取你的知识。',
+		'auth.landing.featureSearchBody':
+			'除了关键词搜索，也支持按语义查找。随时从积累的笔记中取出需要的知识。',
+		'auth.landing.faqHeading': '常见问题',
+		'auth.landing.faqIntro': '关于 Sazanami 的常见问题与解答。',
+		'auth.landing.faqFreeQ': '可以免费使用吗？',
+		'auth.landing.faqFreeA':
+			'可以。使用邮箱地址、Google 或 Discord 账号、Passkey 即可免费开始，不需要信用卡。',
+		'auth.landing.faqMarkdownQ': '可以怎么书写？',
+		'auth.landing.faqMarkdownA':
+			'可从斜杠命令直接插入标题、列表、待办清单、表格、代码块、图片与数学公式，也支持 [[Wiki 链接]] 与 ![[笔记嵌入]]。',
+		'auth.landing.faqCompareQ': '和 Scrapbox 或 Obsidian 有什么不同？',
+		'auth.landing.faqCompareA':
+			'Sazanami 是“链接强大、简洁的 Notion 风格笔记应用”。具备 [[Wiki 链接]]、反向链接、1-hop / 2-hop 链接探索与 ![[嵌入]]，只需浏览器即可在手机与电脑上使用。也能导入 Cosense（Scrapbox）、Obsidian、Notion 的数据，让既有笔记无缝延续。',
+		'auth.landing.faqPublicQ': '可以将笔记公开吗？',
+		'auth.landing.faqPublicA':
+			'可以。将笔记设为公开并移到 Box 后，会显示在公开页面与个人主页，无需登录即可阅读。只有“公开”且位于 Box 的笔记会显示，Inbox 草稿与非公开笔记不会出现。',
+		'auth.landing.faqAiQ': '可以让 AI 读取笔记吗？',
+		'auth.landing.faqAiA':
+			'可以。我们提供公开 API v1 与 MCP 服务器，让 AI 或脚本搜索、读取、创建、更新笔记。在设置页面签发 API 令牌（read / write），再注册到 Hermes 或 Claude Desktop 等 MCP 客户端即可。可使用关键词搜索、语义搜索、获取链接、更新图片 alt 等 11 个工具。API 规格公开于 /docs。',
+		'auth.landing.faqExportQ': '可以导出数据吗？',
+		'auth.landing.faqExportA':
+			'可以。在设置的“导入与导出”中，可以下载 Sazanami 格式的备份 JSON，以及 Obsidian 格式（.md 打包成 ZIP，图片一并放入 _attachments/）。Sazanami 格式可直接重新导入还原，Obsidian 格式也能导入 Sazanami。API v1 的 export / import 也可使用。',
 		'auth.landing.ctaHeading': '现在就开始写笔记吧',
 		'auth.landing.ctaButton': '立即注册',
 		'auth.landing.aboutLink': '关于 Sazanami',
@@ -1375,9 +1481,6 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.login.invalidLink': '此链接无效。',
 		'auth.login.signInFailed': '无法登录。',
 		'auth.login.passkeyFailed': 'Passkey 登录失败。',
-		'auth.login.guestFailed': '访客登录失败。',
-		'auth.login.guestName': '访客 ({id})',
-		'auth.login.guestStart': '无需账号即可开始（访客）',
 		'auth.login.passkeyLogin': '使用 Passkey 登录',
 		'auth.login.magicLinkLogin': '使用魔法链接登录',
 		'auth.login.otpLogin': '使用一次性验证码登录',
@@ -1413,6 +1516,8 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.reset.newPassword': '新密码',
 		'auth.reset.confirmPassword': '确认新密码',
 		'auth.reset.submit': '更新密码',
+		'auth.reset.showPassword': '显示密码',
+		'auth.reset.back': '返回',
 		'auth.about.title': '关于 Sazanami - Sazanami',
 		'auth.about.description':
 			'Sazanami 是一款以「可用 Markdown 书写的 Scrapbox」为核心理念的笔记应用。',
@@ -1644,28 +1749,48 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.common.unexpectedError': 'Se ha producido un error inesperado.',
 		'auth.common.emailRequired': 'Introduce tu dirección de correo electrónico.',
 		'auth.common.homeAria': 'Volver al inicio de Sazanami',
-		'auth.landing.title': 'Sazanami | Captura cada onda de tus pensamientos',
+		'auth.landing.title': 'Sazanami | Notas simples al estilo Notion, con enlaces',
 		'auth.landing.description':
-			'Captura cada onda de tus pensamientos. Sazanami es una app de notas en Markdown.',
+			'Una app de notas sencilla al estilo Notion, con los enlaces como protagonistas. Los enlaces wiki, backlinks, etiquetas y búsqueda conectan y hacen crecer todo lo que escribes.',
 		'auth.landing.heroTitleBefore': 'Captura cada ',
 		'auth.landing.heroTitleAccent': 'onda',
 		'auth.landing.heroTitleAfter': ' de tus pensamientos',
 		'auth.landing.heroSubtitle':
-			'Captura cada onda de tus pensamientos. Un espacio minimalista donde tus ideas fluyen y crecen.',
+			'Una app de notas sencilla al estilo Notion, centrada en los enlaces. Los enlaces wiki y los backlinks conectan tus notas, y las etiquetas y la búsqueda las mantienen a mano.',
 		'auth.landing.startFree': 'Empieza gratis',
-		'auth.landing.featuresHeading': 'Una experiencia de notas cómoda',
-		'auth.landing.featureSyncTitle': 'Sincroniza en todas partes',
-		'auth.landing.featureSyncBody':
-			'Accede a tus ideas desde cualquier dispositivo, en cualquier momento. La sincronización en la nube lo mantiene todo a salvo.',
-		'auth.landing.featureThemesTitle': 'Temas variados',
-		'auth.landing.featureThemesBody':
-			'Una selección de temas relajantes inspirados en las ondas del mar. Elige el que mejor se adapte a tu estado de ánimo.',
-		'auth.landing.featureEditorTitle': 'Edición minimalista',
+		'auth.landing.featuresHeading': 'Sencilla, con enlaces potentes',
+		'auth.landing.featureLinksTitle': 'Conectado por enlaces',
+		'auth.landing.featureLinksBody':
+			'Escribe [[Título de la nota]] para crear un enlace wiki. Los backlinks y los enlaces de dos saltos muestran notas relacionadas automáticamente.',
+		'auth.landing.featureEditorTitle': 'Escribe como en Notion',
 		'auth.landing.featureEditorBody':
-			'Un editor depurado que no te distrae. Escribe de forma intuitiva en Markdown.',
+			'Inserta títulos, listas, listas de tareas, tablas, código y citas desde el menú de barra. Pega una URL y se convierte en una tarjeta de marcador.',
+		'auth.landing.featureTagsTitle': 'Organiza con etiquetas',
+		'auth.landing.featureTagsBody':
+			'Etiqueta tus notas y fija las etiquetas que más usas. Organiza todo lo que escribes a tu manera.',
 		'auth.landing.featureSearchTitle': 'Búsqueda potente',
 		'auth.landing.featureSearchBody':
-			'Busca entre todas tus notas al instante. Tu conocimiento siempre a mano.',
+			'Además de la búsqueda por palabras clave, puedes buscar por significado. Encuentra al instante lo que necesitas entre tus notas.',
+		'auth.landing.faqHeading': 'Preguntas frecuentes',
+		'auth.landing.faqIntro': 'Respuestas a las preguntas más comunes sobre Sazanami.',
+		'auth.landing.faqFreeQ': '¿Sazanami es gratis?',
+		'auth.landing.faqFreeA':
+			'Sí. Puedes empezar gratis con tu correo electrónico, una cuenta de Google o Discord, o una passkey, sin tarjeta de crédito.',
+		'auth.landing.faqMarkdownQ': '¿Cómo se escriben las notas?',
+		'auth.landing.faqMarkdownA':
+			'Puedes insertar encabezados, listas, listas de tareas, tablas, bloques de código, imágenes y fórmulas desde el comando de barra. También se admiten [[enlaces wiki]] e ![[incrustaciones de notas]].',
+		'auth.landing.faqCompareQ': '¿En qué se diferencia de Scrapbox u Obsidian?',
+		'auth.landing.faqCompareA':
+			'Sazanami es una app de notas sencilla, tipo Notion, con enlaces potentes. Incluye [[enlaces wiki]], backlinks, exploración de enlaces de 1 y 2 saltos e ![[incrustaciones]], y funciona en el navegador tanto en móvil como en PC. Puedes importar datos de Cosense (Scrapbox), Obsidian y Notion para seguir con tus notas actuales.',
+		'auth.landing.faqPublicQ': '¿Puedo publicar mis notas?',
+		'auth.landing.faqPublicA':
+			'Sí. Si marcas una nota como pública y la mueves a Box, aparecerá en su propia página pública y en tu perfil, visible sin iniciar sesión. Solo se muestran las notas públicas que están en Box; los borradores de Inbox y las notas privadas permanecen ocultos.',
+		'auth.landing.faqAiQ': '¿Puedo hacer que una IA lea mis notas?',
+		'auth.landing.faqAiA':
+			'Sí. Hay una API v1 pública y un servidor MCP que permiten a la IA y a scripts buscar, leer, crear y actualizar notas. Genera un token de API (read / write) en Ajustes y añádelo a un cliente MCP como Hermes o Claude Desktop. Incluye 11 herramientas, entre ellas búsqueda por palabras clave y semántica, consulta de enlaces y actualización del alt de imágenes. La referencia de la API está publicada en /docs.',
+		'auth.landing.faqExportQ': '¿Puedo exportar mis datos?',
+		'auth.landing.faqExportA':
+			'Sí. En Importar y exportar de Ajustes puedes descargar una copia de seguridad JSON en formato Sazanami o en formato Obsidian (un ZIP con los .md e imágenes en _attachments/). El JSON de Sazanami se puede reimportar para restaurar tus datos, y los archivos en formato Obsidian también se pueden importar en Sazanami. Los endpoints export / import de la API v1 también están disponibles.',
 		'auth.landing.ctaHeading': 'Empieza a escribir tus notas hoy',
 		'auth.landing.ctaButton': 'Regístrate ahora',
 		'auth.landing.aboutLink': 'Acerca de Sazanami',
@@ -1675,9 +1800,6 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.login.invalidLink': 'Este enlace no es válido.',
 		'auth.login.signInFailed': 'No se pudo iniciar sesión.',
 		'auth.login.passkeyFailed': 'No se pudo iniciar sesión con la passkey.',
-		'auth.login.guestFailed': 'No se pudo iniciar sesión como invitado.',
-		'auth.login.guestName': 'Invitado ({id})',
-		'auth.login.guestStart': 'Empezar sin cuenta (invitado)',
 		'auth.login.passkeyLogin': 'Iniciar sesión con passkey',
 		'auth.login.magicLinkLogin': 'Iniciar sesión con enlace mágico',
 		'auth.login.otpLogin': 'Iniciar sesión con código de un solo uso',
@@ -1714,6 +1836,8 @@ export const auth: Record<Locale, MessageDict> = {
 		'auth.reset.newPassword': 'Nueva contraseña',
 		'auth.reset.confirmPassword': 'Confirmar nueva contraseña',
 		'auth.reset.submit': 'Actualizar contraseña',
+		'auth.reset.showPassword': 'Mostrar contraseña',
+		'auth.reset.back': 'Volver',
 		'auth.about.title': 'Acerca de Sazanami - Sazanami',
 		'auth.about.description':
 			'Sazanami es una aplicación de notas cuyo concepto principal es un Scrapbox en el que puedes escribir en Markdown.',

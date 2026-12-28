@@ -180,6 +180,7 @@ export async function confirmEmailChange(params: {
 
 	// 旧メールアドレスへの通知はベストエフォート（失敗しても変更は成功扱い）
 	// 仮想アドレス（@sazanami.local）は実メールを受け取れないので送らない
+	// （ユーザーID登録と、廃止済みゲスト登録の既存アカウント互換のため残す）
 	if (!request.oldEmail.endsWith('@sazanami.local')) {
 		try {
 			await sendEmailChangedNotificationEmail({

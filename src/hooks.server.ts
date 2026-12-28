@@ -1,5 +1,8 @@
 import { createAuth } from '$lib/server/auth';
 import { getSessionCached } from '$lib/server/auth-session';
+import { recordLoginDay } from '$lib/server/login-days';
+import { todayKeyAt } from '$lib/utils/activity';
+import { localeFromRequest } from '$lib/server/locale';
 import { notifyServerError } from '$lib/server/error-notify';
 import { building } from '$app/environment';
 import { isHttpError, isRedirect, redirect } from '@sveltejs/kit';
@@ -145,6 +148,31 @@ const handleRequest = async ({ event, resolve }: Parameters<Handle>[0]): Promise
 			if (result) {
 				event.locals.session = result.session ?? null;
 				event.locals.user = result.user ?? null;
+
+				// 連続ログインの記録: セッションが有効なページ表示時にその日のログインを記録する。
+				// （既存セッションを保持したまま日付を跨いだ場合も記録されるように）
+				// 毎リクエストDBに書かないよう、日付をcookieに持って一致していればスキップ。
+				const userId = result.user?.id;
+				if (
+					userId &&
+					event.request.method === 'GET' &&
+					pathname !== '/api' &&
+					!pathname.startsWith('/api/')
+				) {
+					const todayKey = todayKeyAt(Date.now());
+					if (event.cookies.get('sznm_login_day') !== todayKey) {
+						try {
+							await recordLoginDay(userId);
+							event.cookies.set('sznm_login_day', todayKey, {
+								path: '/',
+								maxAge: 60 * 60 * 24 * 2,
+								sameSite: 'lax'
+							});
+						} catch (recordError) {
+							console.error('Failed to record login day:', recordError);
+						}
+					}
+				}
 			}
 		} catch (error) {
 			console.error('Error getting session:', error);
@@ -166,7 +194,12 @@ const handleRequest = async ({ event, resolve }: Parameters<Handle>[0]): Promise
 		}
 	}
 
-	const resolved = await resolve(event);
+	// SSR の HTML にも表示ロケールを反映する（app.html の既定は lang="ja"）。
+	// クライアント側の言語切替はルートレイアウトの $effect が追従する。
+	const locale = localeFromRequest(event.cookies, event.request.headers.get('accept-language'));
+	const resolved = await resolve(event, {
+		transformPageChunk: ({ html }) => html.replace('<html lang="ja">', `<html lang="${locale}">`)
+	});
 	return withSecurityHeaders(resolved, event.url, [
 		{ name: 'auth', dur: sessionMs },
 		{ name: 'load', dur: performance.now() - start - sessionMs },

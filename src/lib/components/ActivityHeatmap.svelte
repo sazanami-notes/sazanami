@@ -18,9 +18,22 @@
 		metricLabel?: string;
 		/** 合計の文言（省略時は既定の文言） */
 		totalText?: string;
+		/** グリッドのaria-label（省略時は既定の文言） */
+		ariaLabel?: string;
+		/** 右サイドバーなど狭い場所向けのコンパクト表示（説明文・曜日ラベルを省く） */
+		compact?: boolean;
 	};
 
-	let { dailyCounts, today, days = 365, title, metricLabel, totalText }: Props = $props();
+	let {
+		dailyCounts,
+		today,
+		days = 365,
+		title,
+		metricLabel,
+		totalText,
+		ariaLabel,
+		compact = false
+	}: Props = $props();
 
 	// レベルごとの色（daisyUIのテーマ変数を使うのでライト/ダーク両方で馴染む）
 	const LEVEL_CLASS: Record<ActivityLevel, string> = {
@@ -53,36 +66,51 @@
 	}
 </script>
 
-<section class="card bg-base-100 border-base-200/70 rounded-box border p-4 shadow">
+<section
+	class="card bg-base-100 border-base-200/70 rounded-box border shadow {compact ? 'p-3' : 'p-4'}"
+>
 	<div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-		<div>
-			<h2 class="font-bold">{title ?? t('home.activity.heatmap.title')}</h2>
-			<p class="text-base-content/60 text-xs">
-				{metricLabel ?? t('home.activity.heatmap.metric')}
-			</p>
+		<div class="min-w-0">
+			<h2 class={compact ? 'text-sm font-bold' : 'font-bold'}>
+				{title ?? t('home.activity.heatmap.title')}
+			</h2>
+			{#if !compact}
+				<p class="text-base-content/60 text-xs">
+					{metricLabel ?? t('home.activity.heatmap.metric')}
+				</p>
+			{/if}
 		</div>
 		<p class="text-base-content/60 text-xs tabular-nums">
 			{totalText ?? t('home.activity.heatmap.total', { count: grid.total })}
 		</p>
 	</div>
 
-	<div class="pb-1">
-		<div class="flex w-full gap-[2px]" role="group" aria-label={t('home.activity.heatmap.aria')}>
-			<!-- 曜日ラベル（行） -->
-			<div class="flex shrink-0 flex-col gap-[2px] pr-1">
-				<div class="h-4" aria-hidden="true"></div>
-				{#each weekdayLabels as label, labelIndex (labelIndex)}
-					<span
-						class="text-base-content/50 flex h-2.5 items-center text-[10px] leading-none"
-						aria-hidden="true">{label}</span
-					>
-				{/each}
-			</div>
+	<div class={compact ? 'pb-0.5' : 'pb-1'}>
+		<div
+			class="flex w-full {compact ? 'gap-[1.5px]' : 'gap-[2px]'}"
+			role="group"
+			aria-label={ariaLabel ?? t('home.activity.heatmap.aria')}
+		>
+			<!-- 曜日ラベル（行） -->{#if !compact}
+				<div class="flex shrink-0 flex-col gap-[2px] pr-1">
+					<div class="h-4" aria-hidden="true"></div>
+					{#each weekdayLabels as label, labelIndex (labelIndex)}
+						<span
+							class="text-base-content/50 flex h-2.5 items-center text-[10px] leading-none"
+							aria-hidden="true">{label}</span
+						>
+					{/each}
+				</div>
+			{/if}
 
 			<!-- 週ごとの列 -->
 			{#each grid.weeks as week, weekIndex (weekIndex)}
-				<div class="flex min-w-0 flex-1 flex-col gap-[2px]">
-					<div class="text-base-content/50 relative h-4 text-[10px] leading-none whitespace-nowrap">
+				<div class="flex min-w-0 flex-1 flex-col {compact ? 'gap-[1.5px]' : 'gap-[2px]'}">
+					<div
+						class="text-base-content/50 relative h-4 leading-none whitespace-nowrap {compact
+							? 'text-[9px]'
+							: 'text-[10px]'}"
+					>
 						{#if week.monthKey}
 							<span class="absolute top-0 left-0">{formatMonth(week.monthKey)}</span>
 						{/if}
@@ -114,13 +142,16 @@
 	</div>
 
 	<div
-		class="text-base-content/60 mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs"
+		class="text-base-content/60 mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 {compact
+			? 'text-[10px]'
+			: 'text-xs'}"
 	>
 		<span>{t('home.activity.heatmap.activeDays', { count: grid.activeDays })}</span>
 		<div class="flex items-center gap-1" aria-hidden="true">
 			<span>{t('home.activity.legend.less')}</span>
 			{#each LEVELS as level (level)}
-				<span class="block h-2.5 w-2.5 rounded-[2px] {LEVEL_CLASS[level]}"></span>
+				<span class="block {compact ? 'h-2 w-2' : 'h-2.5 w-2.5'} rounded-[2px] {LEVEL_CLASS[level]}"
+				></span>
 			{/each}
 			<span>{t('home.activity.legend.more')}</span>
 		</div>

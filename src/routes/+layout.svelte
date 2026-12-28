@@ -16,6 +16,7 @@
 	// - (app)        … ログイン後のアプリ共通シェル（ヘッダー・ナビ・FAB）
 	// - (standalone) … ランディング / ログイン / パスワード再設定の中央寄せ枠
 	// - (reader)     … プロフィール /[username] の読者向けシェル（ReaderShell）
+	// - (docs)       … 公開ドキュメント /docs のヘッダーだけの幅広シェル（ログイン不要）
 	// - /p/*         … 公開ノートの読者向けシェル（ReaderShell）
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
@@ -62,7 +63,9 @@
 		document.documentElement.setAttribute('data-theme', themeInfo.name);
 	});
 
-	// <html lang> を表示言語に合わせる（読み上げ・翻訳・組版のため）
+	// <html lang> を表示言語に合わせる（読み上げ・翻訳・組版のため）。
+	// SSR の初期値は hooks.server.ts がロケールに合わせて書き換え、
+	// クライアント側の言語切替（invalidateAll）にはこの $effect で追従する。
 	$effect(() => {
 		if (!browser) return;
 		document.documentElement.lang = data.locale ?? 'ja';
@@ -84,6 +87,9 @@
 </script>
 
 <svelte:head>
+	{#if data.canonicalUrl}
+		<link rel="canonical" href={data.canonicalUrl} />
+	{/if}
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 	<link href={NOTO_GOOGLE_FONTS_URL} rel="stylesheet" />

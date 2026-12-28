@@ -66,9 +66,9 @@ export const GET: RequestHandler = async ({ url }) => {
 
 		const entries: SitemapEntry[] = [];
 
-		// 公開ページ（トップ・紹介・規約・プライバシー）は公開ノートが0件でも必ず載せる
+		// 公開ページ（トップ・紹介・規約・プライバシー・API/MCPドキュメント）は公開ノートが0件でも必ず載せる
 		// （空の urlset は Search Console で「XML タグが指定されていません」エラーになる）。
-		for (const path of ['/', '/about', '/terms', '/privacy']) {
+		for (const path of ['/', '/about', '/terms', '/privacy', '/docs']) {
 			entries.push({ loc: `${url.origin}${path}`, lastmod: null });
 		}
 

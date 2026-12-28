@@ -6,6 +6,7 @@ import { notes } from '$lib/server/db/schema';
 import { publicOnlyForUser } from '$lib/server/broadcast-mode';
 import { getLoginStreak } from '$lib/server/login-days';
 import type { LoginStreak } from '$lib/utils/login-streak';
+import { RIGHT_SIDEBAR_HEATMAP_DAYS, type SidebarActivity } from '$lib/utils/right-sidebar';
 import {
 	ACTIVITY_TZ_OFFSET_SECONDS,
 	FRESHNESS_BUCKET_KEYS,
@@ -51,6 +52,51 @@ const toCount = (value: number | string | null | undefined): number => {
 	return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 };
 
+/**
+ * 指定期間の日別ノート数（作成 or 更新した日の DISTINCT 件数）を1本の GROUP BY で返す。
+ * アクティビティページ（365日）と右サイドバー（120日）で共用する。
+ */
+async function fetchDailyCounts(
+	userId: string,
+	today: string,
+	days: number
+): Promise<Record<string, number>> {
+	const startKey = addDaysToDateKey(today, -(days - 1));
+	const startMs = startOfJstDayMs(startKey);
+	const offset = ACTIVITY_TZ_OFFSET_SECONDS;
+
+	const rows = await db.all<DailyRow>(sql`
+		WITH activity_events AS (
+			SELECT ${notes.id} AS id,
+				date(${notes.createdAt} / 1000 + ${offset}, 'unixepoch') AS day
+			FROM ${notes}
+			WHERE ${notes.userId} = ${userId}
+				AND ${notes.status} NOT IN ('trash', 'box-deleted')
+				AND ${notes.createdAt} >= ${startMs}
+				AND ${publicOnlyForUser(userId)}
+			UNION ALL
+			SELECT ${notes.id} AS id,
+				date(${notes.updatedAt} / 1000 + ${offset}, 'unixepoch') AS day
+			FROM ${notes}
+			WHERE ${notes.userId} = ${userId}
+				AND ${notes.status} NOT IN ('trash', 'box-deleted')
+				AND ${notes.updatedAt} >= ${startMs}
+				AND ${publicOnlyForUser(userId)}
+		)
+		SELECT day AS day, COUNT(DISTINCT id) AS count
+		FROM activity_events
+		WHERE day >= ${startKey} AND day <= ${today}
+		GROUP BY day
+	`);
+
+	const dailyCounts: Record<string, number> = {};
+	for (const row of rows) {
+		if (!row.day) continue;
+		dailyCounts[row.day] = toCount(row.count);
+	}
+	return dailyCounts;
+}
+
 /** ログイン中ユーザーのアクティビティ集計を返す */
 export async function getActivityData(
 	userId: string,
@@ -58,38 +104,14 @@ export async function getActivityData(
 ): Promise<ActivityData> {
 	const today = todayKeyAt(now.getTime());
 	const monthKeys = lastMonthKeys(jstMonthKey(now.getTime()), 12);
-	const heatmapStartKey = addDaysToDateKey(today, -364);
-	const heatmapStartMs = startOfJstDayMs(heatmapStartKey);
 	const monthlyStartMs = startOfJstMonthMs(monthKeys[0]);
 	const f = freshnessThresholds(today);
 	const offset = ACTIVITY_TZ_OFFSET_SECONDS;
 
 	// 3つの集計クエリと連続ログインは独立なので並行に投げる
-	const [dailyRows, freshnessRows, monthlyRows, streak] = await Promise.all([
+	const [dailyCounts, freshnessRows, monthlyRows, streak] = await Promise.all([
 		// その日に作成 or 更新されたノート数。同じノートの同日2イベントは DISTINCT で1件に数える
-		db.all<DailyRow>(sql`
-			WITH activity_events AS (
-				SELECT ${notes.id} AS id,
-					date(${notes.createdAt} / 1000 + ${offset}, 'unixepoch') AS day
-				FROM ${notes}
-				WHERE ${notes.userId} = ${userId}
-					AND ${notes.status} NOT IN ('trash', 'box-deleted')
-					AND ${notes.createdAt} >= ${heatmapStartMs}
-					AND ${publicOnlyForUser(userId)}
-				UNION ALL
-				SELECT ${notes.id} AS id,
-					date(${notes.updatedAt} / 1000 + ${offset}, 'unixepoch') AS day
-				FROM ${notes}
-				WHERE ${notes.userId} = ${userId}
-					AND ${notes.status} NOT IN ('trash', 'box-deleted')
-					AND ${notes.updatedAt} >= ${heatmapStartMs}
-					AND ${publicOnlyForUser(userId)}
-			)
-			SELECT day AS day, COUNT(DISTINCT id) AS count
-			FROM activity_events
-			WHERE day >= ${heatmapStartKey} AND day <= ${today}
-			GROUP BY day
-		`),
+		fetchDailyCounts(userId, today, 365),
 		// 現在のノート（trash / box-deleted を除く）の鮮度バケット
 		db.all<FreshnessRow>(sql`
 			SELECT
@@ -118,12 +140,6 @@ export async function getActivityData(
 		`),
 		getLoginStreak(userId, today)
 	]);
-
-	const dailyCounts: Record<string, number> = {};
-	for (const row of dailyRows) {
-		if (!row.day) continue;
-		dailyCounts[row.day] = toCount(row.count);
-	}
 
 	const freshnessRow = freshnessRows[0];
 	const freshnessCounts: Record<FreshnessBucketKey, number> = {
@@ -155,4 +171,20 @@ export async function getActivityData(
 		monthly: { months, total: monthlyTotal },
 		streak
 	};
+}
+
+/**
+ * 右サイドバー用の軽量な集計（連続ログイン＋直近120日の日別件数）。
+ * 全ページのレイアウトloadから呼ばれるので、鮮度・月別は取らない。
+ */
+export async function getSidebarActivity(
+	userId: string,
+	now: Date = new Date()
+): Promise<SidebarActivity> {
+	const today = todayKeyAt(now.getTime());
+	const [dailyCounts, streak] = await Promise.all([
+		fetchDailyCounts(userId, today, RIGHT_SIDEBAR_HEATMAP_DAYS),
+		getLoginStreak(userId, today)
+	]);
+	return { today, dailyCounts, streak };
 }

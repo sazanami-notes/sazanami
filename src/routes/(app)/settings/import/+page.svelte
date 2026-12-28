@@ -272,6 +272,158 @@
 		if (file.name.toLowerCase().endsWith('.md')) return '📝';
 		return '📄';
 	}
+
+	// --- Cosense インポート（プロジェクトエクスポートJSON） ---
+	type ExternalImportResult = {
+		imported: number;
+		skipped: number;
+		failed: number;
+		csvCount?: number;
+		errors?: string[];
+		message?: string;
+	};
+
+	let cosenseFileInput = $state<HTMLInputElement | undefined>();
+	let cosenseFile = $state<File | null>(null);
+	let cosenseText = $state('');
+	let cosenseLoading = $state(false);
+	let cosenseResult = $state<ExternalImportResult | null>(null);
+
+	function onCosenseFileChange(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		cosenseFile = input.files?.[0] ?? null;
+	}
+
+	async function importCosense() {
+		const file = cosenseFile ?? cosenseFileInput?.files?.[0] ?? null;
+		if (!file && !cosenseText.trim()) {
+			cosenseResult = {
+				imported: 0,
+				skipped: 0,
+				failed: 0,
+				message: t('settingsTools.importCosense.errEmpty')
+			};
+			return;
+		}
+		cosenseLoading = true;
+		cosenseResult = null;
+		try {
+			let text: string;
+			if (file) {
+				try {
+					text = await file.text();
+				} catch {
+					cosenseResult = {
+						imported: 0,
+						skipped: 0,
+						failed: 0,
+						message: t('settingsTools.importCosense.errReadFailed')
+					};
+					return;
+				}
+			} else {
+				text = cosenseText;
+			}
+			const res = await fetch('/api/import/cosense', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: text
+			});
+			const data = (await res.json().catch(() => ({}))) as {
+				message?: string;
+				imported?: number;
+				skipped?: number;
+				failed?: number;
+				errors?: string[];
+			};
+			if (!res.ok) {
+				cosenseResult = {
+					imported: 0,
+					skipped: 0,
+					failed: 0,
+					message: data.message ?? t('settingsTools.import.unknownError')
+				};
+			} else {
+				cosenseResult = {
+					imported: data.imported ?? 0,
+					skipped: data.skipped ?? 0,
+					failed: data.failed ?? 0,
+					errors: data.errors ?? []
+				};
+				cosenseFile = null;
+				cosenseText = '';
+				if (cosenseFileInput) cosenseFileInput.value = '';
+			}
+		} catch {
+			cosenseResult = {
+				imported: 0,
+				skipped: 0,
+				failed: 0,
+				message: t('settingsTools.import.errImportFailed')
+			};
+		} finally {
+			cosenseLoading = false;
+		}
+	}
+
+	// --- Notion インポート（Markdown & CSV ZIP） ---
+	let notionFileInput = $state<HTMLInputElement | undefined>();
+	let notionLoading = $state(false);
+	let notionResult = $state<ExternalImportResult | null>(null);
+
+	async function importNotion() {
+		const file = notionFileInput?.files?.[0];
+		if (!file) {
+			notionResult = {
+				imported: 0,
+				skipped: 0,
+				failed: 0,
+				message: t('settingsTools.importNotion.errEmpty')
+			};
+			return;
+		}
+		notionLoading = true;
+		notionResult = null;
+		try {
+			const formData = new FormData();
+			formData.append('file', file);
+			const res = await fetch('/api/import/notion', { method: 'POST', body: formData });
+			const data = (await res.json().catch(() => ({}))) as {
+				message?: string;
+				imported?: number;
+				skipped?: number;
+				failed?: number;
+				csvCount?: number;
+				errors?: string[];
+			};
+			if (!res.ok) {
+				notionResult = {
+					imported: 0,
+					skipped: 0,
+					failed: 0,
+					message: data.message ?? t('settingsTools.import.unknownError')
+				};
+			} else {
+				notionResult = {
+					imported: data.imported ?? 0,
+					skipped: data.skipped ?? 0,
+					failed: data.failed ?? 0,
+					csvCount: data.csvCount ?? 0,
+					errors: data.errors ?? []
+				};
+				if (notionFileInput) notionFileInput.value = '';
+			}
+		} catch {
+			notionResult = {
+				imported: 0,
+				skipped: 0,
+				failed: 0,
+				message: t('settingsTools.import.errImportFailed')
+			};
+		} finally {
+			notionLoading = false;
+		}
+	}
 </script>
 
 <div class="mx-auto max-w-2xl space-y-8">
@@ -373,6 +525,142 @@
 						{/if}
 					</span>
 				</div>
+			{/if}
+		</div>
+
+		<!-- Cosense形式インポート（プロジェクトエクスポートJSON） -->
+		<div class="bg-base-200 space-y-4 rounded-lg p-6">
+			<h3 class="text-lg font-bold">{t('settingsTools.importCosense.title')}</h3>
+			<p class="text-base-content/70 text-sm">
+				{t('settingsTools.importCosense.desc')}<br />
+				{t('settingsTools.importCosense.detail')}
+			</p>
+
+			<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+				<input
+					bind:this={cosenseFileInput}
+					type="file"
+					accept="application/json,.json"
+					class="file-input file-input-bordered w-full sm:max-w-sm"
+					onchange={onCosenseFileChange}
+					disabled={cosenseLoading}
+				/>
+				<button
+					type="button"
+					class="btn btn-secondary btn-sm shrink-0"
+					disabled={cosenseLoading || (!cosenseFile && !cosenseText.trim())}
+					onclick={importCosense}
+				>
+					{#if cosenseLoading}
+						<span class="loading loading-spinner loading-xs"></span>
+					{/if}
+					{t('settingsTools.importCosense.button')}
+				</button>
+			</div>
+
+			<label class="block space-y-1">
+				<span class="text-base-content/70 text-xs"
+					>{t('settingsTools.importCosense.pasteLabel')}</span
+				>
+				<textarea
+					bind:value={cosenseText}
+					class="textarea textarea-bordered w-full font-mono text-xs"
+					rows="4"
+					placeholder={t('settingsTools.importCosense.pastePlaceholder')}
+					disabled={cosenseLoading}
+					oninput={(e) => {
+						if ((e.currentTarget as HTMLTextAreaElement).value.trim()) {
+							cosenseFile = null;
+							if (cosenseFileInput) cosenseFileInput.value = '';
+						}
+					}}
+				></textarea>
+			</label>
+
+			{#if cosenseResult}
+				<div class="alert {cosenseResult.message ? 'alert-error' : 'alert-success'}">
+					<span>
+						{#if cosenseResult.message}
+							{cosenseResult.message}
+						{:else}
+							{t('settingsTools.importCosense.resultCounts', {
+								imported: cosenseResult.imported,
+								skipped: cosenseResult.skipped,
+								failed: cosenseResult.failed
+							})}
+						{/if}
+					</span>
+				</div>
+				{#if cosenseResult.errors && cosenseResult.errors.length > 0}
+					<div class="alert alert-warning">
+						<ul class="list-inside list-disc space-y-0.5 text-xs">
+							{#each cosenseResult.errors.slice(0, 10) as err (err)}
+								<li>{err}</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+			{/if}
+		</div>
+
+		<!-- Notion形式インポート（Markdown & CSV ZIP） -->
+		<div class="bg-base-200 space-y-4 rounded-lg p-6">
+			<h3 class="text-lg font-bold">{t('settingsTools.importNotion.title')}</h3>
+			<p class="text-base-content/70 text-sm">
+				{t('settingsTools.importNotion.desc')}<br />
+				{t('settingsTools.importNotion.detail')}<br />
+				{t('settingsTools.importNotion.csvNote')}
+			</p>
+
+			<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+				<input
+					bind:this={notionFileInput}
+					type="file"
+					accept=".zip,application/zip,application/x-zip-compressed"
+					class="file-input file-input-bordered w-full sm:max-w-sm"
+					disabled={notionLoading}
+				/>
+				<button
+					type="button"
+					class="btn btn-secondary btn-sm shrink-0"
+					disabled={notionLoading}
+					onclick={importNotion}
+				>
+					{#if notionLoading}
+						<span class="loading loading-spinner loading-xs"></span>
+					{/if}
+					{t('settingsTools.importNotion.button')}
+				</button>
+			</div>
+
+			{#if notionResult}
+				<div class="alert {notionResult.message ? 'alert-error' : 'alert-success'}">
+					<span>
+						{#if notionResult.message}
+							{notionResult.message}
+						{:else}
+							{t('settingsTools.importNotion.resultCounts', {
+								imported: notionResult.imported,
+								skipped: notionResult.skipped,
+								failed: notionResult.failed
+							})}
+						{/if}
+					</span>
+				</div>
+				{#if notionResult.csvCount && notionResult.csvCount > 0}
+					<p class="text-base-content/60 text-xs">
+						{t('settingsTools.importNotion.csvSkipped', { count: notionResult.csvCount })}
+					</p>
+				{/if}
+				{#if notionResult.errors && notionResult.errors.length > 0}
+					<div class="alert alert-warning">
+						<ul class="list-inside list-disc space-y-0.5 text-xs">
+							{#each notionResult.errors.slice(0, 10) as err (err)}
+								<li>{err}</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
 			{/if}
 		</div>
 

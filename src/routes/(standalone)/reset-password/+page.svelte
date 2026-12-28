@@ -1,16 +1,22 @@
 <script lang="ts">
-	import { emailPassword } from '$lib/auth-client';
+	import { resetPassword } from '$lib/auth-client';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { t } from '$lib/i18n/t.svelte';
+	import type { PageData } from './$types';
+
+	let { data }: { data: PageData } = $props();
 
 	let password = $state('');
 	let confirmPassword = $state('');
+	let showPassword = $state(false);
 	let error: string | null = $state(null);
 	let message: string | null = $state(null);
 	let isLoading = $state(false);
 
 	const token = page.url.searchParams.get('token');
+	const backHref = $derived(data.signedIn ? '/settings/account' : '/login');
+	const inputType = $derived(showPassword ? 'text' : 'password');
 
 	async function handleSubmit(event: Event) {
 		event.preventDefault();
@@ -31,7 +37,7 @@
 		message = null;
 
 		try {
-			const { error: resetError } = await emailPassword.resetPassword({
+			const { error: resetError } = await resetPassword({
 				newPassword: password,
 				token
 			});
@@ -84,7 +90,7 @@
 						</label>
 						<input
 							id="password"
-							type="password"
+							type={inputType}
 							class="input input-bordered"
 							bind:value={password}
 							required
@@ -98,13 +104,23 @@
 						</label>
 						<input
 							id="confirmPassword"
-							type="password"
+							type={inputType}
 							class="input input-bordered"
 							bind:value={confirmPassword}
 							required
 							disabled={isLoading}
 						/>
 					</div>
+
+					<label class="label cursor-pointer justify-start gap-2" for="showPassword">
+						<input
+							id="showPassword"
+							type="checkbox"
+							class="checkbox checkbox-sm"
+							bind:checked={showPassword}
+						/>
+						<span class="label-text">{t('auth.reset.showPassword')}</span>
+					</label>
 
 					<div class="card-actions mt-6">
 						<button type="submit" class="btn btn-primary w-full" disabled={isLoading}>
@@ -114,6 +130,10 @@
 					</div>
 				</form>
 			{/if}
+
+			<div class="mt-4 text-center">
+				<a href={backHref} class="link link-hover text-sm">{t('auth.reset.back')}</a>
+			</div>
 		</div>
 	</div>
 </div>

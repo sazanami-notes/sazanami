@@ -82,6 +82,39 @@ export function setBookmarkTitle(ed: Editor, url: string, title: string): void {
 }
 
 /**
+ * URL入力欄の文字列を正規化する（スキーム省略は https:// を補う）。ブックマークできない値なら null。
+ */
+export function normalizeBookmarkUrl(raw: string): string | null {
+	const trimmed = raw.trim();
+	if (!trimmed) return null;
+	const candidate = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`;
+	return isBookmarkableUrl(candidate) ? candidate : null;
+}
+
+/**
+ * 指定ブロックの位置にブックマークカードを差し込む（＋ボタンの挿入メニュー用）。
+ * 空の段落はカードで置き換え、中身のあるブロックの直後に入れる。
+ */
+export function insertBookmarkCardAtBlock(ed: Editor, pos: number, url: string): boolean {
+	if (!isBookmarkableUrl(url) || !ed.state.schema.nodes.bookmark) return false;
+	const { state } = ed;
+	const node = state.doc.nodeAt(pos);
+	if (!node) return false;
+
+	const card = state.schema.nodes.bookmark.create({ url, title: null });
+	if (node.type.name === 'paragraph' && node.content.size === 0) {
+		ed.view.dispatch(state.tr.replaceWith(pos, pos + node.nodeSize, card));
+		ed.commands.focus();
+		return true;
+	}
+	return ed
+		.chain()
+		.focus()
+		.insertContentAt(pos + node.nodeSize, card)
+		.run();
+}
+
+/**
  * 「リンクだけの段落」をすべてカードに置き換える（表示だけ。保存内容は変えない）。
  * 文中にリンクが混ざっている段落は対象外。YouTubeは埋め込みノードを優先する。
  */

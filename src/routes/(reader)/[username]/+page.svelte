@@ -8,10 +8,18 @@
 	import { dateFnsLocale, datePattern } from '$lib/i18n/date';
 	import { ogLocale } from '$lib/i18n';
 	import { currentLocale, t } from '$lib/i18n/t.svelte';
+	import { buildProfilePageJsonLd, jsonLdScriptTag } from '$lib/utils/structured-data';
 
 	let { data }: { data: PageData } = $props();
 
 	const handle = $derived(data.profile.username || data.profile.id);
+	const profileJsonLd = $derived(
+		buildProfilePageJsonLd({
+			name: data.profile.name,
+			url: data.ogp.url,
+			description: data.ogp.description
+		})
+	);
 	const dateLocale = $derived(dateFnsLocale(currentLocale()));
 	const sortKey = $derived<SortKey>(data.sort ?? 'updatedAt_desc');
 	const PIN_ICON = 'M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z';
@@ -46,6 +54,10 @@
 	<meta name="twitter:title" content={data.ogp.title} />
 	<meta name="twitter:description" content={data.ogp.description} />
 	<meta name="twitter:image" content={data.ogp.image} />
+
+	<!-- 構造化データ: プロフィール（ProfilePage / mainEntity: Person） -->
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+	{@html jsonLdScriptTag(profileJsonLd)}
 </svelte:head>
 
 <div>

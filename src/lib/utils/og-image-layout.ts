@@ -5,6 +5,9 @@
 export const OGP_IMAGE_WIDTH = 1200;
 export const OGP_IMAGE_HEIGHT = 630;
 
+/** OGP画像のロゴに使うメインアイコン（static/ 直下）。 */
+export const OGP_ICON_PATH = '/sazanami-icon-H185-dark-512x512.png';
+
 /** 画像に焼くタイトルの最大文字数（これを超えたら … で丸める） */
 export const OGP_IMAGE_TITLE_MAX = 60;
 /** 画像に焼く説明文の最大文字数 */
@@ -36,6 +39,10 @@ export type OgImageElement = {
 	props: {
 		style?: Record<string, string | number>;
 		children?: OgImageElement | OgImageElement[] | string;
+		src?: string;
+		width?: number;
+		height?: number;
+		alt?: string;
 	};
 };
 
@@ -49,9 +56,10 @@ export interface OgImageInput {
 /**
  * タイトル入りのOGPカード要素ツリー。
  * レイアウトは既定画像（ogp-default.png）のブランドに寄せる:
- * 薄いミント背景・濃ティールのロゴ文字・大きな太字タイトル。
+ * 薄いミント背景・メインアイコン＋濃ティールのサイト名・大きな太字タイトル。
+ * iconSrc には data URI を渡す（satori が画像を埋め込めるように）。
  */
-export function buildOgImageElement(input: OgImageInput): OgImageElement {
+export function buildOgImageElement(input: OgImageInput, iconSrc?: string): OgImageElement {
 	const title = normalizeOgImageText(input.title, OGP_IMAGE_TITLE_MAX) || '無題のノート';
 	const description = normalizeOgImageText(input.description, OGP_IMAGE_DESCRIPTION_MAX);
 	const author = normalizeOgImageText(input.author, OGP_IMAGE_AUTHOR_MAX);
@@ -127,42 +135,32 @@ export function buildOgImageElement(input: OgImageInput): OgImageElement {
 							alignItems: 'center'
 						},
 						children: [
-							// 波紋ロゴを模した丸（内側の小円は背景色で抜く）
-							{
-								type: 'div',
-								props: {
-									style: {
-										display: 'flex',
-										width: '44px',
-										height: '44px',
-										borderRadius: '22px',
-										backgroundColor: c.teal,
-										alignItems: 'center',
-										justifyContent: 'center'
-									},
-									children: [
+							// メインアイコン（Sazanamiのロゴ）
+							...(iconSrc
+								? [
 										{
-											type: 'div',
+											type: 'img',
 											props: {
+												src: iconSrc,
+												width: 56,
+												height: 56,
+												alt: '',
 												style: {
 													display: 'flex',
-													width: '14px',
-													height: '14px',
-													borderRadius: '7px',
-													backgroundColor: c.bg
+													width: '56px',
+													height: '56px'
 												}
 											}
-										}
+										} as OgImageElement
 									]
-								}
-							},
+								: []),
 							{
 								type: 'div',
 								props: {
 									style: {
 										display: 'flex',
-										marginLeft: '16px',
-										fontSize: '30px',
+										marginLeft: '18px',
+										fontSize: '34px',
 										fontWeight: 700,
 										color: c.teal
 									},

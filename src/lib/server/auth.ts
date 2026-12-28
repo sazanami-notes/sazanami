@@ -27,7 +27,12 @@ import {
 } from './invite';
 import { recordLoginDay } from './login-days';
 
-/** 実メールアドレスを持たない仮想アカウント（ゲスト・ユーザーID登録）のドメイン */
+/**
+ * 実メールアドレスを持たない仮想アカウント（ユーザーID登録・旧ゲスト登録）のドメイン
+ *
+ * 新規のゲスト登録（guest_*@sazanami.local の自動作成）は廃止済み。
+ * 過去に作成された既存ゲストアカウントが壊れないよう、判定と確認済み扱いは互換のため残す。
+ */
 const VIRTUAL_EMAIL_DOMAIN = '@sazanami.local';
 
 function isVirtualEmail(email: string | undefined | null): boolean {
@@ -99,7 +104,8 @@ export function createAuth(platformEnv?: Record<string, string>) {
 		emailAndPassword: {
 			enabled: true,
 			// 自動登録を開放する代わりに、メール/パスワード登録はメールアドレス確認を必須にする。
-			// ゲスト・ユーザーID登録（@sazanami.local）は databaseHooks で確認済み扱いにして救済する。
+			// 仮想アドレス（@sazanami.local）は databaseHooks で確認済み扱いにして救済する
+			// （ユーザーID登録と、廃止済みゲスト登録の既存アカウント互換）。
 			requireEmailVerification: true,
 			sendResetPassword: async ({ user, url }) => {
 				try {
@@ -111,8 +117,9 @@ export function createAuth(platformEnv?: Record<string, string>) {
 		},
 		emailVerification: {
 			sendVerificationEmail: async ({ user, url }) => {
-				// ゲスト・ユーザーID登録の仮想アドレス（@sazanami.local）には実際のメールが
-				// 届かないため送信しない（作成時に emailVerified=true として扱う）。
+				// 仮想アドレス（@sazanami.local）には実際のメールが届かないため送信しない
+				// （作成時に emailVerified=true として扱う）。新規ゲスト登録は廃止済みで、
+				// 既存ゲストアカウント互換のための分岐。
 				if (isVirtualEmail(user.email)) return;
 				try {
 					await sendVerificationEmail(user, url);
@@ -252,7 +259,8 @@ export function createAuth(platformEnv?: Record<string, string>) {
 		//    shouldReturnGenericDuplicateResponse 経路）ため、403 にすると拒否が成功に見える。
 		// - Turnstile が設定されている時だけ人間確認Cookie（sznm_human）を要求（未設定なら no-op）
 		// - INVITE_REQUIRED === 'true' の時だけ /api/invite/redeem の署名Cookie（sznm_invite）を検証・消費
-		// - ゲスト（guest_*@sazanami.local）とユーザーID登録（ID@sazanami.local）はメールを持たないため確認済み扱い
+		// - ユーザーID登録（ID@sazanami.local）と既存の旧ゲスト（guest_*@sazanami.local・新規登録は廃止済み）は
+		//   メールを持たないため確認済み扱い（互換のため維持）
 		databaseHooks: {
 			user: {
 				create: {

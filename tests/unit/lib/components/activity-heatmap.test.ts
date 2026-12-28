@@ -10,6 +10,8 @@ type HeatmapProps = {
 	title?: string;
 	metricLabel?: string;
 	totalText?: string;
+	ariaLabel?: string;
+	compact?: boolean;
 };
 
 function ssr(props: HeatmapProps) {
@@ -61,5 +63,26 @@ describe('ActivityHeatmap（再利用コンポーネント）', () => {
 		expect(html.match(/data-date="/g)).toHaveLength(365);
 		expect(html).toContain('過去1年の合計: 0件');
 		expect(html).toContain('活動した日: 0日');
+	});
+
+	it('compactは説明文と曜日ラベルを省いて狭い場所向けに描画する', () => {
+		const html = ssr({
+			today: '2026-12-26',
+			days: 120,
+			dailyCounts: { '2026-12-26': 2 },
+			title: 'アクティビティ',
+			ariaLabel: '直近120日のアクティビティ',
+			totalText: '直近120日: 2件',
+			compact: true
+		});
+
+		expect(html).toContain('aria-label="直近120日のアクティビティ"');
+		expect(html).toContain('直近120日: 2件');
+		expect(html.match(/data-date="/g)).toHaveLength(120);
+		// 非compactの説明文・曜日ラベル列は出さない
+		expect(html).not.toContain('作成・更新したノート数');
+		expect(html).not.toContain('pr-1');
+		expect(html).toContain('p-3');
+		expect(html).not.toContain('p-4');
 	});
 });

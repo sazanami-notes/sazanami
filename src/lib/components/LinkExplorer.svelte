@@ -27,7 +27,7 @@
 	const hasLinks = $derived(mixedLinks.length > 0 || twoHopLinks.length > 0);
 </script>
 
-<div class="mt-8 pb-24">
+<div class="mt-10">
 	<h2 class="text-base-content/60 mb-3 flex items-center gap-2 text-sm font-bold">
 		<svg
 			xmlns="http://www.w3.org/2000/svg"
@@ -56,7 +56,7 @@
 			{#if mixedLinks.length > 0}
 				<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
 					{#each mixedLinks as link (link.id)}
-						<MemoCard note={link} linkToDetail={true} />
+						<MemoCard note={link} linkToDetail={true} flat />
 					{/each}
 				</div>
 			{/if}
@@ -68,7 +68,7 @@
 					</h3>
 					<div class="grid grid-cols-2 gap-3 md:grid-cols-3">
 						{#each twoHopLinks as link (link.id)}
-							<MemoCard note={link} linkToDetail={true} />
+							<MemoCard note={link} linkToDetail={true} flat />
 						{/each}
 					</div>
 				</div>

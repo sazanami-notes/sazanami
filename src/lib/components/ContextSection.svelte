@@ -14,14 +14,14 @@
 	const rendered = $derived(context?.trim() ? renderNoteHtml(context, resolvedLinks).html : '');
 </script>
 
-<div class="card bg-base-100 border-base-200/70 rounded-box mt-4 border shadow">
-	<div class="card-body p-4">
-		<div class="mb-2 flex flex-wrap items-center gap-2">
-			<span class="badge badge-secondary badge-sm whitespace-nowrap"
-				>📝 {t('note.context.badge')}</span
-			>
-			<span class="text-base-content/50 text-xs">{t('note.context.hint')}</span>
-		</div>
+<section class="mt-8">
+	<div class="mb-2 flex flex-wrap items-center gap-2">
+		<h2 class="text-base-content/60 flex items-center gap-1.5 text-sm font-bold">
+			📝 {t('note.context.badge')}
+		</h2>
+		<span class="text-base-content/40 text-xs">{t('note.context.hint')}</span>
+	</div>
+	<div class="bg-base-300/40 rounded-lg p-4">
 		{#if context?.trim()}
 			<div class="prose max-w-none text-sm break-words">
 				<!-- eslint-disable-next-line svelte/no-at-html-tags -->
@@ -31,4 +31,4 @@
 			<p class="text-base-content/50 text-sm">{t('note.context.empty')}</p>
 		{/if}
 	</div>
-</div>
+</section>

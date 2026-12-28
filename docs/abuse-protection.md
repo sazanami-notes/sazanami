@@ -18,14 +18,16 @@
 3. サーバーが `https://challenges.cloudflare.com/turnstile/v0/siteverify` に `secret` + `response` + `remoteip` を POST（5秒タイムアウト、失敗・非2xx・不正JSONは 400 で fail-closed）
 4. 成功時に HMAC-SHA256 署名付き Cookie `sznm_human` を発行（`httpOnly` / `sameSite=lax` / `path=/` / `maxAge=600`（10分） / HTTPSでは `secure`）。署名鍵は `BETTER_AUTH_SECRET` 由来（Web Crypto のみ使用）
 5. 以下のサーバー処理が Turnstile 設定時だけ Cookie を検証し、無効・期限切れなら **403**（`HUMAN_VERIFICATION_REQUIRED`）を返す
-   - `auth.ts` の `databaseHooks.user.create.before`（メール/パスワード登録・ゲスト登録・ソーシャル初回登録）
+   - `auth.ts` の `databaseHooks.user.create.before`（メール/パスワード登録・ソーシャル初回登録）
    - マジックリンクの `sendMagicLink`（メール送信前。ログイン・登録の両方）
 
 ### UI 側の対応箇所
 
 - パスワード登録フォーム（`LoginForm.svelte` の register モード）
 - マジックリンクモーダル（`MagicLinkModal.svelte`・login/register 両モード）
-- ログインページ本体（`login/+page.svelte`）: ゲスト登録と Google/Discord ログインはユーザー作成を伴うため、Turnstile 有効時はページ上のウィジェットで確認してから実行する
+- ログインページ本体（`login/+page.svelte`）: Google/Discord ログインはユーザー作成を伴うため、Turnstile 有効時はページ上のウィジェットで確認してから実行する
+
+> **ゲスト登録は廃止済み**: ログイン画面の「アカウント不要で始める (ゲスト)」ボタンと `guest_*@sazanami.local` の自動作成は撤去した。過去に作成された `@sazanami.local`（`guest_*` を含む）の既存アカウントは壊れないよう、`isVirtualEmail` による確認済み扱い・確認メール送信スキップは互換のため残している。
 
 トークンは単回使用のため、検証を試みた後はウィジェットを再描画して次の試行に備える。
 
@@ -45,7 +47,7 @@
 | 対象（正規化パス）    | window | max   | 備考                                       |
 | --------------------- | ------ | ----- | ------------------------------------------ |
 | 全体（既定）          | 60秒   | 100回 | `/api/auth/*` のその他                     |
-| `/sign-up/*`          | 60秒   | 5回   | メール/パスワード登録・ゲスト登録          |
+| `/sign-up/*`          | 60秒   | 5回   | メール/パスワード登録                      |
 | `/sign-in/magic-link` | 60秒   | 5回   | マジックリンク送信（プラグイン既定と同値） |
 | `/sign-in/*`          | 60秒   | 10回  | パスワードログイン等                       |
 

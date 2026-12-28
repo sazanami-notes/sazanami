@@ -8,8 +8,10 @@ import { Markdown } from '@tiptap/markdown';
 
 import { BookmarkNode } from '$lib/components/extensions/BookmarkNode';
 import {
+	insertBookmarkCardAtBlock,
 	insertBookmarkCardAtSelection,
 	normalizeBookmarkBlocks,
+	normalizeBookmarkUrl,
 	replaceBlockWithBookmarkCard,
 	setBookmarkTitle
 } from '$lib/utils/bookmark-block';
@@ -172,5 +174,51 @@ describe('BookmarkノードのMarkdown往復', () => {
 		expect(html).toContain('href="https://example.com/a"');
 		expect(html).toContain('タイトル');
 		expect(html).toContain('example.com');
+	});
+});
+
+describe('＋ボタンの挿入メニューからのブックマーク挿入', () => {
+	function topLevelTypes(editor: Editor) {
+		const types: string[] = [];
+		editor.state.doc.forEach((child) => types.push(child.type.name));
+		return types;
+	}
+
+	it('空の段落はカードで置き換える', () => {
+		const editor = createEditor('<p></p>', 'html');
+
+		expect(insertBookmarkCardAtBlock(editor, 0, 'https://example.com/a')).toBe(true);
+		expect(editor.state.doc.firstChild?.type.name).toBe('bookmark');
+		expect(editor.getMarkdown().trim()).toBe('https://example.com/a');
+	});
+
+	it('中身のあるブロックの直後にカードを差し込む', () => {
+		const editor = createEditor('前の段落');
+
+		expect(insertBookmarkCardAtBlock(editor, 0, 'https://example.com/a')).toBe(true);
+		expect(topLevelTypes(editor).slice(0, 2)).toEqual(['paragraph', 'bookmark']);
+		expect(editor.getMarkdown()).toContain('前の段落');
+		expect(editor.getMarkdown()).toContain('https://example.com/a');
+	});
+
+	it('ブックマークできないURLは挿入しない', () => {
+		const editor = createEditor('前の段落');
+
+		expect(insertBookmarkCardAtBlock(editor, 0, 'javascript:alert(1)')).toBe(false);
+		expect(topLevelTypes(editor)).toEqual(['paragraph']);
+	});
+});
+
+describe('normalizeBookmarkUrl', () => {
+	it('スキーム省略には https:// を補う', () => {
+		expect(normalizeBookmarkUrl('example.com')).toBe('https://example.com');
+		expect(normalizeBookmarkUrl('  https://example.com/a  ')).toBe('https://example.com/a');
+	});
+
+	it('空文字や http/https 以外は null', () => {
+		expect(normalizeBookmarkUrl('')).toBeNull();
+		expect(normalizeBookmarkUrl('   ')).toBeNull();
+		expect(normalizeBookmarkUrl('javascript:alert(1)')).toBeNull();
+		expect(normalizeBookmarkUrl('ftp://example.com')).toBeNull();
 	});
 });

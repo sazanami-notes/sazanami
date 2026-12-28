@@ -23,6 +23,7 @@ import fontLa400Url from '@fontsource/noto-sans-jp/files/noto-sans-jp-latin-400-
 
 import {
 	buildOgImageElement,
+	OGP_ICON_PATH,
 	OGP_IMAGE_HEIGHT,
 	OGP_IMAGE_WIDTH,
 	type OgImageInput
@@ -69,6 +70,31 @@ async function loadFonts(assets: AssetsBinding | undefined, origin: string) {
 	];
 }
 
+/** ArrayBuffer を base64 にする（Workers/Node 共通、btoa を使う）。 */
+function toBase64(buffer: ArrayBuffer): string {
+	const bytes = new Uint8Array(buffer);
+	const chunk = 0x8000;
+	let binary = '';
+	for (let i = 0; i < bytes.length; i += chunk) {
+		binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+	}
+	return btoa(binary);
+}
+
+/** OGPカードのロゴに使うメインアイコンを data URI で読み込む。失敗時は undefined。 */
+async function loadIconDataUrl(
+	assets: AssetsBinding | undefined,
+	origin: string
+): Promise<string | undefined> {
+	try {
+		const buffer = await loadAssetBuffer(assets, OGP_ICON_PATH, origin);
+		return `data:image/png;base64,${toBase64(buffer)}`;
+	} catch (err) {
+		console.error('[og-image] icon load failed', err);
+		return undefined;
+	}
+}
+
 /**
  * タイトル入りのOGP画像PNGを生成する。
  * assets は platform.env.ASSETS（無い環境では fetch フォールバック）。
@@ -78,8 +104,11 @@ export async function generateOgImage(
 	origin: string,
 	assets?: AssetsBinding
 ): Promise<Uint8Array> {
-	const fonts = await loadFonts(assets, origin);
-	const element = buildOgImageElement(input);
+	const [fonts, iconSrc] = await Promise.all([
+		loadFonts(assets, origin),
+		loadIconDataUrl(assets, origin)
+	]);
+	const element = buildOgImageElement(input, iconSrc);
 	// 動的import: ビルド時に Node が .wasm を読みに行くのを防ぐ（上記コメント参照）。
 	const satoriMod = await import('@cf-wasm/satori/workerd');
 	const satori = satoriMod.default ?? satoriMod.satori;

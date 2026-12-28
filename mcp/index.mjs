@@ -4,7 +4,7 @@
  * Sazanami（個人用メモアプリ）の公開 REST API v1 を MCP ツールとして公開する stdio サーバー。
  *
  * 環境変数:
- *   SAZANAMI_BASE_URL  既定: https://sazanami-dev.kaedesato.work
+ *   SAZANAMI_BASE_URL  既定: https://dev.sazanami-note.app
  *   SAZANAMI_TOKEN     必須（個人アクセストークン sznm_...）
  *
  * 注意: stdio トランスポートでは stdout がプロトコル専用。
@@ -16,7 +16,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { buildUpdateNoteBody, updateNoteInputShape } from './update-payload.mjs';
 
-const DEFAULT_BASE_URL = 'https://sazanami-dev.kaedesato.work';
+const DEFAULT_BASE_URL = 'https://dev.sazanami-note.app';
 const BASE_URL = (process.env.SAZANAMI_BASE_URL?.trim() || DEFAULT_BASE_URL).replace(/\/+$/, '');
 const TOKEN = process.env.SAZANAMI_TOKEN?.trim();
 

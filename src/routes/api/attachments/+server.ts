@@ -37,6 +37,19 @@ function looksLikeImage(buffer: Buffer, mime: string): boolean {
 // 最大ファイルサイズ (10MB)
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
+// limit/offset は数値以外・負数・NaN を既定値に落として 1〜100 にクランプする
+function parseLimit(raw: string | null): number {
+	const n = Number.parseInt(raw ?? '', 10);
+	if (!Number.isFinite(n) || n < 1) return 50;
+	return Math.min(n, 100);
+}
+
+function parseOffset(raw: string | null): number {
+	const n = Number.parseInt(raw ?? '', 10);
+	if (!Number.isFinite(n) || n < 0) return 0;
+	return n;
+}
+
 // --------------------------------------------------------
 // GET /api/attachments - ユーザーの画像一覧
 // --------------------------------------------------------
@@ -46,8 +59,8 @@ export const GET: RequestHandler = async ({ request, url }) => {
 		return json({ message: 'Unauthorized' }, { status: 401 });
 	}
 
-	const limit = Math.min(Number(url.searchParams.get('limit') ?? '50'), 100);
-	const offset = Number(url.searchParams.get('offset') ?? '0');
+	const limit = parseLimit(url.searchParams.get('limit'));
+	const offset = parseOffset(url.searchParams.get('offset'));
 
 	const rows = await db
 		.select()

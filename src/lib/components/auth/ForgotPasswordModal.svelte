@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { emailPassword } from '$lib/auth-client';
+	import { requestPasswordReset } from '$lib/auth-client';
 	import { t } from '$lib/i18n/t.svelte';
 
 	let {
@@ -28,7 +28,7 @@
 		message = null;
 
 		try {
-			const { error: forgotError } = await emailPassword.requestPasswordReset({
+			const { error: forgotError } = await requestPasswordReset({
 				email,
 				redirectTo: '/reset-password'
 			});

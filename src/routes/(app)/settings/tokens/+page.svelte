@@ -166,8 +166,9 @@
 				</select>
 			</div>
 
-			<div>
+			<div class="flex flex-wrap items-center gap-2">
 				<button type="submit" class="btn btn-primary">{t('settings.tokens.issue')}</button>
+				<a class="btn btn-outline btn-sm" href="/docs">{t('settings.tokens.docsLink')}</a>
 			</div>
 		</form>
 	</div>

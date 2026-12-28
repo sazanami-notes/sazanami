@@ -49,6 +49,36 @@ describe('filterSlashCommands', () => {
 	});
 });
 
+describe('＋ボタンの挿入メニューと共有するコマンド定義', () => {
+	it('必要な項目がすべて揃っている（スラッシュと同じ定義を使い回す）', () => {
+		const ids = SLASH_COMMANDS.map((c) => c.id);
+		expect(ids).toEqual(
+			expect.arrayContaining([
+				'paragraph',
+				'h1',
+				'h2',
+				'h3',
+				'bulletList',
+				'orderedList',
+				'taskList',
+				'blockquote',
+				'codeBlock',
+				'divider',
+				'table',
+				'image',
+				'bookmark'
+			])
+		);
+		// 項目の重複が無いこと
+		expect(new Set(ids).size).toBe(ids.length);
+	});
+
+	it('ブックマークは bookmark / ブックマーク で絞り込める', () => {
+		expect(filterSlashCommands('bookmark').map((c) => c.id)).toEqual(['bookmark']);
+		expect(filterSlashCommands('ブックマーク').map((c) => c.id)).toEqual(['bookmark']);
+	});
+});
+
 describe('matchNoteLinkTrigger', () => {
 	it('[[ で通常リンクのトリガーになる', () => {
 		expect(matchNoteLinkTrigger('[[ツェッ')).toEqual({

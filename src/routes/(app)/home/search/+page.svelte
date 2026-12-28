@@ -157,7 +157,7 @@
 </script>
 
 <div class="container mx-auto px-4 pt-8 pb-24 lg:pb-8">
-	<div class="mb-4 flex items-center justify-between gap-4">
+	<div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
 		<div>
 			<h1 class="text-2xl font-bold">{t('browse.search.title')}</h1>
 			{#if hasQuery}
@@ -168,7 +168,7 @@
 				<p class="text-base-content/70 mt-1 text-sm">{t('browse.search.prompt')}</p>
 			{/if}
 		</div>
-		<div class="flex items-center gap-2">
+		<div class="flex flex-wrap items-center gap-2">
 			{#if data.semanticAvailable}
 				<div class="join">
 					<a

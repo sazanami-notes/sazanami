@@ -1,10 +1,9 @@
 <script lang="ts">
-	import { signIn, signUp } from '$lib/auth-client';
+	import { signIn } from '$lib/auth-client';
 	import { goto, invalidateAll } from '$app/navigation';
 
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
-	import { ulid } from 'ulid';
 
 	import LoginForm from '$lib/components/auth/LoginForm.svelte';
 	import MagicLinkModal from '$lib/components/auth/MagicLinkModal.svelte';
@@ -40,7 +39,7 @@
 	let turnstileToken = $state('');
 	let turnstileWidgetKey = $state(0);
 
-	// ゲスト登録・ソーシャル初回登録はサーバー側でユーザー作成を伴うため、
+	// ソーシャル初回登録はサーバー側でユーザー作成を伴うため、
 	// Turnstile 有効時は「新規登録」タブでのみウィジェットで人間確認を通してから進む。
 	// ログイン（既存ユーザー）ではチャレンジを出さない。
 	async function verifyHuman(): Promise<boolean> {
@@ -177,58 +176,6 @@
 			isLoading = false;
 		}
 	};
-
-	const startAsGuest = async () => {
-		if (isLoading) return;
-		isLoading = true;
-		error = null;
-		message = null;
-		verificationEmail = null;
-
-		try {
-			if (!(await verifyHuman())) return;
-			const guestId = 'guest_' + ulid().toLowerCase();
-			const guestPassword = ulid() + ulid(); // 十分に長くユニークなパスワード
-			const guestEmail = `${guestId}@sazanami.local`;
-
-			console.log('Registering guest user:', guestId);
-			const { error: signUpError } = await signUp.email({
-				name: t('auth.login.guestName', { id: guestId.slice(6, 12) }),
-				email: guestEmail,
-				password: guestPassword,
-				callbackURL: '/home'
-			});
-
-			if (signUpError) {
-				console.error('Guest registration error:', signUpError);
-				error = signUpError.message || t('auth.login.guestFailed');
-			} else {
-				console.log('Guest registration successful, signing in...');
-				const { error: signInError } = await signIn.email({
-					email: guestEmail,
-					password: guestPassword,
-					callbackURL: '/home'
-				});
-
-				if (signInError) {
-					console.error('Guest login error:', signInError);
-					error = signInError.message || t('auth.login.guestFailed');
-				} else {
-					await invalidateAll();
-					await goto('/home');
-				}
-			}
-		} catch (e: unknown) {
-			console.error('Guest login unexpected error:', e);
-			if (e instanceof Error) {
-				error = e.message;
-			} else {
-				error = t('auth.common.unexpectedError');
-			}
-		} finally {
-			isLoading = false;
-		}
-	};
 </script>
 
 <svelte:head>
@@ -332,18 +279,6 @@
 						onclick={signInWithPasskey}
 					>
 						{t('auth.login.passkeyLogin')}
-					</button>
-				</div>
-			{:else if !data.inviteRequired}
-				<div class="card-actions mt-4">
-					<button
-						type="button"
-						class="btn btn-secondary btn-outline w-full font-bold"
-						disabled={isLoading ||
-							(mode === 'register' && !!data.turnstileSiteKey && !turnstileToken)}
-						onclick={startAsGuest}
-					>
-						{t('auth.login.guestStart')}
 					</button>
 				</div>
 			{/if}
